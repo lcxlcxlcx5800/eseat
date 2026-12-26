@@ -1,4 +1,5 @@
-# 打一个v开头的标签，就编出安装包放上Releases，再照README的那一行命令真的装一遍
+# 发一版：到Releases新建一个“v版本号”的标签，点发布（用git推这个标签也行）
+# 这里编出安装包挂上去，说明取自CHANGELOG.md，再照README的那一行命令真的装一遍
 name: release
 on:
   push:
@@ -17,12 +18,7 @@ jobs:
       - name: 放上去
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          git fetch -qf origin "refs/tags/$GITHUB_REF_NAME:refs/tags/$GITHUB_REF_NAME"
-          git tag -l --format='%(contents:body)' "$GITHUB_REF_NAME" > build/notes.md
-          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --draft --title "E席 ${GITHUB_REF_NAME#v}" --notes-file build/notes.md
-          gh release upload "$GITHUB_REF_NAME" build/dist/eseat.dmg build/dist/eseat.zip build/dist/SHA256SUMS --clobber
-          gh release edit "$GITHUB_REF_NAME" --draft=false --latest
+        run: sh mac/release.sh "$GITHUB_REF_NAME"
   try:
     needs: pack
     runs-on: macos-26

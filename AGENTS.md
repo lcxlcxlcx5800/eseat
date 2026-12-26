@@ -10,7 +10,7 @@ E席是一个Mac应用：每个Claude Code、Codex、Antigravity会话都是一�
 curl -fsSL https://raw.githubusercontent.com/lcxlcxlcx5800/eseat/main/install.sh | sh
 ```
 
-它从Releases取最新的安装包，对过校验值，放进“应用程序”，然后打开。不用管理员密码，不改任何设置。再跑一遍就是更新。
+它从Releases取最新的安装包，对过校验值，放进“应用程序”，然后打开。Releases里没有，就取源码当场编一份，要装过苹果的命令行工具（`xcode-select --install`），一两分钟。不用管理员密码，不改任何设置。再跑一遍就是更新。
 
 你在沙盒里，连不上网或者写不了“应用程序”，就把这一行交给用户，请他在终端里敲。
 
@@ -21,7 +21,7 @@ pgrep -x eseat                                          # 有进程号，就是�
 defaults read /Applications/E席.app/Contents/Info CFBundleShortVersionString
 ```
 
-取不到Releases，或者用户想自己编译，就从源码装。只要苹果的命令行工具（`xcode-select --install`），不用Xcode：
+用户想自己编译，或者改了代码想装上看看，就从源码装，不用Xcode：
 
 ```sh
 git clone https://github.com/lcxlcxlcx5800/eseat && cd eseat && sh mac/build.sh --install
@@ -55,4 +55,5 @@ curl -fsSL https://raw.githubusercontent.com/lcxlcxlcx5800/eseat/main/install.sh
 - 画面、会话、交互都在`index.html`和`js/`，没有框架，没有打包。`mac/`只管窗口、菜单栏、快捷键和读写，`mac/shim.js`把它们接到页面上。
 - `npm start`开演示页，`sh mac/build.sh`编译应用，`npm test`跑全套测试（先`npm install && npx playwright install chromium`）。
 - `mac/test/`里的脚本只在GitHub的Mac上跑（Actions里手动开mac那一项），别在用户的电脑上跑：它们会接管鼠标键盘，往家目录写假日志，结束叫claude和codex的进程。
+- 发新版：改`package.json`里的版本号，在`CHANGELOG.md`顶上加一段，推上`main`，再到[Releases](https://github.com/lcxlcxlcx5800/eseat/releases/new)新建一个`v版本号`的标签，点发布。安装包由Actions编好挂上去，再照那一行命令真的装一遍。
 - 注释和界面文字都用中文，中文和英文、数字之间不加空格。
