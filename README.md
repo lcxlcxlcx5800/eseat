@@ -9,7 +9,7 @@ E席是放在Mac桌面一角的一扇车窗。窗外的画由你这台Mac上正�
 [怎么用](#use)　[装到自己的Mac上](#install)　[仓库里有什么](#inside)
 
 <br>
-<img src="readme/rule.svg" width="100%" height="6" alt="">
+<picture><img src="readme/rule.svg" width="100%" height="6" alt=""></picture>
 <h3 id="papers"><picture><source media="(prefers-color-scheme: dark)" srcset="readme/papers-dark.svg"><img src="readme/papers-light.svg" alt="一扇窗，四种纸"></picture></h3>
 
 <img src="readme/screen.webp" width="100%" alt="一架四曲屏风，同一片雪野和富士山画在四种纸上：夜里磁青泥金，将明未明是黛紫，破晓金笺上一轮红日，白天水墨">
@@ -24,7 +24,7 @@ E席是放在Mac桌面一角的一扇车窗。窗外的画由你这台Mac上正�
 </table>
 
 <br>
-<img src="readme/rule.svg" width="100%" height="6" alt="">
+<picture><img src="readme/rule.svg" width="100%" height="6" alt=""></picture>
 <h3 id="ten"><picture><source media="(prefers-color-scheme: dark)" srcset="readme/ten-dark.svg"><img src="readme/ten-light.svg" alt="沿途十景"></picture></h3>
 
 <table>
@@ -51,7 +51,7 @@ E席是放在Mac桌面一角的一扇车窗。窗外的画由你这台Mac上正�
 </table>
 
 <br>
-<img src="readme/rule.svg" width="100%" height="6" alt="">
+<picture><img src="readme/rule.svg" width="100%" height="6" alt=""></picture>
 <h3 id="use"><picture><source media="(prefers-color-scheme: dark)" srcset="readme/use-dark.svg"><img src="readme/use-light.svg" alt="怎么用"></picture></h3>
 
 <table>
@@ -79,7 +79,7 @@ E席是放在Mac桌面一角的一扇车窗。窗外的画由你这台Mac上正�
 - **每个项目有自己的到站旋律**，听熟了不用抬头。
 
 <br>
-<img src="readme/rule.svg" width="100%" height="6" alt="">
+<picture><img src="readme/rule.svg" width="100%" height="6" alt=""></picture>
 <h3 id="install"><picture><source media="(prefers-color-scheme: dark)" srcset="readme/install-dark.svg"><img src="readme/install-light.svg" alt="装到自己的Mac上"></picture></h3>
 
 E席是一个[Claude Artifact](https://support.claude.com/en/articles/17153992-what-are-artifacts-and-how-do-i-use-them)，靠它的桌面能力装成Mac App，不用编译。读会话日志要用到完整权限，这个权限只给自己名下的Artifact，所以先照着仓库做一份自己的：
@@ -101,7 +101,7 @@ open http://localhost:8790
 **只读，不外传。** 它读这台Mac上的`~/.claude/projects`和`~/.codex/sessions`，不改设置，不装hooks。它自己只写两处：`~/Library/Application Support/eseat`里的画卷记录和到站旋律，和你点“存成图”时的`~/Pictures/E席`。
 
 <br>
-<img src="readme/rule.svg" width="100%" height="6" alt="">
+<picture><img src="readme/rule.svg" width="100%" height="6" alt=""></picture>
 <h3 id="inside"><picture><source media="(prefers-color-scheme: dark)" srcset="readme/inside-dark.svg"><img src="readme/inside-light.svg" alt="仓库里有什么"></picture></h3>
 
 没有框架，没有打包。山是C程序顺着坡一笔笔排出来的线，屋舍是用尺子画的界画，树、鹤和撑伞的人是Python画的，颜色和金光在着色器里现上。
