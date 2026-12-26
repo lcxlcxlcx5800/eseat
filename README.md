@@ -119,4 +119,4 @@ open http://localhost:8790
 | `brush/` | 画图的程序。`npm run brush`从零重画全部素材 |
 | `test/` | `npm install && npx playwright install chromium && npm test`，用假日志和模拟的Mac窗口跑完整流程 |
 
-窗上的字用的是[霞鹜文楷](https://github.com/lxgw/LxgwWenKai)，SIL OFL 1.1，许可证在`font/OFL.txt`。
+代码和画都是[MIT许可证](LICENSE)，可以随便用、随便改，留着许可证就行。窗上的字除外：用的是[霞鹜文楷](https://github.com/lxgw/LxgwWenKai)，SIL OFL 1.1，许可证在[font/OFL.txt](font/OFL.txt)。
