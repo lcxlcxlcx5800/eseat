@@ -1,6 +1,7 @@
 // 横卷：一趟车跑完，留下的一整幅风景。画心还是活的，右边题名，左边题跋。
 import { colophon, clockCn, note, dayCn, cn } from './words.js';
 import { hash } from './audio.js';
+import { lay } from './slips.js';
 const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
 export class Scroll {
   constructor(o) {
@@ -425,13 +426,7 @@ export class Scroll {
                 y + (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 2,
               );
             } else if (/[\u2e80-\u9fff\uf900-\ufaff\uff00-\uffef\u3000-\u303f]/.test(ch)) g.fillText(ch, x, y);
-            else {
-              g.save();
-              g.translate(x, y);
-              g.rotate(Math.PI / 2);
-              g.fillText(ch, 0, 0);
-              g.restore();
-            }
+            else lay(g, ch, x, y, 3);
           }
         g.restore();
       };

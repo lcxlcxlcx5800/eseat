@@ -48,6 +48,8 @@ const last = (s, n = 26) => {
   const q = s.match(/[^。！？!?；;]*[？?]\s*$/);
   return q && q[0].trim().length >= 4 && q[0].trim().length <= n ? q[0].trim() : first(s, n);
 };
+const VERB = /^(构建|提交|检查|安装|运行|测试|启动|部署|查|看|读|找|列|比|确认|验证|推送|拉取)/,
+  ran = (l) => (/^跑/.test(l) ? '跑了' + l.slice(1) : VERB.test(l) ? l : '跑了' + l); // 命令自带的说明多半就是一句话
 export function doing(s, now) {
   const n = s.now,
     q = now - s.last;
@@ -57,7 +59,7 @@ export function doing(s, now) {
     {
       edit: `正在改${n.label}`,
       read: `正在看${n.label}`,
-      bash: `正在${/^(跑|构建|提交|检查|安装|运行|测试|启动|部署|查|看|读|找|列|比|确认|验证|推送|拉取)/.test(n.label) ? '' : '跑'}${n.label}`,
+      bash: `正在${/^跑/.test(n.label) || VERB.test(n.label) ? '' : '跑'}${n.label}`,
       web: `在网上找${n.label}`,
       agent: '等帮手回来',
       ask: '在等你',
@@ -108,7 +110,7 @@ export function note(m) {
     t,
     {
       edit: `改了${m.l}`,
-      bash: `跑了${m.l}${m.d > 30e3 ? `，用了${how(m.d)}` : ''}`,
+      bash: `${ran(String(m.l || ''))}${m.d > 30e3 ? `，用了${how(m.d)}` : ''}`,
       err: m.l ? `${m.l}，没成` : '出了点错',
       web: `查了${m.l}`,
       agent: `派了帮手去${m.l}`,
@@ -118,6 +120,57 @@ export function note(m) {
       ask: '停下来问过你',
     }[m.k] || m.l,
   ];
+}
+// 长话留头，也留住最后那句问话
+const gist = (s, n = 96) => {
+  s = String(s || '')
+    .replace(/[*_`#>|]+/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if ([...s].length <= n) return s;
+  const q = (s.match(/[^。！？!?；;…]*[？?]\s*$/) || [''])[0].trim(),
+    k = n - [...q].length - 2;
+  if (q && k > 14)
+    return (
+      [...s]
+        .slice(0, k)
+        .join('')
+        .replace(/[，,、：:；;\s]+$/, '') +
+      '…… ' +
+      q
+    );
+  return [...s].slice(0, n - 1).join('') + '…';
+};
+// 立轴上那张纸：什么时候，它说了什么，刚才做过什么
+export function letter(s, now, here) {
+  if (here) {
+    const [when, body] = note(here);
+    return { when, body, trail: '' };
+  }
+  const T = s.turns[s.turns.length - 1] || { t0: now };
+  if (s.state === 'run') {
+    const d = now - T.t0,
+      L = [];
+    for (let i = s.tl.length - 1; i >= 0 && L.length < 3; i--) {
+      const m = s.tl[i];
+      if (m.t < T.t0 || !/^(edit|bash|commit|err|web|agent)$/.test(m.k) || (s.now && m.t === s.now.t)) continue;
+      const w = note({ ...m, d: 0, l: [...String(m.l || '')].slice(0, 18).join('') })[1];
+      if (!L.includes(w)) L.push(w);
+    }
+    return {
+      when: d < 60e3 ? '刚出发' : `走了${how(d)}`,
+      body: doing(s, now),
+      trail: L.length ? `刚才${L.reverse().join('，')}` : '',
+    };
+  }
+  const d = now - s.since,
+    ago = d < 60e3 ? '刚刚' : how(d) + '前';
+  if (s.state === 'wait')
+    return { when: d < 60e3 ? '刚到站' : `到了${how(d)}了`, body: gist(T.final) || '跑完了，没有留话。', trail: '' };
+  if (s.state === 'ask')
+    return { when: `${ago}停下来问你`, body: gist(s.now?.q) || '有几个选项等你挑。', trail: '点上面的画，去那边选' };
+  if (s.state === 'err') return { when: `${ago}停在红灯前`, body: say(s, now)[1], trail: gist(s.err, 60) };
+  return { when: '已经收车', body: gist(T.final) || '这一趟结束了。', trail: '' };
 }
 const HOUR = (h) =>
   h < 5

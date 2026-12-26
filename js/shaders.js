@@ -178,9 +178,10 @@ vec3 sky(vec2 p) {
   }
   return c;
 }
-vec4 tx(sampler2D t, float u, float q) {
+vec2 PX, PY; // 画面坐标的导数，进main就先求好：在分支里现求，图的边上会取错清晰度，露出一条细线
+vec4 tx(sampler2D t, float u, float q, float su, float sq) {
   if (q <= .002 || q >= .998) return vec4(0.);
-  vec4 s = texture(t, vec2(u, 1. - q));
+  vec4 s = textureGrad(t, vec2(u, 1. - q), PX * vec2(su, sq), PY * vec2(su, sq));
   s.rgb /= max(s.a, 1e-3);
   return s;
 }
@@ -200,7 +201,7 @@ vec3 back(vec2 p) {
   float y = p.y - uYh;
   float fj = uFu.y;
   float q = (y + .006) / .1736;
-  vec4 s = tx(uFarT, uScr.x - p.x * .525, q);
+  vec4 s = tx(uFarT, uScr.x - p.x * .525, q, .525, 1. / .1736);
   if (s.a > .003) {
     vec3 m = hill(c, s, p, K[5], K[6], uSn.x * mix(1., .62, uGd), q, .02, .50, 1.);
     c = mix(c, m, 1. - .82 * fj);
@@ -209,7 +210,7 @@ vec3 back(vec2 p) {
     float w = 1.08 * uFu.z;
     float u = (p.x - uFu.x) / w + .5, qq = (y + .004) / (w * .2344);
     if (u > 0. && u < 1.) {
-      vec4 f = tx(uFujiT, u, qq);
+      vec4 f = tx(uFujiT, u, qq, 1. / w, 1. / (w * .2344));
       if (f.a > .003) {
         vec3 m = hill(c, f, p, K[5], K[6], max(uSn.x, .75) * smoothstep(uFu.w - .1, uFu.w + .1, qq), qq, .0,
                       .40, .95);
@@ -220,7 +221,7 @@ vec3 back(vec2 p) {
   float mn = texture(uN, vec2(p.x * .45 + uT * .0020, y * 2.6 + .4)).r;
   c = mix(c, cF, smoothstep(.110, .0, y) * (.22 + .78 * smoothstep(.34, .66, mn)) * .60);
   q = (y + .010) / .1135;
-  s = tx(uHillT, uScr.y - p.x * .5734, q);
+  s = tx(uHillT, uScr.y - p.x * .5734, q, .5734, 1. / .1135);
   if (s.a > .003) c = hill(c, s, p, K[7], K[8], uSn.x * mix(1., .45, uGd), q, .0, .62, .86);
   mn = texture(uN, vec2(p.x * .8 - uT * .0028 + .3, y * 4. + .1)).r;
   c = mix(c, cF, smoothstep(.046, .0, y) * (.40 + .60 * smoothstep(.38, .62, mn)) * .86);
@@ -311,6 +312,8 @@ vec3 ground(vec2 p) {
   return c;
 }
 void main() {
+  PX = dFdx(v);
+  PY = dFdy(v);
   o = vec4(v.y < uYh ? ground(v) : back(v), 1.);
 }
 `;
@@ -368,11 +371,14 @@ uniform vec2 uRz;
 uniform vec3 uFg;
 uniform vec3 aS[6], aL[6];
 uniform float uCam, uWin;
+vec2 GX, GY; // 同样先求好导数，图的边上才不会露线
 vec4 S(vec2 q) {
   if (q.x < 0. || q.x > 1. || q.y < 0. || q.y > 1.) return vec4(0.);
-  return texture(uAt, vR.xy + q * vR.zw);
+  return textureGrad(uAt, vR.xy + q * vR.zw, GX, GY);
 }
 void main() {
+  GX = dFdx(t) * vR.zw;
+  GY = dFdy(t) * vR.zw;
   float k = vK.x, z = vZ.x;
   if (k > 6.5) {
     vec4 s = texture(uSl, vR.xy + t * vR.zw);

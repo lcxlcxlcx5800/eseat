@@ -11,10 +11,12 @@ if ($skip && open(my $s, "<", $skip)) { while (<$s>) { chomp; my ($p, $z) = spli
 my $S = qr/(?:[^"\\]|\\u[0-9a-fA-F]{4}|\\.)/;
 sub ts { my $t = shift; return 0 unless $t =~ /^(\d{4})-(\d\d)-(\d\d)T(\d\d):(\d\d):(\d\d)(?:\.(\d{1,3}))?/; my $k = "$1$2$3"; $dc{$k} = timegm(0, 0, 0, $3, $2 - 1, $1) unless exists $dc{$k}; return ($dc{$k} + $4 * 3600 + $5 * 60 + $6) * 1000 + ($7 ? $7 * 10 ** (3 - length $7) : 0); }
 sub cut { my ($s, $m) = @_; return "" unless defined $s; if (length($s) > $m) { $s = substr($s, 0, $m); $s =~ s/\\(?:u[0-9a-fA-F]{0,3})?$//; $s =~ s/[\xC0-\xFF][\x80-\xBF]*$//; } $s =~ s/[\t\r\n]/ /g; return $s; }
+# 收尾的话：太长就留头也留尾，尾从一句的开头算起
+sub ht { my ($s) = @_; return "" unless defined $s; return cut($s, 560) if length($s) <= 560; my $z = substr($s, -260); $z = $z =~ s/^.*?(?:\xE3\x80\x82|\xEF\xBC\x81|\xEF\xBC\x9F|\\n|[.!?] )(?:\\n|[ *#>-])*//s ? $z : ""; $z =~ s/[\t\r\n]/ /g; return cut($s, 300) . ($z ne "" ? "\xE2\x80\xA6\xE2\x80\xA6 $z" : "\xE2\x80\xA6"); }
 sub e { my $f = shift; print join("\t", "E", $f->{i}, map { defined $_ ? $_ : "" } @_), "\n"; }
 sub arg { my ($n, $in, $l, $at) = @_; my $g = sub { my $k = shift; return $1 if $in =~ /"$k":"($S*+)/; return $1 if $k eq "file_path" && substr($l, $at) =~ /"$k":"($S{0,400})/; return undef; };
   if ($n =~ /^(?:Edit|Write|MultiEdit|NotebookEdit|Read|NotebookRead)$/) { return $g->("file_path") // $g->("notebook_path"); } if ($n eq "Bash") { my $d = $g->("description"); my $c = $g->("command"); return cut($c, 150) . ($d ? "\\u0001" . cut($d, 90) : ""); }
-  return $g->("pattern") if $n =~ /^(?:Grep|Glob)$/; return $g->("url") if $n eq "WebFetch"; return $g->("query") if $n eq "WebSearch"; return $g->("description") if $n =~ /^(?:Agent|Task)$/; return $g->("skill") if $n eq "Skill"; return ""; }
+  return $g->("pattern") if $n =~ /^(?:Grep|Glob)$/; return $g->("url") if $n eq "WebFetch"; return $g->("query") if $n eq "WebSearch"; return $g->("description") if $n =~ /^(?:Agent|Task)$/; return $g->("skill") if $n eq "Skill"; return $g->("question") if $n eq "AskUserQuestion"; return ""; }
 sub claude { my ($f, $l) = @_; my $ty = index($l, '"type":"assistant"') >= 0 ? "a" : index($l, '"type":"user"') >= 0 ? "u" : index($l, '"type":"system"') >= 0 ? "s" : "o";
   if ($ty eq "o") { if (index($l, '-title"') >= 0 || index($l, '"agent-name"') >= 0) { e($f, "N", 0, cut($1, 160), "") if $l =~ /"(?:customTitle|agentName)":"($S*+)"/; e($f, "N", 0, cut($1, 160), "ai") if $l =~ /"aiTitle":"($S*+)"/; } return; }
   return if index($l, '"isSidechain":true') >= 0; my $t = $l =~ /"timestamp":"([^"]{10,40})"/ ? ts($1) : 0; return unless $t;
@@ -29,13 +31,13 @@ sub claude { my ($f, $l) = @_; my $ty = index($l, '"type":"assistant"') >= 0 ? "
   if ($l =~ /"id":"(msg_[^"]+)"/ && $1 ne ($f->{mid} || "")) { $f->{mid} = $1; e($f, "K", $t, $1) if $l =~ /"output_tokens":(\d+)/; my $u = 0; for my $k ("input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens") { $u += $1 if $l =~ /"$k":(\d+)/; } e($f, "U", $t, $u, 0) if $u; }
   my $stop = $l =~ /"stop_reason":"([^"]*)"/ ? $1 : ""; my $hit = 0;
   while ($l =~ /"type":"tool_use","id":"([^"]*)","name":"([^"]*)","input":\{/g) { my ($id, $nm, $at) = ($1, $2, pos $l); $hit = 1; e($f, "T", $t, $nm, cut(arg($nm, substr($l, $at, 1600), $l, $at), 300), $id); }
-  my $x = $l =~ /"type":"text","text":"($S{0,260})/ ? $1 : ""; e($f, "A", $t, $stop, cut($x, 240)) if !$hit || $x ne ""; }
+  my $x = $l =~ /"type":"text","text":"((?:[^"\\]++|\\.)*+)"/s ? $1 : ""; e($f, "A", $t, $stop, $stop eq "" || $stop eq "tool_use" ? cut($x, 240) : ht($x)) if !$hit || $x ne ""; }
 sub codex { my ($f, $l) = @_; return unless $l =~ /^\{"timestamp":"([^"]+)"(?:,"ordinal":\d+)?,"type":"([a-z_]+)"/; my ($t, $ty) = (ts($1), $2); return unless $t;
   if ($ty eq "session_meta") { my $src = $l =~ /"source":"([^"]*)"/ ? $1 : index($l, '"source":{') >= 0 ? "sub" : ""; e($f, "M", $t, $1, $src) if $l =~ /"cwd":"($S*+)"/; return; }
   if ($ty eq "turn_context") { if ($l =~ /"model":"([^"]+)"/ && $1 ne ($f->{model} || "")) { $f->{model} = $1; e($f, "G", $t, $1); } return; }
   return unless $l =~ /"payload":\{"type":"([A-Za-z_]+)"/; my $p = $1;
   if ($ty eq "event_msg") {
-    if ($p eq "task_started" || $p eq "turn_started") { e($f, "B", $t); } elsif ($p eq "task_complete" || $p eq "turn_complete") { e($f, "A", $t, "end_turn", cut($l =~ /"last_agent_message":"($S{0,260})/ ? $1 : "", 240)); e($f, "D", $t, $l =~ /"duration_ms":(\d+)/ ? $1 : 0, 0); }
+    if ($p eq "task_started" || $p eq "turn_started") { e($f, "B", $t); } elsif ($p eq "task_complete" || $p eq "turn_complete") { e($f, "A", $t, "end_turn", ht($l =~ /"last_agent_message":"((?:[^"\\]++|\\.)*+)"/s ? $1 : "")); e($f, "D", $t, $l =~ /"duration_ms":(\d+)/ ? $1 : 0, 0); }
     elsif ($p eq "turn_aborted") { e($f, "P", $t, "", "i"); } elsif ($p eq "user_message") { e($f, "P", $t, cut($l =~ /"message":"($S{0,260})/ ? $1 : "", 240), ""); }
     elsif ($p eq "context_compacted") { e($f, "C", $t); } elsif ($p eq "token_count") { e($f, "K", $t, $1) if $l =~ /"total_token_usage":\{[^}]*"output_tokens":(\d+)/; if ($l =~ /"last_token_usage":\{[^}]*"total_tokens":(\d+)/) { my $u = "$1"; my $w = $l =~ /"model_context_window":(\d+)/ ? "$1" : 0; e($f, "U", $t, $u, $w) if $u > 0; } }
     elsif ($p eq "item_completed" && $l =~ /"item":\{"type":"UserMessage"/) { e($f, "P", $t, cut($l =~ /"text":"($S{0,260})/ ? $1 : "", 240), ""); } return; }
@@ -57,7 +59,7 @@ sub agdone { my ($f, $e) = @_; my $h = delete $f->{hold} or return; my ($t, $n, 
   e($f, "K", $e, $out) if $out; my $u = 0; for my $k ("input_tokens", "cache_read_tokens") { $u += $1 if $l =~ /"$k":(\d+)/; } e($f, "U", $e, $u, ($f->{model} || "") =~ /gemini/i ? 1048576 : 0) if $u;
   my $at = index($l, '"tool_calls":['); my $i = 0;
   if ($at >= 0) { pos($l) = $at; while ($l =~ /\{"name":"([^"]*)","args":\{/gc) { my $nm = $1; my %a; while ($l =~ /\G,?"([A-Za-z_]+)":(?:"([^"\\]*+(?:\\.[^"\\]*+)*+)"|([^",{}\[\]]+))/gc) { my ($k, $v) = ($1, defined $2 ? $2 : $3); $a{$k} = substr($v, 0, 700); } $i++; $f->{cmd}{$n + $i} = 1 if $nm eq "run_command"; e($f, "T", $e, "ag:$nm", cut(agarg($nm, \%a), 300), $n + $i); } }
-  my $x = $l =~ /"content":"($S{0,260})/ ? $1 : ""; return if $i && $x eq ""; e($f, "A", $e, $i ? "" : "end_turn", cut($x, 240)); my $bg = keys %{ $f->{bg} || {} }; if (!$i && ($bg || $f->{hb})) { $f->{hb} = $bg; e($f, "D", $e, 0, $bg); } }
+  my $x = $l =~ /"content":"((?:[^"\\]++|\\.)*+)"/s ? $1 : ""; return if $i && $x eq ""; e($f, "A", $e, $i ? "" : "end_turn", $i ? cut($x, 240) : ht($x)); my $bg = keys %{ $f->{bg} || {} }; if (!$i && ($bg || $f->{hb})) { $f->{hb} = $bg; e($f, "D", $e, 0, $bg); } }
 sub agy { my ($f, $l) = @_; my $h = substr($l, 0, 500); return unless $h =~ /"step_index":"?(\d+)/; my $n = $1; return if defined $f->{st} && $n <= $f->{st} && !($f->{run} && delete $f->{run}{$n});
   my $src = $h =~ /"source":"([A-Z_]+)"/ ? $1 : ""; my $ty = $h =~ /"type":"([A-Z_]+)"/ ? $1 : ""; my $ss = $h =~ /"status":"([A-Z_]+)"/ ? $1 : "DONE"; my $t = $h =~ /"created_at":"([^"]+)"/ ? ts($1) : 0; return unless $t && $ty;
   my $pl = $ty eq "PLANNER_RESPONSE"; return if $pl && $ss !~ /^(?:DONE|ERROR|CANCEL)/; my $us = $ty eq "USER_INPUT" || $ty eq "REQUEST"; $f->{st} = $n if !defined $f->{st} || $n > $f->{st}; agdone($f, $us ? 0 : $t); agmeta($f, $t) unless $f->{ent};
@@ -111,20 +113,26 @@ def cut(s,m):
     if len(s)>m:
         s=s[:m]; s=re.sub(rb'\\(?:u[0-9a-fA-F]{0,3})?$',b'',s); s=re.sub(rb'[\xc0-\xff][\x80-\xbf]*$',b'',s)
     return re.sub(rb'[\t\r\n]',b' ',s)
+def ht(s):
+    if s is None: return b''
+    if len(s)<=560: return cut(s,560)
+    z,k=re.subn(rb'^.*?(?:\xE3\x80\x82|\xEF\xBC\x81|\xEF\xBC\x9F|\\n|[.!?] )(?:\\n|[ *#>-])*',b'',s[-260:],count=1,flags=re.S); z=re.sub(rb'[\t\r\n]',b' ',z) if k else b''
+    return cut(s,300)+b'\xE2\x80\xA6'+(b'\xE2\x80\xA6 '+z if z else b'')
 def b(x): return x if isinstance(x,bytes) else str(x).encode()
 def e(f,*a): O.write(b'\t'.join([b'E',b(f['i'])]+[b(x) if x is not None else b'' for x in a])+b'\n')
 def g1(p,l,at=0):
     m=p.search(l,at); return m[1] if m else None
 R={k:rx(v) for k,v in dict(ts=rb'"timestamp":"([^"]{10,40})"',cwd=rb'"cwd":"($S*)"',ent=rb'"entrypoint":"([^"]*)"',tid=rb'"tool_use_id":"([^"]*)"',uc=rb'"role":"user","content":"($S{0,260})',tx=rb'"type":"text","text":"($S{0,260})',sub=rb'"subtype":"([^"]*)"',dur=rb'"durationMs":(\d+)',pb=rb'"pendingBackgroundAgentCount":(\d+)',model=rb'"model":"([^"<]+)"',mid=rb'"id":"(msg_[^"]+)"',ot=rb'"output_tokens":(\d+)',stop=rb'"stop_reason":"([^"]*)"',tu=rb'"type":"tool_use","id":"([^"]*)","name":"([^"]*)","input":\{',ct=rb'"(?:customTitle|agentName)":"($S*)"',at=rb'"aiTitle":"($S*)"',
  xh=rb'^\{"timestamp":"([^"]+)"(?:,"ordinal":\d+)?,"type":"([a-z_]+)"',src=rb'"source":"([^"]*)"',pt=rb'"payload":\{"type":"([A-Za-z_]+)"',lam=rb'"last_agent_message":"($S{0,260})',dms=rb'"duration_ms":(\d+)',msg=rb'"message":"($S{0,260})',tot=rb'"total_token_usage":\{[^}]*"output_tokens":(\d+)',text=rb'"text":"($S{0,260})',name=rb'"name":"([^"]*)"',args=rb'"arguments":"($S{0,420})',cid=rb'"call_id":"([^"]*)"',inp=rb'"input":"($S{0,420})',pf=rb'\*\*\* (?:Update|Add|Delete) File: ((?:[^"\\\n]|\\(?!n).)+)',cmd=rb'"command":\["($S{0,200})',q=rb'"query":"($S{0,200})',bad=rb'exited with code [1-9]|\\"exit_code\\":\s*[1-9]|"success":false').items()}
-KA={k:rx(b'"'+k.encode()+rb'":"($S*)') for k in ['file_path','notebook_path','command','description','pattern','url','query','skill']}; FP=rx(rb'"file_path":"($S{0,400})')
+ALL={k:re.compile(v+rb'((?:[^"\\]+|\\.)*)"',re.S) for k,v in dict(tx=rb'"type":"text","text":"',lam=rb'"last_agent_message":"',con=rb'"content":"').items()}
+KA={k:rx(b'"'+k.encode()+rb'":"($S*)') for k in ['file_path','notebook_path','command','description','pattern','url','query','skill','question']}; FP=rx(rb'"file_path":"($S{0,400})')
 def arg(nm,l,at):
     s=l[at:at+1600]; g=lambda k: g1(KA[k],s)
     if nm in (b'Edit',b'Write',b'MultiEdit',b'NotebookEdit',b'Read',b'NotebookRead'):
         v=g('file_path'); v=v if v is not None else g1(FP,l,at); return v if v is not None else g('notebook_path')
     if nm==b'Bash':
         d=g('description'); return cut(g('command'),150)+((b'\\u0001'+cut(d,90)) if d else b'')
-    k={b'Grep':'pattern',b'Glob':'pattern',b'WebFetch':'url',b'WebSearch':'query',b'Agent':'description',b'Task':'description',b'Skill':'skill'}.get(nm); return g(k) if k else b''
+    k={b'Grep':'pattern',b'Glob':'pattern',b'WebFetch':'url',b'WebSearch':'query',b'Agent':'description',b'Task':'description',b'Skill':'skill',b'AskUserQuestion':'question'}.get(nm); return g(k) if k else b''
 def claude(f,l):
     ty='a' if b'"type":"assistant"' in l else 'u' if b'"type":"user"' in l else 's' if b'"type":"system"' in l else 'o'
     if ty=='o':
@@ -167,7 +175,7 @@ def claude(f,l):
     stop=g1(R['stop'],l) or b''; hit=0
     for m in R['tu'].finditer(l): hit=1; e(f,'T',t,m[2],cut(arg(m[2],l,m.end()),300),m[1])
     x=g1(R['tx'],l) or b''
-    if not hit or x: e(f,'A',t,stop,cut(x,240))
+    if not hit or x: e(f,'A',t,stop,cut(x,240) if stop in (b'',b'tool_use',None) else ht(g1(ALL['tx'],l) or b''))
 CU=[re.compile(b'"%s":(\\d+)'%k) for k in (b'input_tokens',b'cache_read_input_tokens',b'cache_creation_input_tokens')]; LU=re.compile(rb'"last_token_usage":\{[^}]*"total_tokens":(\d+)'); MW=re.compile(rb'"model_context_window":(\d+)')
 def codex(f,l):
     m=R['xh'].match(l)
@@ -186,7 +194,7 @@ def codex(f,l):
     if not p: return
     if ty==b'event_msg':
         if p in (b'task_started',b'turn_started'): e(f,'B',t)
-        elif p in (b'task_complete',b'turn_complete'): e(f,'A',t,'end_turn',cut(g1(R['lam'],l) or b'',240)); e(f,'D',t,g1(R['dms'],l) or 0,0)
+        elif p in (b'task_complete',b'turn_complete'): e(f,'A',t,'end_turn',ht(g1(ALL['lam'],l) or b'')); e(f,'D',t,g1(R['dms'],l) or 0,0)
         elif p==b'turn_aborted': e(f,'P',t,'','i')
         elif p==b'user_message': e(f,'P',t,cut(g1(R['msg'],l) or b'',240),'')
         elif p==b'context_compacted': e(f,'C',t)
@@ -251,7 +259,7 @@ def agdone(f,e1):
         e(f,'T',e1,b'ag:'+nm,cut(agarg(nm,a),300),n+i)
     x=g1(AR['tx'],l) or b''
     if i and not x: return
-    e(f,'A',e1,'' if i else 'end_turn',cut(x,240))
+    e(f,'A',e1,'' if i else 'end_turn',cut(x,240) if i else ht(g1(ALL['con'],l) or b''))
     if not i and (f.get('bg') or f.get('hb')): f['hb']=len(f['bg']); e(f,'D',e1,0,f['hb'])
 def agy(f,l):
     h=l[:500]; v=g1(AR['st'],h)

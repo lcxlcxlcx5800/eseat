@@ -145,6 +145,14 @@ export class Demo {
     this.do(k);
     this.cap && this.cap(k);
   }
+  // 名签要有事才垂下来：让两趟车各有一件
+  need() {
+    this.auto = false;
+    const t = Date.now(),
+      { d, e } = this;
+    if (d.state === 'run') this._ev(d, 'A', t, 'end_turn', '补了31个测试，有两个接口的返回和文档对不上，按哪边改？');
+    if (e.state === 'run') this._ev(e, 'T', t, 'ag:ask_question', '图标的圆角，按新规范还是保持原来的？', id());
+  }
   reply(s) {
     this._ev(s, 'P', Date.now(), '好', '');
     s.last = Date.now();

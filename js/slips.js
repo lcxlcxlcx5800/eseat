@@ -10,6 +10,26 @@ const S = 3,
   SONG = '"Songti SC","STSong","Noto Serif SC","Noto Serif CJK SC",serif';
 const cjk = (ch) => /[\u2e80-\u9fff\uf900-\ufaff\uff00-\uffef\u3000-\u303f]/.test(ch);
 
+// 西文顺着签身横过来写：先在旁边写正，再整片转过去。直接转着写的话，Safari的内核会让后面那个字也跟着歪
+const aside = document.createElement('canvas');
+export function lay(g, t, x, y, k, stroke) {
+  const w = g.measureText(t).width + 8,
+    h = parseFloat(g.font.match(/([\d.]+)px/)[1]) * 2,
+    q = aside.getContext('2d');
+  aside.width = Math.ceil(w * k);
+  aside.height = Math.ceil(h * k);
+  q.scale(k, k);
+  for (const p of ['font', 'fillStyle', 'strokeStyle', 'lineWidth', 'textBaseline']) q[p] = g[p];
+  q.textAlign = 'center';
+  q.fillText(t, w / 2, h / 2);
+  if (stroke) q.strokeText(t, w / 2, h / 2);
+  g.save();
+  g.translate(x, y);
+  g.rotate(Math.PI / 2);
+  g.drawImage(aside, -w / 2, -h / 2, aside.width / k, aside.height / k);
+  g.restore();
+}
+
 export class Slips {
   constructor() {
     this.c = Object.assign(document.createElement('canvas'), { width: CELL.w * CELL.n * S, height: CELL.h * S });
@@ -162,14 +182,10 @@ export class Slips {
       const X = two ? cx + (n ? -7.4 : 7.4) : cx;
       let y = top + 18;
       for (const p of c) {
-        if (p.t !== ' ') {
-          g.save();
-          g.translate(X, y + p.l / 2);
-          if (!p.up) g.rotate(Math.PI / 2);
-          g.fillText(p.t, 0, p.up ? 0.3 : 0.2);
-          g.strokeText(p.t, 0, p.up ? 0.3 : 0.2);
-          g.restore();
-        }
+        if (p.up) {
+          g.fillText(p.t, X, y + p.l / 2 + 0.3);
+          g.strokeText(p.t, X, y + p.l / 2 + 0.3);
+        } else if (p.t !== ' ') lay(g, p.t, X - 0.2, y + p.l / 2, S, true);
         y += p.l;
       }
     });

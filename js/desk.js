@@ -25,6 +25,7 @@ export const PANE = { w: 620, h: 322 }; // 一倍大小时玻璃的宽高
 export class Desk {
   constructor(D) {
     this.D = D;
+    this.N = D.native || null; // 独立版App才有的几样
     this.tries = 0;
     this.history = new Map();
   }
@@ -102,7 +103,7 @@ export class Desk {
       return null;
     }
   }
-  async home(k) {
+  async perch(k) {
     // 回到上次放的位置；第一次停在右下角
     const d = this.dims(k),
       at = store.get('at', null);
@@ -136,8 +137,37 @@ export class Desk {
       if (b.width > 100 && (!a || a.x !== b.x || a.y !== b.y)) store.set('at', { x: b.x, y: b.y });
     } catch {}
   }
-  spaces(on) {
-    this.D.window.setVisibleOnAllWorkspaces(!!on, { visibleOnFullScreen: false }).catch(() => {});
+  spaces(on, full = false) {
+    this.D.window.setVisibleOnAllWorkspaces(!!on, { visibleOnFullScreen: full }).catch(() => {});
+  }
+  // 名签架：窗口贴着屏幕顶边，横向以fx为中心。告诉页面菜单栏多高、中心挪了多少、两边还有多少地方
+  async strip(w, h, fx, id) {
+    if (!this.scr || Date.now() - this.scrAt > 4000) {
+      try {
+        this.scr = await this.D.screen.getAllDisplays();
+        this.scrAt = Date.now();
+      } catch {}
+    }
+    const L = this.scr || [],
+      d = L.find((x) => x.id === id) || L.find((x) => x.primary) || L[0],
+      W = d?.workArea || { x: 0, y: 25, width: screen.availWidth, height: screen.availHeight },
+      B = d?.bounds || { x: W.x, y: 0, width: W.width, height: W.y + W.height };
+    w = Math.min(Math.round(w), B.width);
+    h = Math.min(Math.round(h), B.height - 6);
+    const cx = B.x + B.width * fx,
+      x = Math.round(Math.max(B.x, Math.min(B.x + B.width - w, cx - w / 2)));
+    let y = B.y;
+    try {
+      await this.D.window.setBounds({ x, y, width: w, height: h });
+      y = (await this.D.window.getBounds()).y ?? y;
+    } catch {}
+    return {
+      mb: Math.max(0, W.y - y),
+      off: cx - (x + w / 2),
+      free: [B.x - cx, B.x + B.width - cx],
+      tall: B.height,
+      wide: B.width,
+    };
   }
   show() {
     return this.D.window.show().catch(() => {});
@@ -169,8 +199,8 @@ export class Desk {
       return false;
     }
   }
-  say(body) {
-    this.D.notification?.show({ body: String(body).slice(0, 290) }).catch(() => {});
+  say(body, id) {
+    this.D.notification?.show({ body: String(body).slice(0, 290), ...(this.N ? { id } : {}) }).catch(() => {});
   }
   menu(t) {
     return this.D.Menu.popup(t).catch(() => {});
@@ -247,7 +277,7 @@ export class Desk {
   }
 
   // ── 读日志 ──
-  async start(cb) {
+  async start(cb, days = 30) {
     let home = '';
     try {
       home = await this.D.os.homedir();
@@ -261,8 +291,8 @@ export class Desk {
         err = '';
       const a =
         kind === 'perl'
-          ? ['-n', '10', '/usr/bin/perl', '-e', PERL, '30', skip]
-          : ['-n', '10', '/usr/bin/env', 'python3', '-c', PYTHON, '30', skip];
+          ? ['-n', '10', '/usr/bin/perl', '-e', PERL, String(days), skip]
+          : ['-n', '10', '/usr/bin/env', 'python3', '-c', PYTHON, String(days), skip];
       let p;
       try {
         p = this.D.childProcess.spawn('/usr/bin/nice', a);
@@ -474,8 +504,10 @@ export class Desk {
   }
 }
 
-// 菜单栏：一小块玻璃，里面一轮月；有人等你时，月下多一把伞
-export function trayIcon(state) {
+// 菜单栏：一小块玻璃，里面一轮月；有人等你时，月下多一把伞。三个样子各画一次就够
+const trays = {};
+export const trayIcon = (state) => (trays[state] ??= paintTray(state));
+function paintTray(state) {
   const c = Object.assign(document.createElement('canvas'), { width: 44, height: 44 }),
     g = c.getContext('2d');
   g.lineWidth = 3;

@@ -91,6 +91,7 @@ export class Scene {
     this.leave = 0;
     this.tex = {};
     this.hz = o.horizon || 0.372;
+    this.lx = o.lantern || 0.435; // 红灯笼的柱子停在画面横向的什么位置
     this.pt = [0.5, 0.4, 0.5];
     this.ptT = null;
     this.gd = 1;
@@ -411,13 +412,24 @@ export class Scene {
     this.gl.texParameterf(this.gl.TEXTURE_2D, this.gl.TEXTURE_MAX_LOD, 4.2);
     this.ready = true;
   }
-  resize(w, h, dpr = 1) {
+  // cut：只要画面里的一块（立轴的画心是竖的），按整幅取景，画布只留那一块
+  resize(w, h, dpr = 1, cut = null) {
     const W = Math.max(2, Math.round(w * dpr)),
-      H = Math.max(2, Math.round(h * dpr));
-    if (W === this.W && H === this.H) return;
+      H = Math.max(2, Math.round(h * dpr)),
+      c = cut
+        ? [Math.round(W * cut.x), Math.round(H * (1 - cut.y - cut.h)), Math.round(W * cut.w), Math.round(H * cut.h)]
+        : [0, 0, W, H];
+    if (W === this.W && H === this.H && String(c) === String(this.cut)) return;
     const gl = this.gl;
-    this.W = this.cv.width = W;
-    this.H = this.cv.height = H;
+    this.cut = c;
+    if (!!cut !== !!this.lens) {
+      this.lens = cut;
+      if (this.hours !== undefined) this._sky();
+    }
+    this.W = W;
+    this.H = H;
+    this.cv.width = c[2];
+    this.cv.height = c[3];
     this.A = AH;
     this.XR = (W / H) * AH;
     this.yh = AH * this.hz;
@@ -440,6 +452,45 @@ export class Scene {
     const dw = Math.min(660, Math.round(W * 0.62));
     this.drops.resize(dw, Math.round((dw * H) / W));
     this.glass.resize(H / W, W);
+  }
+  // 画面缩成十几个像素，给窗里漏出来的光上色。这一帧画完顺手缩一份，过几帧再来取，不让显卡停下来等
+  tint() {
+    const gl = this.gl,
+      p = this.tiny;
+    let got = null;
+    if (p?.sync) {
+      if (gl.clientWaitSync(p.sync, 0, 0) === gl.TIMEOUT_EXPIRED) return got;
+      gl.deleteSync(p.sync);
+      p.sync = null;
+      gl.bindFramebuffer(gl.FRAMEBUFFER, p.to);
+      gl.readPixels(0, 0, p.w, p.h, gl.RGBA, gl.UNSIGNED_BYTE, p.d);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      got = p;
+    }
+    this.want = true;
+    return got;
+  }
+  _shrink() {
+    const gl = this.gl,
+      p = (this.tiny ||= { from: gl.createFramebuffer(), to: gl.createFramebuffer(), rb: gl.createRenderbuffer() }),
+      k = Math.max(0, Math.round(Math.log2(this.W / 20))),
+      w = Math.max(1, this.W >> k),
+      h = Math.max(1, this.H >> k);
+    if (w !== p.w || h !== p.h) {
+      Object.assign(p, { w, h, d: new Uint8Array(w * h * 4) });
+      gl.bindRenderbuffer(gl.RENDERBUFFER, p.rb);
+      gl.renderbufferStorage(gl.RENDERBUFFER, gl.RGBA8, w, h);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, p.to);
+      gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, p.rb);
+    }
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, p.from);
+    gl.framebufferTexture2D(gl.READ_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, this.tS, k);
+    gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, p.to);
+    gl.blitFramebuffer(0, 0, w, h, 0, 0, w, h, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    p.sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+    gl.flush();
+    this.want = false;
   }
   hw(z) {
     return (z * 0.5 * (this.XR || 1)) / F;
@@ -478,15 +529,21 @@ export class Scene {
     this.lf = ss(-2.2, 2.4, e) * (1 - ss(8, 16, e));
     const day = clamp((e + 2) / 30);
     this.sun = [
-      h < 12 ? mix(0.2, 0.5, day) : mix(0.78, 0.5, day),
+      this._in(h < 12 ? mix(0.2, 0.5, day) : mix(0.78, 0.5, day)),
       0.074 + Math.max(e, -6) * 0.0112,
       0.04,
       ss(-5, 1.5, e) * (1 - ss(9, 17, e)),
     ];
     const nh = mod(h - 16.5, 24) / 15;
-    this.mx = nh < 1 ? mix(0.17, 0.83, nh) : mix(0.83, 0.17, (h - 7.5) / 9);
+    this.mx = this._in(nh < 1 ? mix(0.17, 0.83, nh) : mix(0.83, 0.17, (h - 7.5) / 9));
     this.my = 0.165 + 0.085 * Math.sin(Math.PI * clamp(nh, 0.08, 0.92));
     this.mw = mix(0.86, 1, this.night);
+  }
+
+  // 只取一块画面时，日月也得落在那一块里
+  _in(v) {
+    const q = this.lens;
+    return q ? q.x + q.w * (0.12 + (0.76 * (v - 0.17)) / 0.66) : v;
   }
 
   // ── 会话里的事 ──
@@ -688,7 +745,7 @@ export class Scene {
     this.goal = this.cam + d;
     this.dec = (v * v) / (2 * (d - 2));
     this.mode = 'brake';
-    this.sig = this._it('sig', this.at(0.435, 10.5, this.goal), 10.5, { y: HC - 3.9, st: 1, nf: 1, ac: 4 });
+    this.sig = this._it('sig', this.at(this.lx, 10.5, this.goal), 10.5, { y: HC - 3.9, st: 1, nf: 1, ac: 4 });
     this.lan = this._it('lan', this.sig.x + 0.74, 10.49, { y: HC - 3.9 + 3.54, st: 1, nf: 1, ac: 5 });
     this.ev.push(this.sig, this.lan);
     this.wait = 0;
@@ -847,6 +904,17 @@ export class Scene {
       XR0 = this.XR;
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.fb);
     gl.viewport(0, 0, this.W, this.H);
+    if (this.box) {
+      // 只有这一块露在外面，别处不必重画；一旦露出来，看到的是上一帧
+      const [x, y, w, h] = this.box;
+      gl.enable(gl.SCISSOR_TEST);
+      gl.scissor(
+        Math.floor(x * this.W),
+        Math.floor((1 - y - h) * this.H),
+        Math.ceil(w * this.W),
+        Math.ceil(h * this.H),
+      );
+    }
     gl.disable(gl.BLEND);
     gl.bindVertexArray(this.vF);
     let f = this._u(this.pBG);
@@ -936,9 +1004,10 @@ export class Scene {
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
       this._front();
     }
+    gl.disable(gl.SCISSOR_TEST);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.disable(gl.BLEND);
-    gl.viewport(0, 0, this.W, this.H);
+    gl.viewport(-this.cut[0], -this.cut[1], this.W, this.H);
     gl.activeTexture(gl.TEXTURE1);
     gl.bindTexture(gl.TEXTURE_2D, this.tS);
     gl.generateMipmap(gl.TEXTURE_2D);
@@ -974,6 +1043,7 @@ export class Scene {
     f('uGy', this.gray);
     f('uWa', G.wa, mix(0.9, 0.78, this.night), 0, 0);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    if (this.want) this._shrink();
   }
   // 花叶的颜色：1主色 2配色 3草 5朱（伞、鹤顶）
   _acc() {

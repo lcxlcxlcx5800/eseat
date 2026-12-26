@@ -79,6 +79,18 @@ export class Conductor {
     this.point = null;
     this.show(s);
   }
+  // 立轴展开之前先把画铺好，不用淡入淡出
+  turn(s) {
+    if (!s) return;
+    this.pinned = s;
+    this.muster = false;
+    this.point = null;
+    this.herald = null;
+    this.once = true;
+    this.cur = s;
+    this.build(s);
+    if (this.scene) this.scene.fade = 1;
+  }
   next(d = 1) {
     const L = this.counts().all.sort((a, b) => (a.turns[0]?.t0 || 0) - (b.turns[0]?.t0 || 0));
     if (L.length < 2) return false;
@@ -123,6 +135,7 @@ export class Conductor {
     const sc = this.scene,
       now = Date.now();
     this.reset();
+    if (!sc) return; // 显卡画不了的机器上，签和字照样有
     sc.world(s ? hash(s.sid || s.id) : hash('free' + new Date().toDateString()), 0);
     this.marks = [];
     if (!s) return;
@@ -169,6 +182,7 @@ export class Conductor {
   // ── 实时事件 ──
   event(s, ev) {
     const now = Date.now();
+    this.also?.event(s, ev);
     if (s.sub) return;
     if (ev.e === 'arrive') {
       this.arrQ.set(s, now);
@@ -400,7 +414,7 @@ export class Conductor {
   _flock(dt, now, t) {
     const sc = this.scene,
       L = this.others,
-      call = this.herald?.s && L.includes(this.herald.s) ? this.herald.s : null,
+      call = !this.solo && this.herald?.s && L.includes(this.herald.s) ? this.herald.s : null, // solo：外面已经挂了签，鹤不用再来叫
       k0 = this.scale || 1,
       W = new Map();
     if (this.muster) {

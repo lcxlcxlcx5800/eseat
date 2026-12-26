@@ -5,8 +5,12 @@ import { ROOM, room, css } from './palette.js';
 import { Conductor } from './conductor.js';
 import { Pane } from './pane.js';
 import { Scroll } from './scroll.js';
+import { Hang, ART, BOX } from './hang.js';
+import { Tags } from './tags.js';
+import { Press } from './press.js';
+import { Halo } from './halo.js';
 import { Desk, PANE, store, trayIcon, dockIcon } from './desk.js';
-import { absent, totals } from './sessions.js';
+import { absent, totals, Session } from './sessions.js';
 import { cq, cn, how, say } from './words.js';
 import { Demo, samples, TEN } from './demo.js';
 
@@ -17,12 +21,15 @@ const $ = (s) => document.querySelector(s),
 const hall = $('#hall'),
   hand = $('#hand'),
   glass = $('#glass'),
-  glow = $('#glow').getContext('2d'),
+  halo = new Halo($('#glow')),
   sealEl = $('#seal'),
   cord = $('#cord'),
   still = matchMedia('(prefers-reduced-motion:reduce)').matches;
 let view = $('#view'),
   scene = null,
+  scene2 = null, // 桌面形式里，立轴的画心是另外一幅
+  con2 = null,
+  form = 'pane',
   desk = null,
   demo = null,
   mode = 'web',
@@ -31,7 +38,11 @@ let view = $('#view'),
   riding = false,
   keyed = false,
   scan = null;
-const may = {};
+const may = {},
+  WALL = /[?&]role=wall/.test(location.search), // 独立版里，桌面那一扇只管画
+  PRESS = /[?&]role=press/.test(location.search); // 还有一扇看不见的，只给小组件印画
+let N = null, // 独立版App多出来的几样
+  cover = { open: 1, power: 'ac', box: null };
 const set = {
   top: store.get('top', true),
   size: store.get('size', 1),
@@ -43,6 +54,11 @@ const set = {
   spaces: store.get('spaces', true),
   wrote: store.get('wrote', 0),
   hopped: store.get('hopped', 0),
+  form: store.get('form', 'pane'), // 放在哪儿：车窗、名签、桌面
+  rackX: store.get('rackX', 0.72), // 名签架挂在屏幕横向的什么位置
+  tuck: store.get('tuck', false), // 没事时连流苏也收起来
+  every: store.get('every', false), // 桌面形式：每块屏幕都画
+  screen: store.get('screen', null), // 名签挂在哪块屏幕
 };
 const put = (k, v) => {
   set[k] = v;
@@ -87,21 +103,24 @@ let shift = 0,
   dark = null;
 function sky(hard, at) {
   if (!scene) return;
+  for (const sc of [scene, scene2]) if (sc) air(sc, hard, at);
+  lamp();
+}
+function air(sc, hard, at) {
   const d = at || new Date(+clock() + shift),
     w = weather(at || clock()),
-    was = scene.season;
-  scene.setClock(d);
-  if (hard || was !== scene.season) {
-    scene.cover = scene.coverT = w.cover;
-    scene.snowing = scene.snowingT = w.snow;
-    scene.cloud = scene.cloudT = w.cloud;
+    was = sc.season;
+  sc.setClock(d);
+  if (hard || was !== sc.season) {
+    sc.cover = sc.coverT = w.cover;
+    sc.snowing = sc.snowingT = w.snow;
+    sc.cloud = sc.cloudT = w.cloud;
   } else {
-    scene.coverT = Math.max(w.cover, scene.winter && scene.coverT > 0.9 ? 1 : 0);
-    scene.snowingT = w.snow;
-    scene.cloudT = w.cloud;
+    sc.coverT = Math.max(w.cover, sc.winter && sc.coverT > 0.9 ? 1 : 0);
+    sc.snowingT = w.snow;
+    sc.cloudT = w.cloud;
   }
-  scene.petal = w.petal;
-  lamp();
+  sc.petal = w.petal;
 }
 function lamp() {
   const e = Math.round(scene.elev * 4);
@@ -114,7 +133,7 @@ function lamp() {
 // ── 窗外 ──
 function build() {
   try {
-    scene = new Scene(view, { date: clock(), seed: 21 });
+    scene = new Scene(view, { date: clock(), seed: 21, lantern: form === 'tags' && ART.lantern });
   } catch (e) {
     scene = con.scene = null;
     console.warn('窗外画不出来', e);
@@ -169,9 +188,14 @@ function fit() {
     hand.style.setProperty('--s', Math.max(0.4, s).toFixed(4));
   }
   const W0 = glass.clientWidth,
-    H0 = glass.clientHeight;
+    H0 = glass.clientHeight,
+    dpr = Math.min(devicePixelRatio || 1, 2) * q;
   con.scale = pane.k;
-  if (scene && W0 > 10) scene.resize(W0, H0, Math.min(devicePixelRatio || 1, 2) * q);
+  if (form === 'pane' && !scroll.on) halo.size(W0, H0, W0 / PANE.w, shell ? Desk.PAD : (46 * W0) / PANE.w);
+  if (!scene) return;
+  if (form === 'tags' && !scroll.on) scene.resize(ART.W * hang.k, ART.H * hang.k, dpr, ART.cut);
+  else if (W0 > 10) scene.resize(W0, H0, form === 'desk' ? Math.min(dpr, 2200 / W0) : dpr);
+  scene2?.resize(ART.W * hang.k, ART.H * hang.k, Math.min(devicePixelRatio || 1, 2), ART.cut);
 }
 const cabin = new Cabin(),
   con = new Conductor({ audio: cabin });
@@ -190,29 +214,50 @@ try {
     .catch(() => {});
 } catch {}
 const dnd = () => shade > 0.96,
-  awake = () => document.visibilityState === 'visible' && pageOn;
+  awake = () => document.visibilityState === 'visible' && (pageOn || form !== 'pane');
+// 整张桌面有多费电，看它露出来多少：全露着三十帧，只剩一条边就慢慢画，电池供电时再慢一档
+function pace() {
+  const o = cover.open;
+  if (!o) return 1e9;
+  const a = o > 0.35 ? 30 : o > 0.08 ? 46 : 78;
+  return cover.power === 'low' ? Math.max(120, a * 2) : cover.power === 'battery' ? a * 1.5 : a;
+}
+// 没有画要画的时候，别让浏览器一秒空转六十次
+let doze = 0;
+function nudge() {
+  if (!doze) return;
+  clearTimeout(doze);
+  doze = 0;
+  requestAnimationFrame(frame);
+}
 // 看不见的那段时间里发生的事，回来时按先后重新铺在身后
 function frame(t) {
-  requestAnimationFrame(frame);
-  if (!awake()) {
+  if (!awake() || dnd() || (form === 'tags' && !scroll.on && !hang.up && hang.o < 0.01) || (WALL && !cover.open)) {
     last = 0;
     asleep ||= t;
+    doze = setTimeout(() => {
+      doze = 0;
+      requestAnimationFrame(frame);
+    }, 240);
     return;
   }
-  if (asleep && !dnd()) {
+  requestAnimationFrame(frame);
+  if (asleep) {
     const g = t - asleep;
     asleep = 0;
     if (g > 15e3 && scene && !con.frozen && !con.busy) con.build(con.cur && con.cur.live ? con.cur : null);
   }
   const rest = scene && scene.mode === 'stop' && !pane.on && !pane.writing;
-  if (last && t - last < (hover || pane.writing || mode === 'web' ? 12 : (bat && !bat.charging) || rest ? 39 : 30))
+  if (
+    last &&
+    t - last < (WALL ? pace() : hover || pane.writing || mode === 'web' ? 12 : (bat && !bat.charging) || rest ? 39 : 30)
+  )
     return;
   const gap = last ? t - last : 16;
   last = t;
   const dt = Math.min(0.1, gap / 1000),
     now = Date.now();
-  if (dnd()) asleep ||= t;
-  if (!scene || dnd()) return;
+  if (!scene) return;
   if (!con.frozen) {
     con.frame(dt, now);
     pane.frame(now);
@@ -226,12 +271,13 @@ function frame(t) {
     }
   } // 往回看时，天色也跟着退回那一刻
   if (scroll.on) scroll.frame(dt);
+  else if (form === 'pane' && ++gk % 4 === 0) halo.paint(scene.tint(), scene.fade);
   scene.step(dt);
   scene.render();
-  if (++gk % 4 === 0 && !scroll.on) {
-    try {
-      glow.drawImage(view, 0, 0, 62, 34);
-    } catch {}
+  if (scene2 && (hang.up || hang.o > 0.01)) {
+    con2.frame(dt, now);
+    scene2.step(dt);
+    scene2.render();
   }
   if (gap < 400) {
     slow += gap;
@@ -296,6 +342,7 @@ con.notify = (s, kind, ev) => {
         : need
           ? `${s.title}：红灯停车，${(s.err || '请求没通').slice(0, 80)}`
           : `${s.title}：到站了，走了${how(ev.ms)}${t?.final ? `。${t.final.slice(0, 110)}` : ''}`,
+      s.sid,
     );
 };
 con.onshow = () => {
@@ -336,11 +383,28 @@ const scroll = new Scroll({
     pane.hush();
     shift = 0;
     scene?.glass.clear();
+    if (form === 'tags') {
+      // 名签形式下，横卷从屏幕顶上展开
+      root.classList.add('rolled');
+      glass.prepend(view);
+      if (mode === 'app') {
+        tags.show(false);
+        roof.classList.remove('on');
+        alone.hot = '';
+        N?.hot(null);
+      }
+    }
     if (mode === 'web') {
       hall.style.minHeight = hall.offsetHeight + 'px';
       return;
     }
-    if (shell) {
+    if (shell && form !== 'pane') {
+      hand.classList.add('gone');
+      await desk.strip(Math.min(1560, screen.availWidth - 16), ((248 * 1.3 + EDGE * 2) | 0) + spot.mb, 0.5, set.screen);
+      await wait(60);
+      hand.classList.remove('gone');
+    } else if (shell) {
+      N?.grip(0);
       pinAt = await desk.corner();
       hand.classList.add('gone');
       await wait(180);
@@ -352,9 +416,17 @@ const scroll = new Scroll({
   after: async () => {
     hall.classList.remove('slide');
     if (mode === 'web') hall.style.minHeight = '';
-    else if (shell) {
+    if (form === 'tags') {
+      root.classList.remove('rolled');
+      heart.prepend(view);
+      if (mode === 'app') {
+        roof.classList.add('on');
+        tags.show(true);
+      }
+    } else if (mode === 'app' && shell) {
       hand.classList.add('gone');
       await desk.size(desk.dims(set.size), pinAt);
+      N?.grip(Desk.PAD);
       pinAt = null;
       await wait(60);
       hand.classList.remove('gone');
@@ -378,6 +450,7 @@ async function unroll(id) {
       L.findIndex((t) => t.id === now),
     );
   const p = scroll.open(L, i);
+  nudge();
   setTimeout(() => {
     if (hall.classList.contains('slide')) hall.scrollLeft = hall.scrollWidth;
   }, 420);
@@ -420,7 +493,7 @@ const pane = new Pane({
   bead: $('#bead'),
   scene: () => scene,
   con,
-  live: () => !scroll.on && !dnd() && !!scene && !!scene.ready,
+  live: () => form !== 'tags' && !scroll.on && !dnd() && !!scene && !!scene.ready,
   idle,
   touch: () => {
     if (mode === 'app' && soundOn()) cabin.start();
@@ -441,35 +514,7 @@ const pane = new Pane({
         ? ['它给了几个选项', '点一下，去那边选']
         : null;
   },
-  send: async (t) => {
-    const s = con.cur;
-    if (!s || !s.live) return { ok: false, lines: ['车已经开走了'] };
-    if (mode === 'web') {
-      put('wrote', 1);
-      hints();
-      if (cabin.c) cabin.air();
-      demo.auto = false;
-      demo.reply(s);
-      return { ok: true };
-    }
-    const L = con.counts().all.filter((x) => x.kind === s.kind && x.cwd === s.cwd && !x.headless),
-      r = await desk.send(s, t, L.length);
-    if (r.ok) {
-      put('wrote', set.wrote + 1);
-      hints();
-      cabin.air();
-      con.seen(s);
-      return r;
-    }
-    const kept = await copy(t);
-    return {
-      ok: false,
-      lines: [
-        { blocked: '它在等你点头', many: '认不准是哪个终端', none: '这趟车不在Orca里' }[r.why],
-        kept ? '字替你抄好了，点一下过去贴' : '点一下过去写',
-      ],
-    };
-  },
+  send: (t) => post(con.cur, t),
   tap: (s) => {
     if (s) {
       pane.pick(s);
@@ -482,7 +527,37 @@ const pane = new Pane({
     else pane.tell(idle());
   },
 });
-con.quiet = () => pane.writing || scroll.on || !!pane.down || (pane.on && performance.now() - pane.mv < 3500);
+// 把写下的话寄给一个会话
+async function post(s, t) {
+  if (!s || !s.live) return { ok: false, lines: ['车已经开走了'] };
+  if (mode === 'web') {
+    put('wrote', 1);
+    hints();
+    if (cabin.c) cabin.air();
+    demo.auto = false;
+    demo.reply(s);
+    return { ok: true };
+  }
+  const L = con.counts().all.filter((x) => x.kind === s.kind && x.cwd === s.cwd && !x.headless),
+    r = await desk.send(s, t, L.length);
+  if (r.ok) {
+    put('wrote', set.wrote + 1);
+    hints();
+    cabin.air();
+    con.seen(s);
+    return r;
+  }
+  const kept = await copy(t);
+  return {
+    ok: false,
+    lines: [
+      { blocked: '它在等你点头', many: '认不准是哪个终端', none: '这趟车不在Orca里' }[r.why],
+      kept ? '字替你抄好了，点一下过去贴' : '点一下过去写',
+    ],
+  };
+}
+con.quiet = () =>
+  hang.up || pane.writing || scroll.on || !!pane.down || (pane.on && performance.now() - pane.mv < 3500);
 function hints() {
   const w = set.wrote,
     ask = mode === 'web' ? '按住玻璃，写一句回它' : '点一下，去那边选';
@@ -518,6 +593,222 @@ async function copy(t) {
     return false;
   }
 }
+// ── 放在哪儿 ──车窗：角落里的一扇；名签：挂在屏幕顶上，点开是立轴；桌面：整张桌面都是窗外，顶上照样挂签
+const roof = $('#top'),
+  heart = roof.querySelector('.hua'),
+  order = () => con.counts().all.sort((a, b) => (a.turns[0]?.t0 || 0) - (b.turns[0]?.t0 || 0));
+let spot = { mb: 0, off: 0, free: [-400, 400], tall: 900, wide: 1440 },
+  slid = null;
+$('#tas').prepend($('#cord svg').cloneNode(true));
+// 桌面形式里窗外占着整块屏幕，立轴得另起一幅；收起来一阵子就撤掉，不白占显存
+function easel() {
+  clearTimeout(easel.t);
+  if (scene2) return;
+  const cv = document.createElement('canvas');
+  cv.className = 'view';
+  heart.prepend(cv);
+  try {
+    scene2 = new Scene(cv, { date: clock(), seed: 5, lantern: ART.lantern });
+  } catch {
+    cv.remove();
+    return;
+  }
+  con2 = new Conductor({
+    scene: scene2,
+    solo: true,
+    once: true,
+    tunnelAfter: con.tunnelAfter,
+    coastFor: con.coastFor,
+    quiet: () => true,
+  });
+  Object.defineProperty(con2, 'sessions', { get: () => con.sessions });
+  con2.ack = con.ack;
+  con.also = con2;
+  air(scene2, true);
+  scene2.loading?.then(() => cv.classList.add('on'));
+}
+function unease() {
+  clearTimeout(easel.t);
+  easel.t = setTimeout(() => {
+    if (!scene2 || hang.up) return;
+    scene2.gl.getExtension('WEBGL_lose_context')?.loseContext();
+    scene2.cv.remove();
+    con.also = scene2 = con2 = null;
+  }, 90e3);
+}
+const hang = new Hang({
+    el: $('#zhou'),
+    still,
+    con: () => (form === 'desk' && con2) || con,
+    can: (s) =>
+      !s?.live ? '这趟车已经收了' : s.state === 'ask' && mode === 'app' ? '选项在它的窗口里，点画过去选' : true,
+    send: (s, t) => post(s, t),
+    jump: async (s) => {
+      if (mode === 'web') return hang.note('装好以后，点这幅画会直接跳到它的窗口');
+      hang.note('在找它的窗口');
+      const r = await desk.jump(s);
+      if (r.ok) {
+        con.seen(s);
+        hang.close();
+        return;
+      }
+      const k = await copy(desk.resume(s));
+      hang.note('没找到它的窗口' + (k ? '，续跑命令抄好了，贴进终端就行' : ''));
+    },
+    next: (d) => {
+      const L = order(),
+        i = L.indexOf(hang.s);
+      if (L.length > 1) hang.open(L[(i + d + L.length) % L.length], 'pin');
+    },
+    unroll: async (s) => {
+      await hang.close();
+      unroll(s.sid);
+    },
+    key: () => N?.key(),
+    shun: () => tags.shun(),
+    ready: async (s) => {
+      N?.bus({ look: s.sid });
+      if (form === 'desk') easel();
+      const c = hang.con();
+      c.turn(s);
+      if (c === con) asleep = 0;
+      last = 0;
+      nudge();
+      await tags.room();
+      fit();
+      if (c.scene && !c.scene.ready) await Promise.race([c.scene.loading, wait(1500)]);
+    },
+    gone: () => {
+      if (hang.was) con.seen(hang.was);
+      N?.unkey();
+      tags.sync();
+      unease();
+    },
+  }),
+  tags = new Tags({
+    tas: $('#tas'),
+    rack: $('#rack'),
+    hang,
+    still,
+    con: () => con,
+    drop: (on) => draw(on ? 1 : 0),
+    grow: async (w, h) => {
+      // 独立版里空处的点击会漏到后面去，窗口就横贯整块屏幕，不必跟着签伸缩
+      if (mode === 'app' && shell) stand(await desk.strip(N ? 1e5 : w, h, set.rackX, set.screen));
+    },
+    // 展开的那幅不能有一半在屏幕外面
+    keep: (x, half) => clamp(x, spot.free[0] + half, spot.free[1] - half),
+    slide: (dx, way) => {
+      if (way === 'start') slid = set.rackX;
+      const W = mode === 'app' ? spot.wide : root.clientWidth;
+      if (way !== 'end') set.rackX = clamp(slid + dx / W, 0.03, 0.97);
+      else store.set('rackX', set.rackX);
+      if (mode === 'web') stand();
+      else if (N) {
+        const w = spot.wide,
+          x = w * set.rackX;
+        stand({ ...spot, off: x - w / 2, free: [-x, w - x] });
+      } else if (way !== 'start') tags.grow(tags.size.w, tags.size.h);
+      tags.sway(way === 'move' ? (dx - (slide.dx || 0)) * -1.4 : 0);
+      slide.dx = way === 'move' ? dx : 0;
+    },
+  }),
+  slide = {};
+// 签架站在哪儿：网页里以浏览器当屏幕
+function stand(z) {
+  if (z) spot = z;
+  else if (mode === 'web') {
+    const w = root.clientWidth,
+      x = w < 700 ? w / 2 : w * set.rackX;
+    spot = { mb: 0, off: 0, free: [-x, w - x], tall: innerHeight, wide: w };
+    roof.style.setProperty('--tx', x + 'px');
+  }
+  if (mode === 'app') roof.style.setProperty('--tx', `calc(50% + ${spot.off}px)`);
+  roof.style.setProperty('--mb', spot.mb + 'px');
+  if (tags.mb !== spot.mb) {
+    tags.mb = spot.mb;
+    tags.wake();
+  }
+}
+function scale() {
+  const k =
+    mode === 'web' ? (root.clientWidth < 420 ? 0.92 : 1) : { 0.72: 0.86, 1: 1, 1.4: 1.2, 1.9: 1.45 }[set.size] || 1;
+  tags.k = k;
+  hang.k = Math.min(k, ((mode === 'web' ? innerHeight : spot.tall) - 24) / (BOX.h + 50));
+  roof.style.setProperty('--k', k);
+  hang.el.style.setProperty('--k', hang.k);
+}
+async function setForm(f) {
+  if (f === form) return;
+  if (scroll.on) await scroll.close();
+  if (hang.up) await hang.close();
+  if (pane.writing) pane.close();
+  if (form === 'pane' && mode === 'app' && shell) await desk.remember();
+  form = f;
+  root.dataset.form = f;
+  (f === 'tags' ? heart : glass).prepend(view);
+  con.solo = f !== 'pane';
+  if (scene) scene.lx = f === 'tags' ? ART.lantern : 0.435;
+  pane.wide = f === 'desk';
+  if (f !== 'desk' && scene2) {
+    clearTimeout(easel.t);
+    scene2.gl.getExtension('WEBGL_lose_context')?.loseContext();
+    scene2.cv.remove();
+    con.also = scene2 = con2 = null;
+  }
+  roof.classList.toggle('on', f !== 'pane');
+  scale();
+  stand();
+  tags.nap = dnd();
+  tags.tuck = set.tuck;
+  if (f === 'pane') {
+    tags.show(false);
+    alone.hot = '';
+    N?.hot(null); // 整扇窗都接鼠标
+    N?.grip(Desk.PAD);
+    if (mode === 'app' && shell) {
+      desk.spaces(set.spaces);
+      await desk.perch(set.size);
+    }
+  } else {
+    N?.grip(0);
+    N?.unkey();
+    $('#pen').blur();
+    getSelection()?.removeAllRanges(); // 光标别留在藏起来的那一格里
+    if (mode === 'app' && shell) desk.spaces(true, true); // 别的应用全屏时也要看得见
+    tags.show(true);
+  }
+  fit();
+  last = 0;
+}
+// 要许可的时候先把车窗摆出来，拿到了再换成选好的样子
+async function settle(again) {
+  const f = pane.gate ? 'pane' : alone.flat ? 'tags' : set.form;
+  N?.wall(f === 'desk', set.every, set.screen);
+  if (again && form !== 'pane') {
+    // 换了屏幕：收起来，到那边重新挂
+    if (hang.up) await hang.close();
+    tags.show(false);
+    tags.show(true);
+    return;
+  }
+  return setForm(mode === 'app' && f === 'desk' ? 'tags' : f); // 整张桌面由另一扇窗去画，这一扇照样管顶上的签
+}
+async function choose(f) {
+  put('form', f);
+  const told = store.get('told', []);
+  if (!told.includes('form')) store.set('told', [...told, 'form']); // 自己换过，就不必再教
+  if (mode === 'app') await desk.show();
+  await settle();
+  trayK = '';
+  refresh();
+}
+document.addEventListener('pointerdown', (e) => {
+  if (hang.up && !roof.contains(e.target)) hang.close();
+});
+addEventListener('blur', () => {
+  if (mode === 'app' && hang.up && !hang.pen.value.trim()) hang.close();
+});
 function step(d) {
   if (!con.next(d)) pane.tell(['线上只有这一趟'], 2200);
 }
@@ -573,8 +864,13 @@ function draw(b, drag) {
   if (was !== dnd()) {
     hush();
     last = 0;
+    nudge();
+    tags.nap = dnd();
+    if (tags.nap && hang.up) hang.close();
+    tags.sync();
+    if (!WALL) N?.bus({ shade: tags.nap });
   }
-  if (!drag) store.set('shade', shade);
+  if (!drag && !WALL) store.set('shade', shade);
 }
 {
   let d = null;
@@ -631,7 +927,8 @@ function draw(b, drag) {
 
 // ── 键盘 ──（装好以后，看不见的输入框一直等着，直接打字就是写在窗上，中文输入法也接得住）
 const ready = () => {
-  if (mode === 'app' && !scroll.on && document.activeElement !== $('#pen')) $('#pen').focus({ preventScroll: true });
+  if (mode === 'app' && form === 'pane' && !scroll.on && document.activeElement !== $('#pen'))
+    $('#pen').focus({ preventScroll: true });
 };
 addEventListener('keydown', (e) => {
   if (scroll.on) {
@@ -639,6 +936,15 @@ addEventListener('keydown', (e) => {
     if (k === undefined) return;
     e.preventDefault();
     k ? scroll.go(k) : scroll.close();
+    return;
+  }
+  if (hang.up) {
+    // 光标不在纸上的时候（问你选哪个、没地方写），这几个键照样管用
+    const d = { ArrowUp: -1, ArrowDown: 1 }[e.key];
+    if (e.key === 'Escape') hang.close(true);
+    else if (d) hang.next(d);
+    else return;
+    e.preventDefault();
     return;
   }
   if (pane.writing || (mode === 'web' && !glass.contains(document.activeElement)) || e.metaKey || e.ctrlKey || e.altKey)
@@ -687,8 +993,13 @@ function menu() {
     .all.slice(0, 10)
     .map((s) =>
       chk(`${cut(s.title, 24)}　${WORD[s.state]}`, s === con.cur, () => {
-        con.look(s);
-        desk.show();
+        if (form === 'pane') {
+          con.look(s);
+          desk.show();
+          return;
+        }
+        if (dnd()) draw(0);
+        hang.open(s, 'pin');
       }),
     );
   if (M.length) M.push(sep);
@@ -715,15 +1026,67 @@ function menu() {
     chk('收起时发通知', set.note, () => put('note', !set.note)),
     chk('拉下帘子', dnd(), () => draw(dnd() ? 0 : 1)),
     sep,
-    chk('总在最前', set.top, async () => {
-      put('top', !set.top);
-      await desk.remember();
-      desk.window(set.top);
-    }),
-    chk('所有桌面都显示', set.spaces, () => {
-      put('spaces', !set.spaces);
-      desk.spaces(set.spaces);
-    }),
+    {
+      label: '放在哪儿',
+      submenu: [
+        ['pane', '车窗：角落里的一扇窗'],
+        ['tags', '名签：挂在屏幕顶上'],
+        ['desk', N ? '桌面：整张桌面都是窗外' : '桌面：要用独立版'],
+      ].map(([f, label]) => ({
+        label,
+        type: 'radio',
+        checked: set.form === f,
+        enabled: f !== 'desk' || !!N,
+        click: () => choose(f),
+      })),
+    },
+    ...(set.form === 'desk' && N
+      ? [
+          chk('每块屏幕都画', set.every, () => {
+            put('every', !set.every);
+            settle();
+          }),
+        ]
+      : []),
+    ...(form !== 'pane' && (desk?.scr?.length || 0) > 1
+      ? [
+          {
+            label: '挂在哪块屏幕',
+            submenu: desk.scr.map((d, i) => ({
+              label: d.label || `第${cn(i + 1)}块屏幕`,
+              type: 'radio',
+              checked:
+                set.screen === null || !desk.scr.some((x) => x.id === set.screen) ? !!d.primary : d.id === set.screen,
+              click: () => {
+                put('screen', d.id);
+                settle(true);
+              },
+            })),
+          },
+        ]
+      : []),
+    ...(form !== 'pane'
+      ? [
+          chk('没事时流苏也收起来', set.tuck, () => {
+            put('tuck', !set.tuck);
+            tags.tuck = set.tuck;
+            tags.sync();
+          }),
+        ]
+      : []),
+    ...(form === 'pane'
+      ? [
+          chk('总在最前', set.top, async () => {
+            put('top', !set.top);
+            await desk.remember();
+            desk.window(set.top);
+          }),
+          chk('所有桌面都显示', set.spaces, () => {
+            put('spaces', !set.spaces);
+            desk.spaces(set.spaces);
+          }),
+        ]
+      : []),
     {
       label: '大小',
       submenu: SIZES.map(([label, k]) => ({
@@ -734,14 +1097,30 @@ function menu() {
       })),
     },
     sep,
-    { label: '访问权限…', click: () => desk.manage() },
-    { label: '收起或唤出　⌥⇧E', click: toggle },
+    ...(N
+      ? [
+          chk('登录时自动打开', alone.login, async () => {
+            alone.login = await N.login(!alone.login);
+            store.set('login', alone.login);
+            trayK = '';
+          }),
+        ]
+      : [{ label: '访问权限…', click: () => desk.manage() }]),
+    { label: form === 'pane' ? '收起或唤出　⌥⇧E' : '展开最该看的一幅　⌥⇧E', click: toggle },
+    ...(N ? [sep, { label: `退出E席${alone.info?.app ? `　${alone.info.app}` : ''}`, click: () => N.quit() }] : []),
   );
   return M;
 }
 async function resize(k) {
   put('size', k);
   if (scroll.on) await scroll.close();
+  if (form !== 'pane') {
+    if (hang.up) await hang.close();
+    scale();
+    tags.show(false);
+    tags.show(true);
+    return;
+  }
   await desk.size(desk.dims(k));
   requestAnimationFrame(fit);
 }
@@ -757,7 +1136,23 @@ hand.addEventListener('contextmenu', (e) => {
     desk.menu(menu());
   }
 });
+// 菜单栏太挤的时候，那块小玻璃会被刘海挡住，所以签和流苏上也能点右键
+roof.addEventListener('contextmenu', (e) => {
+  if (mode !== 'app' || e.target === hang.pen) return;
+  e.preventDefault();
+  if (riding) desk.menu(menu());
+});
 async function toggle() {
+  // 名签形式下，快捷键直接展开最该看的那一幅，光标已经在纸上
+  if (form !== 'pane') {
+    if (hang.up) return hang.close();
+    if (dnd()) draw(0);
+    const s = con._need(Date.now(), 0)[0] || (con.cur?.live ? con.cur : order()[0]);
+    await desk.show();
+    if (s) hang.open(s, 'pin');
+    else tags.sway(40);
+    return;
+  }
   if (document.visibilityState === 'visible') {
     await desk.remember();
     desk.hide();
@@ -828,15 +1223,22 @@ function refresh() {
   desk.badge(C.wait ? String(C.wait) : '');
 }
 function tick() {
+  if (PRESS) return;
   const t = Date.now();
   if (demo && !con.frozen) demo.tick();
   con.tick(t);
   stamp();
+  if (form !== 'pane') {
+    if (con2 && hang.up) con2.tick(t);
+    tags.sync(t);
+    hang.tick();
+  }
   if (t - skyAt > 4000) {
     skyAt = t;
     if (!con.frozen && !shift) sky();
     if (mode === 'web' && W.tod === null) dial();
   }
+  if (N && !WALL && !PRESS) print(t);
   refresh();
 }
 setInterval(tick, 250);
@@ -952,6 +1354,15 @@ function web() {
       unroll();
     }
   };
+  for (const b of document.querySelectorAll('#forms button, #where button')) b.onclick = () => wear(b.dataset.f);
+  const line = $('#line').textContent.trim();
+  $('#line').onclick = async () => {
+    const ok = await copy(line),
+      h = $('#how'),
+      was = h.textContent;
+    h.textContent = ok ? '抄好了，贴进终端，回车。' : '这里抄不了，手动选一下吧。';
+    setTimeout(() => (h.textContent = was), 4000);
+  };
   dial();
   new IntersectionObserver(
     (e) => {
@@ -960,6 +1371,25 @@ function web() {
     { threshold: 0.02 },
   ).observe(hall);
   fit();
+}
+// 在网页上换一种放法看看：以浏览器当屏幕，再让一趟车有点事，签好垂下来
+const WEAR = {
+  tags: '名签挂在这一页的顶边。停在签上，展开一幅立轴；点一下，就在纸上写回话。流苏往下拽，请勿打扰。',
+  desk: '整页都是窗外。鼠标停在哪里，哪里起雾显字；顶上垂下来的签，照样能点开。',
+};
+async function wear(f) {
+  if (dnd()) draw(0);
+  if (scroll.on) await scroll.close();
+  const c = $('#cap');
+  WEAR.pane ??= c.dataset.d;
+  c.dataset.d = WEAR[f];
+  await setForm(f);
+  for (const b of document.querySelectorAll('#forms button, #where button'))
+    b.setAttribute('aria-pressed', b.dataset.f === f);
+  $('#where').hidden = f === 'pane';
+  caption('');
+  scrollTo({ top: 0, behavior: still ? 'auto' : 'smooth' });
+  if (f !== 'pane') setTimeout(() => form === f && demo?.need(), 900);
 }
 async function offer(D) {
   const b = $('#install'),
@@ -971,8 +1401,8 @@ async function offer(D) {
   const paint = (s) => {
     st = s;
     b.hidden = s === 'unavailable';
-    b.textContent = s === 'installed' && D.install.open ? '打开E席' : '装进这台Mac';
-    if (s === 'unavailable') tell('在Mac版Claude里打开这一页，这里会出现安装按钮。现在窗外是一趟演示列车。');
+    b.textContent = s === 'installed' && D.install.open ? '打开装在Claude里的那扇' : '或者，装进Mac版Claude';
+    if (s === 'unavailable') tell('现在窗外是一趟演示列车。装好以后，换成你自己正在跑的会话。');
     if (s === 'installed') tell('已经装好了。第一次打开时点一下玻璃，允许它读会话日志。');
   };
   paint(st);
@@ -987,10 +1417,126 @@ async function offer(D) {
   };
 }
 
+// ── 小组件 ──桌面和通知中心里那幅画。有事就重印一张，天色变了也重印；没人摆就不印
+let printed = '',
+  printAt = 0,
+  shown = null,
+  shownAt = 0;
+async function print(t) {
+  if (!N || !riding || scan || t - printAt < 20e3) return;
+  if (t - shownAt > 30e3) {
+    shownAt = t;
+    shown = await N.widget().catch(() => 0);
+  }
+  if (!shown) return;
+  const L = con.counts().all,
+    run = L.filter((s) => s.state === 'run').sort((a, b) => b.last - a.last),
+    s = con._need(t, run.length)[0] || (run.includes(con.cur) ? con.cur : run[0]) || con._need(t, 0)[0] || null,
+    k = JSON.stringify([
+      s?.sid,
+      s?.since,
+      L.map((x) => [x.title, x.state]),
+      Math.floor(t / 1800e3),
+      t - s?.last > 60e3,
+    ]);
+  if (k === printed) return;
+  printed = k;
+  printAt = t;
+  const list = L.filter((x) => x !== s).slice(0, 7);
+  N.press({ s: s?.pack() || null, list: list.map((x) => x.pack()), idle: today().k ? idle().slice(1) : idle() });
+}
+// 印画的那扇窗：收到一单印一单，过会儿没活了由本机关掉
+async function pressroom() {
+  root.classList.add('app');
+  const pic = new Image();
+  pic.src = 'art/stitch.webp';
+  await Promise.all([pic.decode(), document.fonts.load('40px WenKai', '行到问停'), scene?.loading]).catch(() => {});
+  const con3 = new Conductor({ scene, solo: true, once: true }),
+    P = new Press({ scene, con: con3, stitch: pic }),
+    dir = '~/Library/Application Support/eseat/widget',
+    save = async (name, r) => {
+      const arts = {};
+      for (const k in r) {
+        const b = await new Promise((f) => r[k].c.toBlob(f, 'image/jpeg', 0.93)),
+          img = `${name}-${k}.jpg`;
+        await desk.D.fs.writeFile(`${dir}/${img}`, new Uint8Array(await b.arrayBuffer()));
+        arts[k] = { img, spots: r[k].spots };
+      }
+      return arts;
+    };
+  let slot = 0,
+    off = false;
+  await desk.D.fs.mkdir(dir, { recursive: true });
+  N.hear('bus', async (m) => {
+    if (!m.press) return;
+    sky(true);
+    const L = m.press.list.map((o) => Session.unpack(o)),
+      s = m.press.s && Session.unpack(m.press.s);
+    con3.sessions = s ? [s, ...L] : L;
+    const arts = await save('ab'[(slot ^= 1)], P.all(s, L, m.press.idle)),
+      json = (arts, id) => JSON.stringify({ at: Date.now() / 1000, id, arts });
+    await desk.D.fs.writeFile(dir + '/now.json', json(arts, s?.sid));
+    N.widget(true);
+    if (off) return;
+    off = true; // 退出以后挂的那一张，趁现在先印好
+    await desk.D.fs.writeFile(
+      dir + '/off.json',
+      json(await save('off', P.all(null, [], ['车窗关着', '点一下，再打开'])), null),
+    );
+  });
+  N.press('ready');
+}
+
+// ── 独立版 ──
+function alone() {
+  tags.heat = (R) => {
+    const k = String(R);
+    if (k !== alone.hot && form !== 'pane') N.hot(R);
+    alone.hot = form === 'pane' ? '' : k;
+  };
+  N.hear('screens', () => {
+    desk.scr = null;
+    if (form !== 'pane') tags.grow(tags.size.w, tags.size.h);
+  });
+  N.hear('dropped', () => desk.remember());
+  N.hear('reopen', () => {
+    if (form !== 'pane') toggle();
+  });
+  // eseat://session/会话号，eseat://shade/down；小组件、通知和快捷指令从这里进来
+  const go = (id) => {
+    if (!riding || scan) return void (alone.want = id); // 刚被叫起来，日志还没读完
+    const s = con.sessions.find((s) => s.sid === id);
+    if (!s?.live) return;
+    if (dnd()) draw(0);
+    form === 'pane' ? (con.look(s), desk.show()) : hang.open(s, 'pin');
+  };
+  alone.go = () => {
+    const id = alone.want;
+    alone.want = null;
+    if (id) go(id);
+  };
+  N.hear('open', (what, id) => {
+    if (what === 'shade') draw(id === 'down' ? 1 : id === 'up' ? 0 : dnd() ? 0 : 1);
+    if (what !== 'session') return;
+    go(id);
+  });
+  // 窗边那圈光由系统来拖；玻璃顶上那一条也能捏
+  N.grip(Desk.PAD);
+  $('#grip').addEventListener('pointerdown', (e) => {
+    if (!e.button && form === 'pane' && !scroll.on) N.drag();
+  });
+  // 更新以后系统可能把这一条忘了，记着你选过，就再登记一次；在系统设置里关掉的，登记不上，照样听你的
+  N.login().then(async (on) => (alone.login = on || (store.get('login', false) && (await N.login(true)))));
+  N.info().then((o) => (alone.info = o));
+}
+
 // ── 装好之后 ──
 async function app(D) {
   mode = 'app';
   desk = new Desk(D);
+  N = desk.N;
+  if (WALL) return wall();
+  if (PRESS) return pressroom();
   store.set('app', 1);
   demo = null;
   con.sessions = [];
@@ -1015,12 +1561,92 @@ async function app(D) {
   }
   addEventListener('resize', fit);
   addEventListener('focus', ready);
+  if (N) {
+    alone();
+    alone.flat = !scene; // 显卡画不出窗外，就只挂名签
+    // 头一回打开，正好有应用全屏着：车窗在那儿看不见，就先挂成名签
+    if (store.get('form', null) === null) {
+      const d = (await D.screen.getAllDisplays().catch(() => [])).find((d) => d.primary);
+      put('form', d?.bar === false ? 'tags' : 'pane');
+    }
+  }
   document.addEventListener('pointerup', () => setTimeout(ready, 0));
   ready();
   setInterval(() => {
-    if (awake() && shell && !scroll.on) desk.remember();
+    if (awake() && shell && !scroll.on && form === 'pane') desk.remember();
   }, 7000);
   await enter();
+}
+// 独立版里垫在桌面图标后面的那一扇：只画，不出声，不记账
+async function wall() {
+  demo = null;
+  Object.assign(con, {
+    sessions: [],
+    cur: null,
+    once: false,
+    tunnelAfter: 8000,
+    coastFor: 45e3,
+    linger: 4000,
+    solo: true,
+    notify: null,
+  });
+  root.classList.add('app', 'shell', 'wall');
+  $('#lift').textContent = '点一下顶上的流苏，帘子收上去'; // 桌面上的点击归访达
+  root.dataset.form = form = 'desk';
+  pane.wide = true;
+  pane.tips = {};
+  shell = true;
+  con.build(null);
+  fit();
+  addEventListener('resize', fit);
+  const all = () => [...desk.reader.byId.values()].filter((s) => !s.loading),
+    by = (id) => con.sessions.find((s) => s.sid === id);
+  N.hear('cover', (o) => {
+    cover = o;
+    if (scene) scene.box = o.open < 0.35 && o.box ? o.box : null;
+    last = 0;
+    if (o.open) nudge();
+  });
+  N.hear('bus', (m) => {
+    if ('shade' in m) draw(m.shade ? 1 : 0);
+    if (m.look && by(m.look)) con.look(by(m.look));
+    for (const id of m.gone || []) by(id)?.gone();
+    if (m.seen && by(m.seen)) con.seen(by(m.seen));
+  });
+  desk.start(
+    {
+      event: (s, ev) => con.event(s, ev),
+      open: () => {},
+      loaded: (s, live) => {
+        if (!live) return;
+        s.settle(Date.now());
+        con.sessions = all();
+      },
+      progress: () => {},
+      beat: tick,
+      ready: async () => {
+        const L = all(),
+          t = Date.now(),
+          P = await desk.procs().catch(() => null);
+        L.forEach((s) => s.settle(t));
+        if (P)
+          for (const s of absent(
+            L.filter((s) => s.live),
+            P,
+            t,
+          ))
+            s.gone();
+        con.sessions = L;
+        tick();
+      },
+      restart: () => {
+        con.cur = null;
+        con.sessions = [];
+      },
+      fail: (m) => console.warn(m),
+    },
+    3,
+  );
 }
 async function enter() {
   // 权限到位一项就用上一项；重复调用没有副作用
@@ -1032,7 +1658,7 @@ async function enter() {
     if (r.shell) {
       shell = true;
       root.classList.add('shell');
-      await desk.home(set.size);
+      await desk.perch(set.size);
       desk.spaces(set.spaces);
     } else if (r.later) addEventListener('focus', enter, { once: true });
   }
@@ -1060,6 +1686,7 @@ async function perms() {
 function gate(lines, act) {
   if (lines && shade) draw(0);
   pane.gate = lines ? { lines, act, key: lines.join() } : null;
+  settle();
   pane.tk = 0;
   glass.classList.toggle('gate', !!lines);
   last = 0;
@@ -1125,6 +1752,7 @@ async function ride() {
       keep();
       idleAt = 0;
       tick();
+      alone.go?.();
       if (first) setTimeout(welcome, 2600);
       teaching ||= setTimeout(() => setInterval(teach, 21e3), first ? 2000 : 30e3);
     },
@@ -1159,7 +1787,9 @@ async function roll(L0 = con.sessions, now) {
       if (p?.print && !s.sub) s.entry = 'exec';
       if (p && !s.cwd) s.cwd = p.cwd;
     }
-    for (const s of absent(L, P, Date.now())) s.gone();
+    const off = absent(L, P, Date.now());
+    for (const s of off) s.gone();
+    if (off.length) N?.bus({ gone: off.map((s) => s.sid) });
   } finally {
     rolling = false;
   }
@@ -1176,6 +1806,7 @@ function welcome() {
 }
 // 几处看不出来的动作，各说一遍就不再说；挑没人在看、没有事的时候
 const TIPS = [
+  ['form', ['菜单栏里那块小玻璃', '能把我换成名签，或者整张桌面'], () => N && form === 'pane'],
   ['move', ['捏住窗边的光', '就能把窗挪个地方']],
   ['sky', ['指一指天上的鹤', '就能换一趟车看'], () => con.others.length],
   ['hem', ['顶上那截流苏是帘子', '往下一拽，就不打扰你']],
@@ -1193,11 +1824,11 @@ function teach() {
 // ── 发车 ──
 if (still) con.calm = 0.22;
 draw(store.get('shade', 0));
-web();
+PRESS || web();
 build();
-requestAnimationFrame(frame);
+PRESS || requestAnimationFrame(frame);
 addEventListener('resize', fit);
-new ResizeObserver(() => fit()).observe(glass);
+new ResizeObserver(() => requestAnimationFrame(fit)).observe(glass);
 document.fonts
   ?.load('40px WenKai', '行')
   .then(() => {
@@ -1205,6 +1836,7 @@ document.fonts
       scene.glass.key = '';
       pane.tk = 0;
     }
+    tags.repaint();
   })
   .catch(() => {});
 {
@@ -1216,6 +1848,7 @@ document.fonts
     dial();
   }
 }
+if (/[?&]form=(tags|desk)/.test(location.search) && !WALL) wear(RegExp.$1);
 const boot = setTimeout(() => root.classList.remove('boot'), store.get('app', 0) ? 5000 : 900);
 Desk.find().then(async (D) => {
   clearTimeout(boot);
@@ -1232,6 +1865,9 @@ window.eseat = {
   get scene() {
     return scene;
   },
+  get scene2() {
+    return scene2;
+  },
   con,
   pane,
   scroll,
@@ -1244,6 +1880,15 @@ window.eseat = {
   unroll,
   rolls,
   draw,
+  hang,
+  tags,
+  choose,
+  get form() {
+    return form;
+  },
+  get keyed() {
+    return keyed;
+  },
   get desk() {
     return desk;
   },

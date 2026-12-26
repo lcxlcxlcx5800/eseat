@@ -42,7 +42,7 @@ export function classify(name, raw) {
       return { k: 'web', label: /^https?:/.test(a) ? a.replace(/^https?:\/\/(www\.)?/, '').split('/')[0] : one(a, 24) };
     if (/^(read|view|list|grep|find|search|codebase)/.test(n)) return { k: 'read', label: base(a) || '文件' };
     if (n === 'invoke_subagent') return { k: 'agent', label: one(a, 24) || '子agent' };
-    if (n === 'ask_question') return { k: 'ask', label: '在等你回答' };
+    if (n === 'ask_question') return { k: 'ask', label: '在等你回答', q: J(a) };
     if (n === 'ask_permission') return { k: 'ask', label: '在等你点头' };
     if (n === 'call_mcp_tool') {
       const [v, t] = a.replace(/"/g, '').split(' ');
@@ -82,7 +82,9 @@ export function classify(name, raw) {
     };
   if (n === 'Agent' || n === 'Task' || n === 'Workflow') return { k: 'agent', label: one(a, 24) || '子agent' };
   if (n === 'AskUserQuestion' || n === 'ExitPlanMode')
-    return { k: 'ask', label: n === 'ExitPlanMode' ? '等你看计划' : '在等你回答' };
+    return n === 'ExitPlanMode'
+      ? { k: 'ask', label: '等你看计划', q: '计划写好了，等你看一眼。' }
+      : { k: 'ask', label: '在等你回答', q: a };
   if (/^mcp__/.test(n)) {
     const p = n.split('__');
     return { k: /browser|web|fetch|search/i.test(n) ? 'web' : 'other', label: (p[2] || p[1] || n).replace(/_/g, ' ') };
@@ -304,7 +306,7 @@ export class Session {
         const T2 = this._open(t);
         T2.t1 = t;
         const x = J(b);
-        if (x) T2.final = one(x, 220);
+        if (x) T2.final = one(x, 300);
         if (/^(end_turn|stop_sequence|max_tokens|refusal)$/.test(a)) {
           this._ev({ t, k: 'stop', l: one(x, 60) });
           this.pend.clear();
@@ -382,6 +384,20 @@ export class Session {
     let m = null;
     for (const p of this.pend.values()) if (p.k === 'bash' && (!m || p.t < m.t)) m = p;
     return m ? { ...m, ms: now - m.t } : null;
+  }
+  // 装箱寄给另一扇窗，那边照着画
+  pack() {
+    const o = { tl: this.tl.slice(-70), turns: this.turns.slice(-1).map((t) => ({ ...t, files: [...t.files] })) };
+    for (const k of 'id kind path sid cwd entry model name state since last used err bg now'.split(' ')) o[k] = this[k];
+    o.ai = this.ai || this.title;
+    o.win = this.used ? Math.round(this.used / Math.max(0.001, 1 - this.left)) : 0;
+    return o;
+  }
+  static unpack(o) {
+    const s = Object.assign(new Session(o.id, o.kind, o.path), o);
+    s.turns = o.turns.map((t) => ({ ...t, files: new Set(t.files) }));
+    s.cur = s.turns[0] || null;
+    return s;
   }
   ticket() {
     const o = {

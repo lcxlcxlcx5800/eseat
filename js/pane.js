@@ -28,8 +28,9 @@ export class Pane {
     return e.clientHeight / Math.max(1, e.clientWidth);
   }
   get k() {
-    return clamp(600 / Math.max(1, this.el.clientWidth), 1, 1.5);
-  } // 玻璃小的时候，字相对大一点
+    const w = Math.max(1, this.el.clientWidth);
+    return this.wide ? clamp(700 / w, 0.42, 1) : clamp(600 / w, 1, 1.5);
+  } // 玻璃小的时候，字相对大一点；铺满整块屏幕时，字按平常大小
   uv(e) {
     const b = this.el.getBoundingClientRect();
     return [(e.clientX - b.left) / b.width, (e.clientY - b.top) / b.height];
@@ -233,7 +234,7 @@ export class Pane {
       free = n && this.live() && !this.gate && !this.writing && !c.back && !this.down?.cap,
       up = this.on && (this.v ?? 1) < (c.muster ? LOW : SKY) && !this.hem;
     if (!up) this.rest = false; // 刚换过一趟，等鼠标离开天上再说
-    if (free && !this.rest && (up || p < (this.called || 0))) {
+    if (free && !c.solo && !this.rest && (up || p < (this.called || 0))) {
       this.upAt ||= p;
       this.upTo = p;
       if (p - this.upAt > 140 && !c.muster) {
@@ -392,6 +393,13 @@ export class Pane {
       return l;
     });
   }
+  // 雾要多大：比字宽出一圈；整块屏幕时按字的大小收小
+  get z() {
+    return this.wide ? this.k : 1;
+  }
+  _r(P, pad, lo, hi) {
+    return clamp(this._wide(P) * 0.5 + pad * this.z, lo * this.z, hi);
+  }
   _wide(L) {
     const c = this.g.wg;
     let m = 0;
@@ -456,19 +464,19 @@ export class Pane {
     }
     if (w0 === 'msg') {
       const P = this._put(this.msg.lines, 0.5, R * 0.5 - 0.01, [0.054, 0.036, 0.03]);
-      g.breath(0.5, 0.53, clamp(this._wide(P) * 0.5 + 0.12, 0.27, 0.6), 0.94);
+      g.breath(0.5, 0.53, this._r(P, 0.12, 0.27, 0.6), 0.94);
       g.write(P, { keep: true });
       return;
     }
     if (w0 === 'bac') {
       const P = this._put(note(c.here), 0.29, R * 0.49, [0.031, 0.046]);
-      g.breath(0.29, 0.545, clamp(this._wide(P) * 0.5 + 0.1, 0.2, 0.4), 0.93);
+      g.breath(0.29, 0.545, this._r(P, 0.1, 0.2, 0.4), 0.93);
       g.write(P, { fast: true, delay: 0 });
       return;
     }
     if (w0 === 'hem') {
       const P = this._put(['往下一拉，就不打扰你', '画面停住，铃声和通知也不响'], 0.5, R * 0.52, [0.05, 0.033]);
-      g.breath(0.5, 0.57, clamp(this._wide(P) * 0.5 + 0.12, 0.27, 0.6), 0.94);
+      g.breath(0.5, 0.57, this._r(P, 0.12, 0.27, 0.6), 0.94);
       g.write(P, { fast: true, delay: 0, keep: true });
       return;
     }
@@ -479,7 +487,7 @@ export class Pane {
         small = k > 1.2,
         L = s ? [`${s.agent}，${W[1]}`, ...(small ? [] : W.slice(2, 3))] : [this.tips.sky],
         P = this._put(L, 0.5, R * (small ? 0.86 : L.length > 1 ? 0.77 : 0.8), [0.037, 0.031]),
-        r = clamp(this._wide(P) * 0.5 + 0.13, 0.26, 0.6);
+        r = this._r(P, 0.13, 0.26, 0.6);
       g.breath(0.5, small ? 0.86 : 0.815, r, 0.94, (r / (R * (small ? 0.22 : 0.27))) ** 2); // 压扁一点，不蒙住名签
       g.write(P, { fast: true, delay: 0, keep: !s });
       return;
@@ -491,7 +499,9 @@ export class Pane {
     if (!this.anchor)
       this.anchor = st
         ? { x: 0.5, y: R, st: 1 }
-        : { x: clamp(this.u ?? 0.5, 0.4, 0.6), y: clamp((this.v ?? 0.5) * R, R * 0.38, R * 0.64) };
+        : this.wide
+          ? { x: clamp(this.u ?? 0.5, 0.17, 0.83), y: clamp((this.v ?? 0.5) * R, R * 0.2, R * 0.88) }
+          : { x: clamp(this.u ?? 0.5, 0.4, 0.6), y: clamp((this.v ?? 0.5) * R, R * 0.38, R * 0.64) };
     const a = this.anchor;
     if (
       !!a.st !== !!st ||
@@ -512,14 +522,14 @@ export class Pane {
         h = P[P.length - 1].y,
         y0 = R * (red ? 0.335 : 0.262) - h / 2;
       for (const l of P) l.y += y0;
-      const r = clamp(this._wide(P) * 0.5 + 0.14, 0.26, 0.56);
-      g.breath(X, (y0 + h / 2) / R - 0.03, r, 0.96, (r / (R * (red ? 0.42 : 0.35))) ** 2);
+      const r = this._r(P, 0.14, 0.26, 0.56);
+      g.breath(X, (y0 + h / 2) / R - 0.03 * this.z, r, 0.96, (r / (R * (red ? 0.42 : 0.35) * this.z)) ** 2);
       g.write(P, { keep: true });
     } // 停站时字题在天上，像画里的落款，不挡站牌和人
     else {
       if (this.tips.run && L.length < 3) L = [...L, this.tips.run];
       const P = this._put(L, a.x, a.y - 0.006, [0.062, 0.036, 0.028]);
-      g.breath(a.x, a.y / R + 0.035, clamp(this._wide(P) * 0.5 + 0.115, 0.25, 0.5), 0.95);
+      g.breath(a.x, a.y / R + 0.035 * this.z, this._r(P, 0.115, 0.25, 0.5), 0.95);
       g.write(P, { keep: true, drip: true });
     }
   }
