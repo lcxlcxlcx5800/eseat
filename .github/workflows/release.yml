@@ -1,0 +1,33 @@
+# 打一个v开头的标签，就编出安装包放上Releases，再照README的那一行命令真的装一遍
+name: release
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: write
+jobs:
+  pack:
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: 标签和package.json对得上
+        run: test "$GITHUB_REF_NAME" = "v$(node -p "require('./package.json').version")"
+      - run: sh mac/pack.sh
+      - name: 放上去
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git fetch -qf origin "refs/tags/$GITHUB_REF_NAME:refs/tags/$GITHUB_REF_NAME"
+          git tag -l --format='%(contents:body)' "$GITHUB_REF_NAME" > build/notes.md
+          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --draft --title "E席 ${GITHUB_REF_NAME#v}" --notes-file build/notes.md
+          gh release upload "$GITHUB_REF_NAME" build/dist/eseat.dmg build/dist/eseat.zip build/dist/SHA256SUMS --clobber
+          gh release edit "$GITHUB_REF_NAME" --draft=false --latest
+  try:
+    needs: pack
+    runs-on: macos-26
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: 照README装一遍
+        run: sh mac/test/fresh.sh

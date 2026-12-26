@@ -1,0 +1,39 @@
+# 真机试车：在GitHub的Mac上编译，用假日志真的跑一遍窗口、鼠标、键盘、全屏、两块屏幕和小组件。
+# 改了mac/以后，在Actions页面上手动开一次。截图在每次运行的附件里
+name: mac
+on:
+  workflow_dispatch:
+jobs:
+  ride:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-26, query: hq=1 }
+          - { os: macos-15 }
+          # 后两台虚拟机画不出窗外，只试反应；Intel那台连WebGL都没有，窗和桌面跳过
+          - { os: xcode-27, blank: 1, slow: 60000 }
+          - { os: macos-15-intel, blank: 1, slow: 60000, only: '打开,名签,立轴,快捷键,流苏,全屏,链接,关掉再开' }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: 编译
+        run: |
+          FLAGS="-D DRIVE" sh mac/build.sh
+          swiftc -O mac/test/hand.swift -o build/hand
+          swiftc -O -swift-version 5 mac/test/neighbour.swift -o build/neighbour
+          clang -fobjc-arc -framework CoreGraphics -framework Foundation mac/test/screen.m -o build/screen
+      - name: 试车
+        run: node mac/test/ride.mjs "build/E席.app" build/shots
+        env:
+          QUERY: ${{ matrix.query }}
+          BLANK: ${{ matrix.blank }}
+          SLOW: ${{ matrix.slow }}
+          ONLY: ${{ matrix.only }}
+      - name: 小组件
+        if: ${{ !cancelled() }}
+        run: bash mac/test/widget.sh
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with: { name: 'shots-${{ matrix.os }}', path: build/shots }
