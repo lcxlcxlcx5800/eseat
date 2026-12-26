@@ -1,0 +1,153 @@
+// 日志解析：两种读法（perl和python）结果一致，会话状态判断正确
+import { execFileSync } from 'child_process';
+import path from 'path';
+import assert from 'assert';
+import { Reader, totals, classify, dur, absent } from '../js/sessions.js';
+import { PERL, PYTHON } from '../js/helper.js';
+import { TMP } from './env.mjs';
+const env = { ...process.env, HOME: path.join(TMP, 'home') },
+  go = (c, a) => execFileSync(c, a, { env, encoding: 'utf8', maxBuffer: 1 << 28 }),
+  out = go('perl', ['-e', PERL, '30', '', '1']),
+  out2 = go('python3', ['-c', PYTHON, '30', '', '1']),
+  files = (t) => {
+    const id = {},
+      o = {};
+    for (const l of t.trimEnd().split('\n')) {
+      const a = l.split('\t');
+      if (a[0] === 'F') {
+        id[a[1]] = a[3];
+        o[a[3]] = [a.slice(2)];
+      } else if (a[0] === 'E' || a[0] === 'Z') o[id[a[1]]].push([a[0], ...a.slice(2)]);
+    }
+    return o;
+  };
+assert.deepEqual(files(out), files(out2), 'perl和python读出来一样');
+const r = new Reader();
+r.push(out);
+const now = Date.now();
+const S = [...r.byId.values()];
+S.forEach((s) => s.settle(now));
+const by = Object.fromEntries(S.filter((s) => s.live).map((s) => [s.title, s]));
+console.log(
+  S.filter((s) => s.live)
+    .map(
+      (s) =>
+        `${s.title} | ${s.project} | ${s.agent} | ${s.state} | since ${dur(now - s.since)} | now=${s.now?.label || ''} | long=${s.longest(now)?.label || ''}`,
+    )
+    .join('\n'),
+);
+assert.equal(by['web-dashboard'].state, 'run');
+assert.equal(by['login-refactor'].state, 'wait');
+assert.equal(by['docs-site'].state, 'ask');
+assert.equal(by['quota-hit'].state, 'err');
+assert.match(by['quota-hit'].err, /limit/);
+assert.equal(by['long-build'].longest(now).k, 'bash');
+assert(by['long-build'].longest(now).ms > 80e3);
+assert(!by['headless'], '无人值守会话跑完不算在等你');
+const cx = S.filter((s) => s.kind === 'x');
+assert.equal(cx.length, 3);
+const live = cx.find((s) => s.state === 'run');
+assert(live, 'codex在跑');
+assert.equal(live.model, 'gpt-6.2-sol');
+assert.deepEqual([...live.turns[0].files], ['server/auth.py', 'server/新文件.py']);
+assert.equal(live.turns[0].errs, 1);
+assert.match(live.turns[0].prompt, /审一下这次改动/);
+const ex = cx.find((s) => s.entry === 'exec');
+assert.match(ex.turns[0].final, /两处问题/);
+assert(cx.some((s) => s.sub));
+const tk = S.map((s) => s.ticket()).filter(Boolean);
+const T = totals(tk);
+console.log(
+  '车票',
+  tk.length,
+  '总',
+  dur(T.run),
+  Math.round(T.km) + 'km',
+  '夜里',
+  dur(T.night),
+  '最长',
+  dur(T.long.long),
+  T.long.title,
+  '灯火',
+  T.edits,
+);
+assert(tk.every((t) => t.t1 >= t.t0 && t.run <= t.t1 - t.t0 + 1));
+assert.equal(classify('Bash', 'cd /x && FOO=1 npm test\\u0001').cmd, 'npm test');
+assert(classify('Bash', "git commit -m 'x'\\u0001提交").commit);
+assert.equal(classify('cx:exec_command', '{\\"cmd\\":\\"rg \\\\\\"a b\\\\\\" src\\"}').cmd, 'rg "a b" src');
+assert.equal(classify('Edit', '/a/b/日期.ts').label, '日期.ts');
+assert.equal(classify('mcp__remote__browser_click', '').k, 'web');
+// 实时：逐行追加，看状态如何流转
+const q = [];
+const L = new Reader({ event: (s, e) => q.push(e.e) });
+L.push('F\t0\tc\t/p/a.jsonl\t1\t1\nE\t0\tM\t1000\t/p/web\tcli\nZ\t0\t1\t1\nS\tready\t1\n');
+const t0 = now - 60e3;
+const E = (...a) => L.push('E\t0\t' + a.join('\t') + '\n');
+const s = L.byId.get('0');
+E('P', t0, '开始', '');
+assert.equal(s.state, 'run');
+E('T', t0 + 1e3, 'Bash', 'npm test\\u0001跑测试', 'i1');
+assert.equal(s.now.label, '跑测试');
+E('R', t0 + 9e3, 'e', 'i1');
+E('A', t0 + 10e3, '', '我看看');
+E('T', t0 + 11e3, 'Edit', '/p/web/a.ts', 'i2');
+E('R', t0 + 12e3, '', 'i2');
+E('A', t0 + 13e3, 'end_turn', '好了');
+assert.equal(s.state, 'wait');
+E('H', t0 + 13.1e3);
+E('D', t0 + 13.2e3, '13000', '0');
+assert.equal(s.state, 'wait');
+assert.equal(s.since, t0 + 13e3);
+E('P', t0 + 20e3, '继续', '');
+assert.equal(s.state, 'run');
+E('T', t0 + 21e3, 'AskUserQuestion', '', 'i3');
+assert.equal(s.state, 'ask');
+E('R', t0 + 25e3, '', 'i3');
+assert.equal(s.state, 'run');
+E('P', t0 + 26e3, '[Request interrupted by user]', 'i');
+assert.equal(s.state, 'idle');
+E('P', t0 + 27e3, '<command-name>/model</command-name>', 'k');
+assert.equal(s.state, 'idle');
+E('P', t0 + 28e3, '跑个后台', '');
+E('A', t0 + 29e3, 'end_turn', '后台跑着');
+E('D', t0 + 29.1e3, '1000', '2');
+assert.equal(s.state, 'run', '还有后台agent，不算到站');
+// 点名
+{
+  const mk = (id, kind, cwd, state, ago) => {
+    const s = new (Object.getPrototypeOf([...r.byId.values()][0]).constructor)(id, kind, '/p/' + id + '.jsonl');
+    s.cwd = cwd;
+    s.last = now - ago;
+    s._set(state, s.last);
+    return s;
+  };
+  const A = mk('1', 'c', '/Users/me/w/a', 'wait', 6e5),
+    A2 = mk('2', 'c', '/Users/me/w/a', 'wait', 9e6),
+    B = mk('3', 'c', '/Users/me/w/b', 'run', 6e5),
+    C = mk('4', 'c', '/Users/me/w/c', 'run', 2e4),
+    X = mk('5', 'x', '/Users/me/w/a', 'wait', 5e5);
+  const ids = (p) =>
+    absent([A, A2, B, C, X], p, now)
+      .map((s) => s.id)
+      .sort()
+      .join();
+  assert.equal(
+    ids([
+      { comm: '2.1.85', cwd: '/Users/me/w/a' },
+      { comm: 'zsh', cwd: '/Users/me/w/b' },
+    ]),
+    '2,3,5',
+  );
+  assert.equal(
+    ids([
+      { comm: 'claude', cwd: '/private/Users/me/w/a' },
+      { comm: 'node', cwd: '/Users/me/w/a' },
+      { comm: 'claude', cwd: '/Users/me/w/b/sub' },
+      { comm: 'codex', cwd: '/' },
+    ]),
+    '',
+  );
+}
+console.log(q.join(' '));
+assert.equal(q.join(' '), 'depart tool result say tool result arrive depart ask depart cut depart arrive');
+console.log('全部通过');

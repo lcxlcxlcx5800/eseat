@@ -1,0 +1,1744 @@
+// 窗外的世界。风景按种子和里程生成，前进后退看到的都是同一片地；发生过的事钉在各自的里程上。
+import MAP from './atlasmap.js';
+import { palette, flat } from './palette.js';
+import { VS_FULL, FS_BG, VS_SPR, FS_SPR, FS_STA, FS_FX, FS_WX, FS_POST } from './shaders.js';
+import { Glass, Drops } from './glass.js';
+
+const P = 20480,
+  F = 0.8,
+  AH = 0.52,
+  HC = 7.6,
+  HF = 1.72,
+  CH = 240,
+  MAXI = 2800,
+  STRIDE = 20,
+  NB = 512,
+  STEP = 10;
+const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x)),
+  mix = (a, b, t) => a + (b - a) * t,
+  ss = (a, b, x) => {
+    const t = clamp((x - a) / (b - a));
+    return t * t * (3 - 2 * t);
+  },
+  mod = (a, n) => ((a % n) + n) % n;
+const hash = (a, b = 0, c = 0) => {
+  let n = (Math.imul(a | 0, 374761393) + Math.imul(b | 0, 668265263) + Math.imul(c | 0, 2147483647 - 58)) | 0;
+  n = Math.imul(n ^ (n >>> 13), 1274126177);
+  return (n ^ (n >>> 16)) >>> 0;
+};
+const rng = (s) => {
+  let a = s | 0;
+  return () => {
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+};
+export function sunElevation(h, doy, lat = 35.2) {
+  const r = Math.PI / 180,
+    d = -23.44 * Math.cos((2 * Math.PI * (doy + 10)) / 365) * r,
+    H = 15 * (h - 12) * r;
+  return Math.asin(Math.sin(lat * r) * Math.sin(d) + Math.cos(lat * r) * Math.cos(d) * Math.cos(H)) / r;
+}
+export const seasonOf = (d) => {
+  const m = d.getMonth();
+  return m < 2 || m === 11 ? 'winter' : m < 5 ? 'spring' : m < 8 ? 'summer' : 'autumn';
+};
+const img = (u) =>
+  new Promise((ok, no) => {
+    const i = new Image();
+    i.onload = () => ok(i);
+    i.onerror = () => no(new Error('图没读到 ' + u));
+    i.src = u;
+  });
+export const HORIZON = 0.405;
+const HOUSE = ['ga', 'gb', 'gc', 'gd', 'ge', 'ma', 'mb'];
+
+export class Scene {
+  constructor(canvas, o = {}) {
+    this.cv = canvas;
+    const gl = (this.gl = canvas.getContext('webgl2', {
+      alpha: false,
+      antialias: false,
+      powerPreference: 'low-power',
+      preserveDrawingBuffer: !!o.keep,
+    }));
+    if (!gl) throw new Error('no webgl2');
+    gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float');
+    gl.getExtension('OES_texture_float_linear');
+    this.base = o.base || 'art/';
+    this.t = 0;
+    this.fade = 1;
+    this.flash = 0;
+    this.rain = this.rainT = 0;
+    this.snowing = this.snowingT = 0;
+    this.cover = this.coverT = 1;
+    this.cloud = this.cloudT = 0.4;
+    this.mist = this.mistT = 0;
+    this.ra = 0;
+    this.gray = 0;
+    this.moon = 0.5;
+    this.fujiA = 0;
+    this.fujiX = -0.2;
+    this.fujiOn = false;
+    this.fly = [];
+    this.near = null;
+    this.fw = [];
+    this.ox = [0, 0, 0, 0];
+    this.oy = [0, 0, 0, 0];
+    this.lit = 0;
+    this.leave = 0;
+    this.tex = {};
+    this.hz = o.horizon || 0.372;
+    this.pt = [0.5, 0.4, 0.5];
+    this.ptT = null;
+    this.gd = 1;
+    this.lf = 0;
+    this.world(o.seed || 7);
+    this._gl();
+    this.setClock(o.date || new Date());
+  }
+  // ── 世界 ──
+  world(seed, cam = 0) {
+    this.seed = seed;
+    this.cam = cam;
+    this.off = 0;
+    this.v = 13;
+    this.vT = 13;
+    this.mode = 'run';
+    this.goal = null;
+    this.ev = [];
+    this.seas = [];
+    this.tuns = [];
+    this.sta = null;
+    this.sig = null;
+    this.chunks = new Map();
+    this.bx = null;
+    this.trains = [];
+    this.mist = this.mistT = 0;
+    this.rain = this.rainT = 0;
+    this.fujiOn = false;
+    this.fujiA = 0;
+    this.fw = [];
+    this.bay = null;
+    this.plain = false;
+    this.still = null;
+    this.showers = null;
+    this.fujiHold = false;
+    this.scr0 = [(hash(seed, 1) % 1000) / 1000, (hash(seed, 2) % 1000) / 1000];
+    this.leave = 0;
+    this.wait = 0;
+    if (this.glass) this.glass.clear();
+    if (this.drops) this.drops.resize(this.drops.w, this.drops.h);
+  }
+  n1(x, s) {
+    const i = Math.floor(x),
+      f = x - i,
+      u = f * f * (3 - 2 * f),
+      a = hash(i, s, this.seed) / 4294967296,
+      b = hash(i + 1, s, this.seed) / 4294967296;
+    return a + (b - a) * u;
+  }
+  bio(x) {
+    let s = 0;
+    for (const q of this.seas)
+      s = Math.max(s, ss(q.a, q.a + 170, x) * (q.b === Infinity ? 1 : 1 - ss(q.b, q.b + 170, x)));
+    const t = ss(0.56, 0.7, this.n1(x / 620, 11)),
+      f = ss(0.52, 0.66, this.n1(x / 540 + 9, 12)) * (1 - t);
+    return { s, t: t * (1 - s), f: f * (1 - s) };
+  }
+  get x() {
+    return this.cam + this.off;
+  }
+  // 横卷里的海湾按画面位置定：返回这一处岸线有多远
+  _shore(px) {
+    const B = this.bay;
+    return B ? 5200 - 5142 * ss(0.1, 0.6, 0.575 * (1 - ss(B.w * 0.5, B.w, Math.abs(px - B.px)))) : 5200;
+  }
+  // 每240米一段，段内由种子决定；离开视野就丢，回来还是原样
+  _chunk(L, k) {
+    const key = L * 100000 + k;
+    let c = this.chunks.get(key);
+    if (c) return c;
+    const R = rng(hash(k, L + 3, this.seed)),
+      a = k * CH,
+      o = [],
+      rr = (p, q) => p + (q - p) * R(),
+      pk = (A) => A[Math.floor(R() * A.length)],
+      W = this.winter,
+      put = (n, x, z, p) => {
+        const i = this._it(n, x, z, p);
+        if (i) o.push(i);
+      },
+      B = this.bio(a + CH / 2);
+    const house = (x, z, p) => put(pk(HOUSE), x, z, { hs: 1, ac: 4, sd: R(), fl: R() < 0.5, sc: rr(0.68, 0.86), ...p }),
+      ced = (x, z, p) => put('ced' + (1 + Math.floor(R() * 5)), x, z, { fl: R() < 0.5, sc: rr(0.62, 1), ...p }),
+      leaf = (x, z, p) =>
+        W
+          ? put('bare' + (1 + Math.floor(R() * 3)), x, z, { fl: R() < 0.5, sc: rr(0.8, 1.25), ...p })
+          : put('leaf' + (1 + Math.floor(R() * 4)), x, z, {
+              fl: R() < 0.5,
+              sc: rr(0.8, 1.3),
+              ac: this._leaf(R()),
+              ...p,
+            }),
+      pine = (x, z, p) => put('pine' + (1 + Math.floor(R() * 4)), x, z, { fl: R() < 0.5, sc: rr(0.9, 1.4), ...p }),
+      grove = (x, z, p) => put('grove' + (1 + Math.floor(R() * 3)), x, z, { fl: R() < 0.5, sc: rr(0.8, 1.15), ...p });
+    if (L === 0) {
+      for (let i = 0; i < 3; i++)
+        if (R() < 0.42 + B.f * 0.5) grove(a + ((i + R()) * CH) / 3, rr(560, 880), { sc: rr(0.9, 1.5) });
+      if (B.t > 0.3) for (let i = 0; i < 4; i++) house(a + R() * CH, rr(420, 640));
+    } else if (L === 1) {
+      const n = B.f > 0.4 ? 4 : R() < 0.55 ? 1 : 0;
+      for (let i = 0; i < n; i++) grove(a + ((i + R()) * CH) / Math.max(1, n), rr(280, 400));
+      if (B.t > 0.3) for (let i = 0; i < 3; i++) house(a + R() * CH, rr(230, 330));
+    } else if (L === 2) {
+      if (B.t > 0.3) {
+        const n = 2 + Math.floor(R() * 2),
+          c0 = a + rr(40, 120);
+        for (let i = 0; i < n; i++) {
+          const z = rr(140, 205);
+          house(c0 + i * rr(30, 44), z);
+          if (R() < 0.5) ced(c0 + i * 38 + rr(12, 20), z + 9);
+        }
+      } else if (B.f > 0.4) {
+        for (let i = 0; i < 3; i++) grove(a + (i + R()) * 80, rr(170, 220), { sc: rr(0.66, 0.9) });
+      } else if (R() < 0.8) {
+        const c0 = a + R() * CH,
+          z = rr(140, 210),
+          n = 1 + Math.floor(R() * 4.6);
+        for (let i = 0; i < n; i++) ced(c0 + rr(-9, 9) * (1 + i * 0.3), z + rr(-8, 8));
+        if (R() < 0.3) house(c0 + rr(16, 26), z - 5);
+      }
+    } else if (L === 3) {
+      if (B.t > 0.3) {
+        const n = 1 + Math.floor(R() * 2),
+          c0 = a + rr(30, 150);
+        for (let i = 0; i < n; i++) {
+          const z = rr(92, 126);
+          house(c0 + i * rr(34, 50), z);
+          if (R() < 0.6) leaf(c0 + i * 40 + rr(13, 19), z - 4);
+        }
+      } else if (B.f > 0.4) {
+        const c0 = a + R() * CH;
+        for (let i = 0; i < 4; i++) ced(c0 + i * rr(6, 12), rr(100, 125));
+      } else if (R() < 0.74) (R() < 0.5 ? leaf : pine)(a + R() * CH, rr(84, 122));
+    } else if (L === 4) {
+      const r = R();
+      if (B.f > 0.45) {
+        for (let i = 0; i < 2; i++) ced(a + R() * CH, rr(56, 76));
+      } else if (r < 0.26) pine(a + R() * CH, rr(54, 74));
+      else if (r < 0.48) leaf(a + R() * CH, rr(54, 74));
+      else if (r < 0.56) put('torii', a + R() * CH, rr(64, 78), { fl: R() < 0.5 });
+    } else if (L === 5) {
+      if (R() < (B.f > 0.45 ? 0.55 : 0.1)) ced(a + R() * CH, rr(30, 42), { sc: rr(0.62, 0.82) });
+      for (let i = 0; i < 3; i++)
+        if (R() < 0.6)
+          put('grs' + (1 + Math.floor(R() * 2)), a + R() * CH, rr(19, 27), {
+            fl: R() < 0.5,
+            sc: rr(0.9, 1.5),
+            ac: W ? 0 : 3,
+          });
+    } else if (L === 6)
+      for (let i = 0; i < 3; i++)
+        if (R() < 0.45)
+          put('grs' + (1 + Math.floor(R() * 2)), a + R() * CH, rr(12.6, 16), {
+            fl: R() < 0.5,
+            sc: rr(0.8, 1.2),
+            y: -0.9,
+            ac: W ? 0 : 3,
+          });
+    if (!W && this.season !== 'summer' && L > 1 && L < 5) {
+      const n = Math.floor(R() * [3.4, 3.2, 1.6][L - 2]),
+        c0 = a + R() * CH,
+        z = [rr(150, 200), rr(88, 120), rr(56, 74)][L - 2];
+      for (let i = 0; i < n; i++) leaf(c0 + i * rr(9, 15) * (L === 2 ? 1.5 : 1), z + rr(-6, 6));
+    } // 春天的花、秋天的叶，成片才好看
+    this.chunks.set(key, o);
+    return o;
+  }
+  _leaf(r) {
+    return this.season === 'spring' ? (r < 0.86 ? 1 : 2) : this.season === 'autumn' ? (r < 0.72 ? 1 : 2) : 2;
+  }
+  _it(name, x, z, p = {}) {
+    const m = MAP[this.winter ? 'w' : 'g'][name];
+    if (!m) return null;
+    const s = p.sc || 1;
+    return {
+      name,
+      x,
+      z,
+      y: (p.y || 0) + m[7] * s,
+      w: m[4] * s,
+      h: m[5] * s,
+      cx: m[6] * s,
+      m,
+      fl: p.fl ? 1 : 0,
+      ac: p.ac || 0,
+      hs: p.hs || 0,
+      sd: p.sd ?? 0.5,
+      k: p.k || 0,
+      a: p.a ?? 1,
+      rot: 0,
+      li: p.li ?? 1,
+      tint: p.tint || null,
+      nf: p.nf ?? (p.sea ? 0.62 : 0),
+      born: p.born,
+      sea: p.sea || 0,
+      vx: p.vx || 0,
+      st: p.st || 0,
+      lb: p.lb,
+      sc: s,
+    };
+  }
+
+  // ── GL ──
+  _prog(vs, fs, n) {
+    const gl = this.gl,
+      sh = (t, s) => {
+        const x = gl.createShader(t);
+        gl.shaderSource(x, s);
+        gl.compileShader(x);
+        if (!gl.getShaderParameter(x, gl.COMPILE_STATUS)) throw new Error(n + ': ' + gl.getShaderInfoLog(x));
+        return x;
+      },
+      p = gl.createProgram();
+    gl.attachShader(p, sh(gl.VERTEX_SHADER, vs));
+    gl.attachShader(p, sh(gl.FRAGMENT_SHADER, fs));
+    gl.linkProgram(p);
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(n + ': ' + gl.getProgramInfoLog(p));
+    const u = {},
+      c = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS);
+    for (let i = 0; i < c; i++) {
+      const a = gl.getActiveUniform(p, i),
+        nm = a.name.replace('[0]', '');
+      u[nm] = gl.getUniformLocation(p, a.name);
+    }
+    return { p, u };
+  }
+  _tx(o = {}) {
+    const gl = this.gl,
+      t = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, t);
+    const q = (a, b) => gl.texParameteri(gl.TEXTURE_2D, a, b);
+    q(gl.TEXTURE_WRAP_S, o.rep ? gl.REPEAT : gl.CLAMP_TO_EDGE);
+    q(gl.TEXTURE_WRAP_T, o.rep === 2 ? gl.REPEAT : gl.CLAMP_TO_EDGE);
+    q(gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    q(gl.TEXTURE_MIN_FILTER, o.mip ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
+    if (o.mip) gl.generateMipmap(gl.TEXTURE_2D);
+    return t;
+  }
+  _put(t, src, pm, mip) {
+    const gl = this.gl;
+    gl.bindTexture(gl.TEXTURE_2D, t);
+    const mx = this.mt || (this.mt = gl.getParameter(gl.MAX_TEXTURE_SIZE)),
+      sw = src.naturalWidth || src.width;
+    if (sw > mx) {
+      const k = mx / sw,
+        c = document.createElement('canvas');
+      c.width = mx;
+      c.height = Math.round((src.naturalHeight || src.height) * k);
+      c.getContext('2d').drawImage(src, 0, 0, c.width, c.height);
+      src = c;
+    }
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, !!pm);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, src);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+    if (mip) gl.generateMipmap(gl.TEXTURE_2D);
+  }
+  _gl() {
+    const gl = this.gl;
+    this.pBG = this._prog(VS_FULL, FS_BG, '远景');
+    this.pSP = this._prog(VS_SPR, FS_SPR, '景物');
+    this.pST = this._prog(VS_FULL, FS_STA, '月台');
+    this.pFX = this._prog(VS_FULL, FS_FX, '隧道');
+    this.pWX = this._prog(VS_FULL, FS_WX, '天气');
+    this.pPO = this._prog(VS_FULL, FS_POST, '玻璃');
+    const q = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, q);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]), gl.STATIC_DRAW);
+    this.vF = gl.createVertexArray();
+    gl.bindVertexArray(this.vF);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+    this.vS = gl.createVertexArray();
+    gl.bindVertexArray(this.vS);
+    gl.bindBuffer(gl.ARRAY_BUFFER, q);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+    this.inst = new Float32Array(MAXI * STRIDE);
+    this.bI = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.bI);
+    gl.bufferData(gl.ARRAY_BUFFER, this.inst.byteLength, gl.DYNAMIC_DRAW);
+    for (let i = 0; i < 5; i++) {
+      gl.enableVertexAttribArray(1 + i);
+      gl.vertexAttribPointer(1 + i, 4, gl.FLOAT, false, STRIDE * 4, i * 16);
+      gl.vertexAttribDivisor(1 + i, 1);
+    }
+    gl.bindVertexArray(null);
+    this.tN = this._tx({ rep: 2, mip: 1 });
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 256, 256, 0, gl.RGBA, gl.UNSIGNED_BYTE, noise(256));
+    gl.generateMipmap(gl.TEXTURE_2D);
+    this.tB = this._tx();
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, NB, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    this.bioB = new Uint8Array(NB * 4);
+    for (const k of ['far', 'hill', 'fuji']) this.tex[k] = this._tx({ rep: k === 'fuji' ? 0 : 1, mip: 1 });
+    this.tex.atlas = this._tx({ mip: 1 });
+    this.tSg = this._tx({ mip: 1 });
+    this.tS = this._tx({ mip: 1 });
+    this.fb = gl.createFramebuffer();
+    this.drops = new Drops();
+    this.tD = this._tx();
+    this.glass = new Glass();
+    this.tFm = this._tx();
+    this.tWr = this._tx();
+    this.tRf = this._tx();
+    this.cache = {};
+  }
+  async load(s = this.season) {
+    const k = s === 'winter' ? 'w' : 'g',
+      g = (n) => this.cache[n] || (this.cache[n] = img(this.base + n + '.webp'));
+    const [far, fuji, hill, at] = await Promise.all([g('far'), g('fuji'), g('hill'), g('atlas_' + k)]);
+    if ((this.season === 'winter' ? 'w' : 'g') !== k) return this.loading;
+    this._put(this.tex.far, far, 1, 1);
+    this._put(this.tex.fuji, fuji, 1, 1);
+    this._put(this.tex.hill, hill, 1, 1);
+    this._put(this.tex.atlas, at, 1, 1);
+    this.gl.texParameterf(this.gl.TEXTURE_2D, this.gl.TEXTURE_MAX_LOD, 4.2);
+    this.ready = true;
+  }
+  resize(w, h, dpr = 1) {
+    const W = Math.max(2, Math.round(w * dpr)),
+      H = Math.max(2, Math.round(h * dpr));
+    if (W === this.W && H === this.H) return;
+    const gl = this.gl;
+    this.W = this.cv.width = W;
+    this.H = this.cv.height = H;
+    this.A = AH;
+    this.XR = (W / H) * AH;
+    this.yh = AH * this.hz;
+    gl.bindTexture(gl.TEXTURE_2D, this.tS);
+    let ok = false;
+    for (const [i, t] of [
+      [gl.RGBA16F, gl.HALF_FLOAT],
+      [gl.RGBA8, gl.UNSIGNED_BYTE],
+    ]) {
+      gl.texImage2D(gl.TEXTURE_2D, 0, i, W, H, 0, gl.RGBA, t, null);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, this.fb);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, this.tS, 0);
+      if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE) {
+        ok = true;
+        break;
+      }
+    }
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    if (!ok) throw new Error('fbo');
+    const dw = Math.min(660, Math.round(W * 0.62));
+    this.drops.resize(dw, Math.round((dw * H) / W));
+    this.glass.resize(H / W, W);
+  }
+  hw(z) {
+    return (z * 0.5 * (this.XR || 1)) / F;
+  }
+
+  // ── 时辰、季节 ──
+  setClock(d) {
+    this.hours = d.getHours() + d.getMinutes() / 60 + d.getSeconds() / 3600;
+    this.doy = Math.floor((d - new Date(d.getFullYear(), 0, 0)) / 864e5);
+    const s = seasonOf(d),
+      w = this.winter,
+      had = this.season;
+    if (s !== this.season) {
+      this.season = s;
+      if (had === undefined || w !== this.winter) {
+        this.ready = false;
+        this.loading = this.load().catch((e) => {
+          console.warn(e);
+          this.lost = true;
+        });
+      }
+      this.chunks.clear();
+    }
+    this.xmas = d.getMonth() === 11 && d.getDate() > 22 && d.getDate() < 27;
+    this._sky();
+  }
+  get winter() {
+    return this.season === 'winter';
+  }
+  _sky() {
+    const h = this.hours,
+      e = (this.elev = sunElevation(h, this.doy));
+    this.pal = palette(this.season, e);
+    this.night = ss(1, -7, e);
+    this.gd = 1 - ss(-2.6, -0.6, e);
+    this.lf = ss(-2.2, 2.4, e) * (1 - ss(8, 16, e));
+    const day = clamp((e + 2) / 30);
+    this.sun = [
+      h < 12 ? mix(0.2, 0.5, day) : mix(0.78, 0.5, day),
+      0.074 + Math.max(e, -6) * 0.0112,
+      0.04,
+      ss(-5, 1.5, e) * (1 - ss(9, 17, e)),
+    ];
+    const nh = mod(h - 16.5, 24) / 15;
+    this.mx = nh < 1 ? mix(0.17, 0.83, nh) : mix(0.83, 0.17, (h - 7.5) / 9);
+    this.my = 0.165 + 0.085 * Math.sin(Math.PI * clamp(nh, 0.08, 0.92));
+    this.mw = mix(0.86, 1, this.night);
+  }
+
+  // ── 会话里的事 ──
+  at(px, z, c = this.cam) {
+    return c - ((px - 0.5) * (this.XR || 1) * z) / F;
+  } // 画面横坐标 → 里程
+  edit(label, x) {
+    const R = rng(hash(this.ev.length, 77, this.seed)),
+      z = 98 + R() * 66,
+      n = HOUSE[Math.floor(R() * 7)],
+      hw = this.hw(z);
+    const it = this._it(n, x ?? this.cam + hw + 11, z, {
+      hs: 2,
+      ac: 4,
+      sd: 0,
+      fl: R() < 0.5,
+      sc: 0.8 + R() * 0.14,
+      born: x === undefined ? this.t : -99,
+      lb: label,
+    });
+    this.ev.push(it);
+    if (R() < 0.5) {
+      const t = this._it(
+        this.winter ? 'ced' + (1 + Math.floor(R() * 5)) : 'leaf' + (1 + Math.floor(R() * 4)),
+        it.x + 12 + R() * 6,
+        z + 5,
+        { sc: 0.7 + R() * 0.3, ac: this.winter ? 0 : this._leaf(R()), fl: R() < 0.5 },
+      );
+      this.ev.push(t);
+    }
+    if (this.ev.length > 500) this.ev.splice(0, 60);
+    return it;
+  }
+  tunnel(on) {
+    const e = this.hw(3.3) + 0.9,
+      T = this.tuns[this.tuns.length - 1];
+    if (on && !(T && T.b === Infinity)) this.tuns.push({ a: this.cam + e, b: Infinity });
+    else if (!on && T && T.b === Infinity) T.b = Math.max(this.cam + e, T.a + 34);
+    if (this.tuns.length > 60) this.tuns.shift();
+  }
+  get wantTunnel() {
+    const T = this.tuns[this.tuns.length - 1];
+    return !!(T && T.b === Infinity);
+  }
+  _tun(x = this.x) {
+    for (let i = this.tuns.length - 1; i >= 0; i--) {
+      const T = this.tuns[i];
+      if (T.a - x < 12 && T.b - x > -12) return T;
+    }
+    return null;
+  }
+  get inTunnel() {
+    const T = this._tun();
+    return T && T.a < this.x && T.b > this.x ? 1 : 0;
+  }
+  coast(on) {
+    const S = this.seas[this.seas.length - 1];
+    if (on) {
+      if (S && S.b === Infinity) return;
+      const a = this.cam + 60;
+      this.seas.push({ a, b: Infinity });
+      const R = rng(hash(this.seas.length, 5, this.seed));
+      for (let i = 0; i < 4; i++)
+        this.ev.push(
+          this._it('isle' + (1 + (R() < 0.5 ? 0 : 1)), a + 330 + i * 520 + R() * 260, 330 + R() * 330, {
+            sea: 1,
+            fl: R() < 0.5,
+            sc: 1 + R() * 0.7,
+          }),
+        );
+      this.ev.push(this._it('torii', a + 420, 128, { sea: 1, sc: 1.5, y: -1.4 }));
+      for (let i = 0; i < 7; i++)
+        this.ev.push(
+          this._it(i % 3 === 1 ? 'boat' : 'sail', a + 260 + i * 300 + R() * 200, 170 + R() * 330, {
+            sea: 1,
+            fl: R() < 0.5,
+            bob: R() * 6,
+            sc: 1.1,
+          }),
+        );
+      this.ev.push(this._it('light', a + 1050, 420, { sea: 1, sc: 1.5, y: 3 }));
+    } else if (S && S.b === Infinity) S.b = this.cam + 90;
+  }
+  get sea() {
+    const S = this.seas[this.seas.length - 1];
+    return !!(S && S.b === Infinity);
+  }
+  meet() {
+    const z = 188,
+      hw = this.hw(z);
+    for (let i = 0; i < 3; i++)
+      this.trains.push(this._it('car', this.cam + hw + 16 + i * 19.2, z, { y: 1.6, vx: -13, nf: 0.2, li: 1.15 }));
+  }
+  bloom() {
+    const n = this.night > 0.35 ? 3 : 0;
+    for (let i = 0; i < n; i++)
+      this.fw.push({
+        t0: this.t + i * 0.85 + Math.random() * 0.2,
+        px: 0.24 + Math.random() * 0.3 + i * 0.1,
+        y: 0.15 + Math.random() * 0.06,
+        s: 1e3 * Math.random(),
+        n: 86,
+        r: 0.08 + Math.random() * 0.035,
+        c: [
+          [1, 0.78, 0.46],
+          [1, 0.52, 0.5],
+          [0.62, 0.8, 1],
+          [0.86, 0.66, 1],
+        ][Math.floor(Math.random() * 4)],
+      });
+    if (!n) this.flock = { t0: this.t, px: 0.3 + Math.random() * 0.2 };
+  }
+  fuji(on = true) {
+    if (on && !this.fujiOn) {
+      this.fujiOn = true;
+      this.fujiX = -0.12;
+    } else if (!on) this.fujiOn = false;
+  }
+  arrive(o) {
+    if (o) this.sign(o);
+    if (this.mode === 'stop' && this.sta) return;
+    if (this.wantTunnel) this.tunnel(false);
+    const a = 4.8,
+      v = Math.max(this.v, 8),
+      T = this._tun(this.cam),
+      clear = T ? Math.max(0, T.b - this.cam) + 26 : 0,
+      d = Math.max((v * v) / (2 * a) + 5, clear);
+    this._clearStop();
+    this.v = v;
+    const s = this.cam + d;
+    this.goal = s;
+    this.dec = (v * v) / (2 * (d - 4));
+    this.mode = 'brake';
+    this._station(s);
+    this.wait = 0;
+    this.leave = 0;
+  }
+  _station(s) {
+    const S = (n, px, z, p = {}) => {
+      const i = this._it(n, this.at(px, z, s), z, { y: HC - HF, st: 1, nf: 1, ...p });
+      if (i) this.ev.push(i);
+      return i;
+    };
+    this.sta = { s, a: s - 40, b: s + 80, lamp: 0 };
+    this.lampI = S('lamp', 0.815, 11.2, { ac: 4 });
+    S('lamp', 0.055, 14.5, { ac: 4 });
+    S('lamp', 1.62, 11.2, { ac: 4 });
+    S('bench', 0.47, 16.5, { ac: 4 });
+    this.man = S(this.winter ? 'personc' : 'person', 0.665, 12.6, { ac: 5 });
+    this.man2 = this.winter ? S('person', 0.665, 12.59, { a: 0, ac: 5 }) : null;
+    this.signI = {
+      name: '#sign',
+      x: this.at(0.262, 9.4, s),
+      z: 9.4,
+      y: HC - HF,
+      w: 2.95,
+      h: 2.43,
+      cx: 0,
+      fl: 0,
+      k: 4,
+      a: 1,
+      rot: 0,
+      st: 1,
+      nf: 1,
+      sd: 0,
+      li: 1,
+      ac: 0,
+      hs: 0,
+      sc: 1,
+    };
+    this.ev.push(this.signI);
+  }
+  terminal(px) {
+    const s = this.cam,
+      z = 11.2;
+    this._clearStop();
+    this.sta = { s, a: this.at(px + 0.125, z, s), b: this.at(-0.4, z, s), lamp: 0, end: 1 };
+    const S = (n, q, zz, p = {}) => {
+      const i = this._it(n, this.at(q, zz, s), zz, { y: HC - HF, st: 1, nf: 1, ...p });
+      if (i) this.ev.push(i);
+      return i;
+    };
+    this.lampI = S('lamp', px + 0.04, 10.4, { ac: 4 });
+    this.man = S(this.winter ? 'personc' : 'person', px - 0.026, 9.8, { ac: 5 });
+    this.man2 = this.winter ? S('person', px - 0.026, 9.79, { a: 0, ac: 5 }) : null;
+    this.leave = 0;
+    this.wait = 70;
+  }
+  halt() {
+    if (this.mode === 'stop' && this.sig) return;
+    if (this.wantTunnel) this.tunnel(false);
+    const a = 4.8,
+      v = Math.max(this.v, 7),
+      T = this._tun(this.cam),
+      clear = T ? Math.max(0, T.b - this.cam) + 20 : 0,
+      d = Math.max((v * v) / (2 * a) + 3, clear);
+    this._clearStop();
+    this.v = v;
+    this.goal = this.cam + d;
+    this.dec = (v * v) / (2 * (d - 2));
+    this.mode = 'brake';
+    this.sig = this._it('sig', this.at(0.435, 10.5, this.goal), 10.5, { y: HC - 3.9, st: 1, nf: 1, ac: 4 });
+    this.lan = this._it('lan', this.sig.x + 0.74, 10.49, { y: HC - 3.9 + 3.54, st: 1, nf: 1, ac: 5 });
+    this.ev.push(this.sig, this.lan);
+    this.wait = 0;
+  } // 红灯：路边一盏写着“候”的红灯笼
+  depart() {
+    if (this.mode === 'run') return;
+    this.mode = 'run';
+    this.goal = null;
+    this.leaving = true;
+    this.leave = 0.001;
+  }
+  settle() {
+    if (this.goal === null) return;
+    this.cam = this.goal;
+    this.v = 0;
+    this.mode = 'stop';
+  }
+  _clearStop() {
+    this.ev = this.ev.filter((o) => !o.st);
+    this.sta = this.sig = this.lan = this.man = this.man2 = this.signI = this.lampI = null;
+  }
+  sign(o) {
+    this.signT = o;
+    paintSign(
+      this._sc || (this._sc = Object.assign(document.createElement('canvas'), { width: 1024, height: 844 })),
+      o,
+    );
+    this._put(this.tSg, this._sc, 1, 1);
+    this.gl.texParameterf(this.gl.TEXTURE_2D, this.gl.TEXTURE_MAX_LOD, 2.2);
+  }
+
+  // ── 每帧 ──
+  step(dt) {
+    dt = Math.min(dt, 0.1);
+    this.t += dt;
+    if (this.mode === 'run') {
+      const a = this.leaving && this.v < 9 ? 1.5 : 3.6;
+      if (!this.leaving || this.leave > 0.55) this.v += clamp(this.vT - this.v, -a * dt, a * dt);
+      if (this.v > 9) this.leaving = false;
+    } else if (this.mode === 'brake') {
+      const rem = this.goal - this.cam;
+      if (rem < 0.01) {
+        this.v = 0;
+        this.cam = this.goal;
+        this.mode = 'stop';
+        this.onstop && this.onstop();
+      } else
+        this.v = Math.min(this.v, Math.max(Math.sqrt(2 * this.dec * rem) * (rem < 4 ? 0.62 + 0.095 * rem : 1), 0.14));
+      if (this.v * dt > rem && rem > 0) this.v = rem / dt;
+    }
+    const d = this.v * dt,
+      x0 = this.x;
+    this.cam += d;
+    if (this.leave > 0) this.leave = Math.min(1, this.leave + dt * 0.75);
+    if (this.mode === 'stop') this.wait += dt;
+    const dv = this.x - (this.px ?? this.x);
+    this.px = this.x;
+    this.vv = Math.abs(dv) / Math.max(dt, 1e-3);
+    void x0;
+    const Z = [8.5, 16, 29, 54];
+    for (let i = 0; i < 4; i++) {
+      this.ox[i] = mod(this.ox[i] + (clamp(dv, -4, 4) * F) / Z[i], 1000);
+      this.oy[i] = mod(this.oy[i] + ((dt * (this.v < 2 ? 0.62 : 1.0) * F) / Z[i]) * 1.35, 1000);
+    }
+    const ap = (k, r) => {
+      this[k] += clamp(this[k + 'T'] - this[k], -dt * r, dt * r);
+    };
+    ap('rain', 0.2);
+    ap('snowing', 0.1);
+    ap('cover', 0.04);
+    ap('cloud', 0.05);
+    ap('mist', this.mistT > this.mist ? this.mistRate || 0.03 : 0.45);
+    if (!this.fujiHold && (this.fujiOn || this.fujiA > 0.003)) {
+      this.fujiA = clamp(this.fujiA + (this.fujiOn ? dt / 7 : -dt / 9));
+      this.fujiX += dt * (0.0045 + this.v * 0.00034);
+      if (this.fujiX > 1.22) this.fujiOn = false;
+    }
+    {
+      const T = this.ptT,
+        k = 1 - Math.exp(-dt * (T ? 7 : 0.9)),
+        a = T || [(0.5 + 0.42 * Math.sin(this.t * 0.13)) * this.XR, 0.33 + 0.09 * Math.sin(this.t * 0.19 + 1), 0.62];
+      for (let i = 0; i < 3; i++) this.pt[i] += (a[i] - this.pt[i]) * k;
+    }
+    const tn = this.inTunnel;
+    if (this._pt && !tn) this.flash = this.winter ? 0.8 : 0.66;
+    this._pt = tn;
+    this.flash = Math.max(0, this.flash - dt * 0.85 * (0.35 + this.flash));
+    for (const o of this.trains) o.x += o.vx * dt;
+    this.trains = this.trains.filter((o) => o.x > this.cam - 170);
+    this.fw = this.fw.filter((f) => this.t - f.t0 < 4.4);
+    if (this.flock && this.t - this.flock.t0 > 9) this.flock = null;
+    this.drops.step(dt, this.rain, this.v, tn || (this.sta && Math.abs(this.x - this.sta.s) < 0));
+    this.glass.step(dt, this.mist);
+  }
+  _bio() {
+    const c = Math.floor(this.x / STEP),
+      k = c + ':' + this.seas.length + ':' + (this.seas[this.seas.length - 1]?.b ?? 0);
+    if (k === this._bk) return;
+    this._bk = k;
+    this.bx = (c - NB / 2) * STEP;
+    const b = this.bioB;
+    for (let i = 0; i < NB; i++) {
+      const q = this.bio(this.bx + (i + 0.5) * STEP);
+      b[i * 4] = q.s * 255;
+      b[i * 4 + 1] = q.t * 255;
+      b[i * 4 + 2] = q.f * 255;
+      b[i * 4 + 3] = 255;
+    }
+    const gl = this.gl;
+    gl.bindTexture(gl.TEXTURE_2D, this.tB);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, NB, 1, gl.RGBA, gl.UNSIGNED_BYTE, b);
+  }
+  _u(p) {
+    const gl = this.gl,
+      u = p.u;
+    gl.useProgram(p.p);
+    const f = (n, ...v) => {
+      const l = u[n];
+      if (l) gl['uniform' + v.length + 'f'](l, ...v);
+    };
+    f('uA', this.A);
+    f('uXR', this.XR);
+    f('uYh', this.yh);
+    f('uF', F);
+    f('uHc', HC);
+    f('uT', this.t % 3600);
+    f('uNight', this.night);
+    f('uGd', this.gd);
+    f('uPt', this.pt[0], this.pt[1], this.pt[2]);
+    if (u.K) gl.uniform3fv(u.K, this.K);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, this.tN);
+    if (u.uN) gl.uniform1i(u.uN, 0);
+    return f;
+  }
+  _b(p, n, t, i) {
+    const gl = this.gl;
+    gl.activeTexture(gl.TEXTURE0 + i);
+    gl.bindTexture(gl.TEXTURE_2D, t);
+    if (p.u[n]) gl.uniform1i(p.u[n], i);
+  }
+  render() {
+    const gl = this.gl;
+    if (!this.W || !this.ready) return;
+    const wet = Math.max(this.rain, this.snowing * 0.35),
+      pal = this.pal.map((c, i) => {
+        if ((i > 16 && i !== 19) || wet < 0.01) return c;
+        const l = c[0] * 0.3 + c[1] * 0.55 + c[2] * 0.15,
+          k = this.rain * 0.22 + this.snowing * 0.05;
+        return c.map((v) => mix(v, l, k) * (1 - this.rain * 0.1));
+      });
+    this.K = flat(pal);
+    this._bio();
+    const x = this.x,
+      W = this.winter,
+      XR0 = this.XR;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.fb);
+    gl.viewport(0, 0, this.W, this.H);
+    gl.disable(gl.BLEND);
+    gl.bindVertexArray(this.vF);
+    let f = this._u(this.pBG);
+    f('uCam', mod(x, P));
+    f('uBx', mod(x, P) - (x - this.bx), 1 / (NB * STEP));
+    f('uScr', mod(this.scr0[0] + x / 52000, 1), mod(this.scr0[1] + x / 4600, 1), mod(x / 90000 + this.t * 0.00045, 1));
+    f('uCl', clamp(this.cloud + this.rain * 0.5 + this.snowing * 0.2));
+    f('uEl', this.elev);
+    f('uLf', this.lf);
+    f('uStar', this.gd * (1 - this.rain * 0.8));
+    f('uWet', this.season === 'spring' ? 0.85 : this.season === 'summer' ? 0.1 : this.season === 'autumn' ? 0.06 : 0);
+    f(
+      'uMo',
+      this.mx * XR0,
+      this.yh + this.my,
+      this.moon,
+      this.mw * (1 - this.rain * 0.75) * (1 - (this.night < 0.3 ? 0.35 * wet : 0.2 * wet)),
+    );
+    f('uSu', this.sun[0] * XR0, this.yh + this.sun[1], this.sun[2], this.sun[3] * (1 - wet * 0.8));
+    f(
+      'uFu',
+      this.fujiX * XR0,
+      ss(0, 1, this.fujiA) * (1 - this.rain * 0.6),
+      1,
+      { winter: 0.1, spring: 0.34, summer: 0.86, autumn: 0.55 }[this.season],
+    );
+    f('uBay', this.bay ? this.bay.px * XR0 : 0, this.bay ? this.bay.w * XR0 : 0, this.seed % 7);
+    f('uSn', W ? this.cover : 0, 0, 0, 0);
+    this._b(this.pBG, 'uBio', this.tB, 1);
+    this._b(this.pBG, 'uFarT', this.tex.far, 2);
+    this._b(this.pBG, 'uHillT', this.tex.hill, 3);
+    this._b(this.pBG, 'uFujiT', this.tex.fuji, 4);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    const L = this._collect(x),
+      st = this.sta && Math.abs(x - this.sta.s) < 90 ? this.sta : null;
+    this._draw(L.filter((o) => o.z > 20));
+    if (!this.plain) this._wires(x);
+    const on = st ? ss(0.1, 0.5, this.night + 0.25) : 0;
+    const XR = this.XR,
+      lh = this.lampI
+        ? [XR * 0.5 - (F * (this.lampI.x - x + 0.62)) / this.lampI.z, this.yh + (F * (3.2 - HF)) / this.lampI.z]
+        : [0, 0],
+      mp = this.man ? this.man.x - x : 0,
+      ma = this.man ? 1 - ss(0.05, 0.5, this.leave) : 0;
+    if (this.snowing > 0.01 || this.rain > 0.01 || this.petal || this.showers?.length) {
+      gl.bindVertexArray(this.vF);
+      f = this._u(this.pWX);
+      f('uOx', ...this.ox);
+      f('uOy', ...this.oy);
+      f('uSnowing', this.snowing);
+      f('uRain', this.rain);
+      f('uStr', (Math.min(this.v, 40) * F) / 9 / 46);
+      f('uPetal', this.petal || 0);
+      {
+        const q = this.showers || [];
+        f('uSh', ...[0, 1, 2, 3].map((i) => (q[i] === undefined ? -9 : q[i] * XR0)));
+        f('uRain', q.length ? 0.95 : this.rain);
+      }
+      f('uLm', lh[0], lh[1], on, 0);
+      {
+        const A = this._acc()[1],
+          v = this.season === 'autumn' ? 2 : 1;
+        f('uPc', mix(A[v * 3], 1, 0.15), mix(A[v * 3 + 1], 1, 0.15), mix(A[v * 3 + 2], 1, 0.15));
+      }
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    }
+    if (st) {
+      gl.bindVertexArray(this.vF);
+      f = this._u(this.pST);
+      f('uSt', st.a - x, st.b - x, this.lampI.x - x + 0.62, 0.2 + 0.8 * on);
+      f('uSp', mp, this.man ? this.man.z : 12, ma * (1 - ss(20, 150, this.wait)), ma);
+      f('uCov', W ? this.cover : 0);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    }
+    this._draw(L.filter((o) => o.z <= 20));
+    const T = this._tun(x);
+    if (T) {
+      gl.bindVertexArray(this.vF);
+      f = this._u(this.pFX);
+      f('uTun', T.a - x, Math.min(T.b - x, 200), 1, mod(x - T.a, 2500));
+      const a0 = T.a - x;
+      f('uTun', a0 < -60 ? -60 : a0, Math.min(T.b - x, 200), 1, a0 < -60 ? mod(-60 - a0, 2500) : 0);
+      f('uSpd', Math.min(this.vv ?? this.v, 60) / 46);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    }
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.disable(gl.BLEND);
+    gl.viewport(0, 0, this.W, this.H);
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, this.tS);
+    gl.generateMipmap(gl.TEXTURE_2D);
+    if (this.drops.dirty) {
+      this._put(this.tD, this.drops.c, 1);
+      this.drops.dirty = false;
+    }
+    const G = this.glass;
+    if (G.fd) {
+      this._put(this.tFm, G.fc);
+      G.fd = false;
+    }
+    if (G.wd) {
+      this._put(this.tWr, G.wc);
+      G.wd = false;
+    }
+    if (G.rd) {
+      this._put(this.tRf, G.rc);
+      G.rd = false;
+    }
+    gl.bindVertexArray(this.vF);
+    f = this._u(this.pPO);
+    this._b(this.pPO, 'uS', this.tS, 1);
+    this._b(this.pPO, 'uD', this.tD, 2);
+    this._b(this.pPO, 'uFm', this.tFm, 3);
+    this._b(this.pPO, 'uWr', this.tWr, 4);
+    this._b(this.pPO, 'uRf', this.tRf, 5);
+    f('uDrop', this.drops.live ? 1 : 0);
+    f('uMist', this.mist);
+    f('uFade', this.fade);
+    f('uFlash', this.flash * 0.92);
+    f('uRa', this.ra);
+    f('uGy', this.gray);
+    f('uWa', G.wa, mix(0.9, 0.78, this.night), 0, 0);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  }
+  // 花叶的颜色：1主色 2配色 3草 5朱（伞、鹤顶）
+  _acc() {
+    const p = this.pal,
+      N = this.night,
+      k = (c, m) => c.map((v) => v * m),
+      R = p[22];
+    let a = [p[15], p[16]],
+      b = a,
+      g = [p[7], p[8]];
+    if (this.season === 'autumn') b = [k([0.7, 0.47, 0.13], mix(1, 0.72, N)), k([0.95, 0.76, 0.3], mix(1, 0.82, N))];
+    else if (this.season === 'spring')
+      b = [k([0.42, 0.56, 0.36], mix(1, 0.52, N)), k([0.74, 0.82, 0.56], mix(1, 0.62, N))];
+    const z = [0, 0, 0],
+      r = [k(R, 0.66), R.map((v) => Math.min(1, v * 1.08))];
+    return [flat([z, a[0], b[0], g[0], z, r[0]]), flat([z, a[1], b[1], g[1], z, r[1]])];
+  }
+  _collect(x) {
+    const L = [],
+      Z1 = [880, 420, 230, 130, 78, 44, 17],
+      add = (o) => {
+        const hw = this.hw(o.z) + o.w * 0.6 + Math.abs(o.cx) + 2;
+        const dx = o.x - x;
+        if (dx < hw && dx > -hw) L.push(o);
+      };
+    for (let l = 0; l < 7; l++) {
+      const hw = this.hw(Z1[l]) + 26,
+        a = Math.floor((x - hw) / CH),
+        b = Math.floor((x + hw) / CH);
+      for (let k = a; k <= b; k++) for (const o of this._chunk(l, k)) add(o);
+    }
+    if (this.chunks.size > 260) {
+      for (const [k, v] of this.chunks) {
+        if (this.chunks.size < 160) break;
+        if (!v.length || Math.abs(v[0].x - x) > 1500) this.chunks.delete(k);
+      }
+    }
+    for (const o of this.ev) add(o);
+    for (const o of this.trains) add(o);
+    return L.sort((a, b) => b.z - a.z);
+  }
+  _draw(L) {
+    const gl = this.gl,
+      I = this.inst,
+      x = this.x,
+      N = this.night,
+      lamp = this.pal[20];
+    let n = 0;
+    const put = (dx, z, y, w, h, m, fl, kind, sd, r, g, b, e, al, rot, ac, nf) => {
+      if (n >= MAXI) return;
+      const i = n++ * STRIDE;
+      I[i] = dx;
+      I[i + 1] = z;
+      I[i + 2] = y;
+      I[i + 3] = w;
+      I[i + 4] = h;
+      I[i + 5] = m ? m[0] : 0;
+      I[i + 6] = m ? m[1] : 0;
+      I[i + 7] = m ? m[2] : 1;
+      I[i + 8] = m ? m[3] : 1;
+      I[i + 9] = fl;
+      I[i + 10] = kind;
+      I[i + 11] = sd;
+      I[i + 12] = r;
+      I[i + 13] = g;
+      I[i + 14] = b;
+      I[i + 15] = e;
+      I[i + 16] = al;
+      I[i + 17] = rot;
+      I[i + 18] = ac;
+      I[i + 19] = nf;
+    };
+    const h = this.hours,
+      late =
+        N < 0.05
+          ? 0
+          : h > 16 && h < 22
+            ? 0.86
+            : h >= 22
+              ? mix(0.86, 0.42, (h - 22) / 2)
+              : h < 5
+                ? mix(0.42, 0.16, h / 4)
+                : 0.6,
+      far = L.length && L[0].z > 20;
+    for (const o of L) {
+      const dx = o.x - x;
+      let al = o.a;
+      if (this.plain && o.hs === 1) continue;
+      if (this.bay && !o.st) {
+        const e = this._shore(0.5 - (F * dx) / o.z / this.XR);
+        if (o.sea ? o.z < e : o.z > e - 6) continue;
+      } else if (!o.st) {
+        const s = this.bio(x + dx * Math.min(1, 300 / o.z)).s;
+        al *= o.sea ? ss(0.5, 0.9, s) : o.z > 60 ? 1 - ss(0.22, 0.5, s) : 1;
+        if (al < 0.02) continue;
+      }
+      if (o.k === 4) {
+        put(dx, o.z, o.y, o.w, o.h, null, 0, 4, 0, 1, 1, 1, 0, al, 0, 5, 1);
+        continue;
+      }
+      const cx = o.fl ? -o.cx : o.cx,
+        px = 0.5 - (F * dx) / o.z / this.XR;
+      let li = 0;
+      if (o.hs) {
+        const on = o.hs === 2 ? 1 : o.sd < late ? 1 : 0;
+        let k = on;
+        if (o.hs === 2 && o.born > -50) k = ss(0.1, 0.24, px);
+        li = k * mix(0.2, 1, N) * (o.hs === 2 ? 1.12 : 0.95);
+      } else li = o.li * mix(0.55, 1, N);
+      const tc = o.tint || lamp;
+      let rot = 0,
+        ox = 0;
+      if (o === this.man || o === this.man2) {
+        rot = 0.01 * Math.sin(this.t * 0.83);
+        al *= 1 - ss(0.05, 0.5, this.leave);
+        if (o === this.man2) al *= ss(45, 110, this.wait);
+        ox = 0;
+      }
+      if (o === this.lan) {
+        rot =
+          0.03 * Math.sin(this.t * 1.25) +
+          0.016 * Math.sin(this.t * 2.1 + 1) +
+          0.16 * Math.exp(-this.wait * 0.55) * Math.sin(this.t * 2.9);
+        ox = -Math.sin(rot) * o.h;
+      }
+      if (o.bob !== undefined) rot = 0.02 * Math.sin(this.t * 0.7 + o.bob);
+      const y = o.y + (o.sea && (o.name === 'boat' || o.name === 'sail') ? Math.sin(this.t * 0.9 + o.x) * 0.1 : 0);
+      if (N > 0.12 && o.hs && li > 0.05 && o.z < 420)
+        put(
+          dx - cx,
+          o.z - 0.2,
+          -2.2,
+          o.w * 1.35,
+          5.2,
+          null,
+          0,
+          3,
+          0,
+          lamp[0],
+          lamp[1] * 0.86,
+          lamp[2] * 0.72,
+          0.34 * li * N * al,
+          1,
+          0,
+          0,
+          0,
+        );
+      if (o.sea || (!o.st && o.z > 60 && o.z < 240))
+        put(
+          dx - cx + ox,
+          o.z + 0.2,
+          y,
+          o.w,
+          o.h * (o.sea ? 1 : 1.04),
+          o.m,
+          o.fl,
+          6,
+          o.sd,
+          tc[0],
+          tc[1],
+          tc[2],
+          li * 1.15,
+          al,
+          0,
+          o.sea ? 9 : o.ac,
+          o.nf,
+        );
+      put(dx - cx + ox, o.z, y, o.w, o.h, o.m, o.fl, 0, o.sd, tc[0], tc[1], tc[2], li, al, rot, o.ac, o.nf);
+      if (o.hs === 2 && N < 0.8 && o.z < 260) {
+        const c = this.pal[3],
+          f = this.pal[14],
+          s = (1 - N) * al * 0.8;
+        for (let i = 0; i < 14; i++) {
+          const u = mod(this.t * 0.06 + i / 14 + o.sd + o.x * 0.013, 1),
+            w = 1.2 + u * 5.4;
+          put(
+            dx - cx - 0.16 * o.w + u * u * 6 + Math.sin(u * 6.5 + this.t * 0.4 + o.x) * u * 1.3,
+            o.z - 0.3,
+            o.y + o.h * 0.95 + u * 15 - w / 2,
+            w,
+            w,
+            null,
+            0,
+            3,
+            0,
+            mix(c[0], f[0], 0.6),
+            mix(c[1], f[1], 0.6),
+            mix(c[2], f[2], 0.6),
+            s * Math.pow(1 - u, 1.3) * ss(0, 0.1, u),
+            1,
+            0,
+            0,
+            1,
+          );
+        }
+      } // 白天看不出灯，就升一缕炊烟
+      if (o === this.lan) {
+        const g = 0.9 + 0.1 * Math.sin(this.t * 1.7) * Math.sin(this.t * 0.9 + 1),
+          q = 0.3 + 0.7 * N,
+          X0 = dx + ox * 0.5,
+          Y0 = o.y + 0.96;
+        put(X0, o.z - 0.02, Y0 - 0.62, 1.24, 1.24, null, 0, 3, 0, 1, 0.46, 0.18, 0.62 * g * q, 1, 0, 0, 0);
+        put(X0, o.z - 0.03, Y0 - 1.9, 3.8, 3.8, null, 0, 3, 0, 1, 0.2, 0.1, 0.46 * g * q, 1, 0, 0, 0);
+        put(X0, o.z + 8, HC - 12.2, 24, 6, null, 0, 3, 0, 1, 0.22, 0.12, 0.22 * g * N, 1, 0, 0, 0);
+      }
+      if (o.name === 'lamp' && N > 0.1) {
+        const bx = dx + 0.62 * o.sc,
+          by = o.y + 3.19 * o.sc,
+          q = 0.5 + 0.5 * N;
+        put(
+          bx,
+          o.z - 0.02,
+          by - 3.15,
+          3.0,
+          3.15,
+          null,
+          0,
+          5,
+          0,
+          lamp[0],
+          lamp[1] * 0.94,
+          lamp[2] * 0.84,
+          0.2 * q,
+          1,
+          0,
+          0,
+          0,
+        );
+        put(
+          bx,
+          o.z - 0.03,
+          by - 1.15,
+          2.3,
+          2.3,
+          null,
+          0,
+          3,
+          0,
+          lamp[0],
+          lamp[1] * 0.92,
+          lamp[2] * 0.78,
+          0.42 * q,
+          1,
+          0,
+          0,
+          0,
+        );
+        put(bx, o.z - 0.04, by - 0.24, 0.48, 0.48, null, 0, 3, 0, 1, 0.93, 0.78, 0.75 * q, 1, 0, 0, 0);
+      }
+      if (o.name === 'light') {
+        const s = Math.pow(Math.max(0, Math.cos(this.t * 0.7)), 24);
+        put(
+          dx - cx,
+          o.z - 1,
+          o.y + o.h * 0.72,
+          26,
+          26,
+          null,
+          0,
+          3,
+          0,
+          1,
+          0.92,
+          0.74,
+          (0.12 + 0.8 * s) * N * al,
+          1,
+          0,
+          0,
+          0,
+        );
+      }
+      if ((o.name === 'boat' || o.name === 'sail') && N > 0.2) {
+        const lx = o.name === 'sail' ? (o.fl ? -2.25 : 2.25) * o.sc : 0;
+        put(
+          dx - cx + lx,
+          o.z - 0.1,
+          o.y + 1.08 * o.sc - 1.3,
+          2.6,
+          2.6,
+          null,
+          0,
+          3,
+          0,
+          1,
+          0.74,
+          0.42,
+          0.85 * N * al,
+          1,
+          0,
+          0,
+          0,
+        );
+        put(dx - cx + lx, o.z - 0.1, o.y - 2.6, 1.6, 3.2, null, 0, 3, 0, 1, 0.74, 0.42, 0.3 * N * al, 1, 0, 0, 0);
+      }
+      if (o.name === 'car')
+        put(dx - cx, o.z - 0.1, -3.4, o.w * 1.25, 8.5, null, 0, 3, 0, 1, 0.8, 0.52, 0.3 * N, 1, 0, 0, 0);
+      if (this.xmas && o.name === 'ced3' && o.z < 210 && N > 0.2) {
+        const R = rng((o.sd * 1e6 + o.x) | 0),
+          C = [
+            [1, 0.74, 0.36],
+            [1, 0.42, 0.34],
+            [0.6, 0.82, 1],
+            [1, 0.92, 0.7],
+          ];
+        for (let i = 0; i < 26; i++) {
+          const u = (i + 0.5) / 26,
+            wv = Math.sin(i * 2.4) * (1 - u) * o.w * 0.42,
+            c = C[Math.floor(R() * 4)],
+            tw = 0.6 + 0.4 * Math.sin(this.t * (1 + R()) + i * 2);
+          put(
+            dx + wv,
+            o.z - 0.1,
+            o.y + o.h * (0.08 + 0.84 * u) - 0.45,
+            0.95,
+            0.95,
+            null,
+            0,
+            3,
+            0,
+            c[0],
+            c[1],
+            c[2],
+            0.95 * tw,
+            1,
+            0,
+            0,
+            0,
+          );
+        }
+        put(dx, o.z - 0.12, o.y + o.h - 0.8, 2.0, 2.0, null, 0, 3, 0, 1, 0.86, 0.5, 0.95, 1, 0, 0, 0);
+      }
+    }
+    if (far) {
+      this._sky2(put);
+    }
+    if (!n) return;
+    gl.bindVertexArray(this.vS);
+    const f = this._u(this.pSP),
+      A = this._acc();
+    f('uV', this.vv ?? this.v);
+    f('uCam', mod(x, P));
+    f('uRz', this.W, this.H);
+    f('uWin', this.winter ? 1 : 0.08);
+    f(
+      'uFg',
+      40,
+      mix(1150, 330, N) * (1 - this.rain * 0.35) * (1 - this.snowing * 0.22),
+      0.3 + 0.3 * N + this.rain * 0.2,
+    );
+    if (this.pSP.u.aS) gl.uniform3fv(this.pSP.u.aS, A[0]);
+    if (this.pSP.u.aL) gl.uniform3fv(this.pSP.u.aL, A[1]);
+    this._b(this.pSP, 'uAt', this.tex.atlas, 1);
+    this._b(this.pSP, 'uSg', this.tSg, 2);
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.bI);
+    gl.bufferSubData(gl.ARRAY_BUFFER, 0, I.subarray(0, n * STRIDE));
+    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, n);
+  }
+  _wires(x) {
+    // 每48米一根电杆，四根线
+    const z = 21.5,
+      G = 48,
+      hw = this.hw(z) + G,
+      a = Math.floor((x - hw) / G),
+      b = Math.ceil((x + hw) / G),
+      top = HC + 4.7,
+      M = MAP[this.winter ? 'w' : 'g'].pole;
+    if (!M) return;
+    const gl = this.gl,
+      I = this.inst;
+    let n = 0;
+    const on = (k) => {
+        const s = this.bio(k * G).s;
+        return s < 0.3;
+      },
+      put = (dx, zz, y, w, h, m, kind, al, ac, nf) => {
+        const i = n++ * STRIDE;
+        I.fill(0, i, i + STRIDE);
+        I[i] = dx;
+        I[i + 1] = zz;
+        I[i + 2] = y;
+        I[i + 3] = w;
+        I[i + 4] = h;
+        if (m) {
+          I[i + 5] = m[0];
+          I[i + 6] = m[1];
+          I[i + 7] = m[2];
+          I[i + 8] = m[3];
+        }
+        I[i + 10] = kind;
+        I[i + 12] = I[i + 13] = I[i + 14] = 1;
+        I[i + 16] = al;
+        I[i + 18] = ac;
+        I[i + 19] = nf;
+      };
+    for (let k = a; k < b; k++) {
+      if (!on(k) || !on(k + 1)) continue;
+      const sag = 1.05 + 0.25 * ((hash(k, 3, this.seed) % 100) / 100);
+      for (const [h, dz] of [
+        [-0.42, 0],
+        [-0.36, 0.9],
+        [-1.24, 0],
+        [-1.18, 0.9],
+      ]) {
+        const y1 = top + h,
+          H = sag / 0.88;
+        put((k + 0.5) * G - x, z + dz, y1 - sag - H * 0.06, G, H, null, 2, dz ? 0.5 : 0.8, 0, 1);
+      }
+    }
+    for (let k = a; k <= b; k++)
+      if (on(k)) put(k * G - x + M[6], z, top - 14.2 + M[7] + 0.0, M[4], M[5], M, 0, 1, 4, 1);
+    if (!n) return;
+    gl.bindVertexArray(this.vS);
+    const f = this._u(this.pSP),
+      A = this._acc();
+    f('uV', this.vv ?? this.v);
+    f('uCam', mod(x, P));
+    f('uRz', this.W, this.H);
+    f('uWin', this.winter ? 1 : 0.08);
+    f('uFg', 40, 900, 0.3);
+    if (this.pSP.u.aS) gl.uniform3fv(this.pSP.u.aS, A[0]);
+    if (this.pSP.u.aL) gl.uniform3fv(this.pSP.u.aL, A[1]);
+    this._b(this.pSP, 'uAt', this.tex.atlas, 1);
+    this._b(this.pSP, 'uSg', this.tSg, 2);
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.bI);
+    gl.bufferSubData(gl.ARRAY_BUFFER, 0, I.subarray(0, n * STRIDE));
+    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, n);
+  }
+  // 天上的东西：鹤、烟花、惊起的鸟
+  _sky2(put) {
+    const z = 60,
+      X = (px) => (-(px - 0.5) * this.XR * z) / F,
+      Y = (py) => HC + (py * z) / F,
+      k = z / F,
+      M = MAP[this.winter ? 'w' : 'g'],
+      t = this.t;
+    const bird = (px, py, w, ph, al, dark, near = 0) => {
+      const m = M['crane' + Math.floor(mod(ph, 1) * 10)];
+      if (!m) return;
+      const s = w / ((3.0 / k) * 1),
+        h = m[5] * s,
+        W = m[4] * s;
+      put(
+        X(px) - m[6] * s * 0 - m[6] * s,
+        z,
+        Y(py) + m[7] * s,
+        W,
+        h,
+        m,
+        0,
+        0,
+        0,
+        1,
+        1,
+        1,
+        0,
+        al,
+        0,
+        dark ? 3 : 5,
+        dark ? 0.55 : mix(0.72, 1, near),
+      );
+    };
+    for (const b of this.fly) if (b.a > 0.01) bird(b.x, b.y, b.w, b.ph, b.a, 0, ss(0.05, 0.16, b.w));
+    if (this.flock) {
+      const q = t - this.flock.t0;
+      for (let i = 0; i < 13; i++) {
+        const r = hash(i, 9, 3) / 4294967296,
+          r2 = hash(i, 4, 3) / 4294967296,
+          d = q - r * 0.5;
+        if (d < 0) continue;
+        bird(
+          this.flock.px + (r - 0.5) * 0.06 - d * (0.035 + r2 * 0.02),
+          0.012 + d * (0.03 + r * 0.012) + 0.004 * Math.sin(d * 5 + i),
+          0.016 + r2 * 0.005,
+          d * 2.6 + r,
+          ss(0, 0.4, d) * (1 - ss(6, 8.5, d)),
+          1,
+        );
+      }
+    }
+    if (this.still)
+      for (const f of this.still) {
+        // 横卷里定格的花火：一根根从心里放出去，梢头最亮，微微往下坠
+        const R = rng(f.s),
+          n = f.n || 26,
+          r0 = f.r || 0.078,
+          g0 = 0.3 + 0.75 * this.night;
+        put(X(f.px), z, Y(f.y) - 6, 12, 12, null, 0, 3, 0, f.c[0], f.c[1], f.c[2], 0.2 * g0, 1, 0, 0, 0);
+        for (let q = 0; q < 2; q++)
+          for (let i = 0; i < (q ? (n * 0.55) | 0 : n); i++) {
+            const a = ((i + 0.35 * R()) / (q ? (n * 0.55) | 0 : n)) * 6.283,
+              r = r0 * (q ? 0.56 : 1) * (0.9 + 0.16 * R()),
+              tw = 0.82 + 0.18 * Math.sin(t * (1 + R() * 2) + i * 3);
+            for (let k = 0; k < 9; k++) {
+              const u = 0.22 + (0.78 * (k + 0.5)) / 9,
+                px = f.px + (Math.cos(a) * r * u) / this.XR,
+                py = f.y + Math.sin(a) * r * u * 0.98 - 0.016 * u * u * (r / 0.078),
+                w = k === 8 ? 0.5 : 0.15 + 0.15 * u;
+              put(
+                X(px),
+                z,
+                Y(py) - w / 2,
+                w,
+                w,
+                null,
+                0,
+                3,
+                0,
+                mix(f.c[0], 1, k === 8 ? 0.34 : 0.05),
+                mix(f.c[1], 1, k === 8 ? 0.34 : 0.05),
+                mix(f.c[2], 1, k === 8 ? 0.26 : 0.04),
+                (k === 8 ? 1.1 : 0.22 + 0.8 * u * u) * g0 * tw,
+                1,
+                0,
+                0,
+                0,
+              );
+            }
+          }
+      }
+    for (const f of this.fw) {
+      // 升空的花火：先是一粒金点往上走，再一根根放开，从心里往外烧，梢头最亮，最后往下坠
+      const q = t - f.t0;
+      if (q < 0) continue;
+      if (q < 0.75) {
+        const u = q / 0.75;
+        for (let k = 0; k < 7; k++) {
+          const v = clamp(u - k * 0.045),
+            y = f.y * (1 - Math.pow(1 - v, 2.2)),
+            w = 0.46 - k * 0.045;
+          put(
+            X(f.px),
+            z,
+            Y(y) - w / 2,
+            w,
+            w,
+            null,
+            0,
+            3,
+            0,
+            1,
+            0.86,
+            0.6,
+            (1.05 - k * 0.14) * (1 - u * 0.35),
+            1,
+            0,
+            0,
+            0,
+          );
+        }
+        continue;
+      }
+      const p = q - 0.75,
+        R = rng(f.s),
+        hi = 1 - Math.exp(-p * 3.4),
+        lo = clamp((p - 0.55) * 0.46),
+        fa = Math.pow(1 - clamp((p - 1.5) / 2.0), 1.5),
+        dr = 0.0085 * p * p;
+      if (p < 0.5)
+        put(
+          X(f.px),
+          z,
+          Y(f.y) - 7,
+          14,
+          14,
+          null,
+          0,
+          3,
+          0,
+          f.c[0],
+          f.c[1],
+          f.c[2],
+          0.75 * Math.pow(1 - p / 0.5, 1.6),
+          1,
+          0,
+          0,
+          0,
+        );
+      put(X(f.px), z, Y(f.y) - 7.5, 15, 15, null, 0, 3, 0, f.c[0], f.c[1], f.c[2], 0.2 * fa, 1, 0, 0, 0);
+      for (let s = 0; s < 2; s++) {
+        const n = s ? 15 : 27;
+        for (let i = 0; i < n; i++) {
+          const a = ((i + 0.4 * R()) / n) * 6.283,
+            r = f.r * (s ? 0.56 : 1) * (0.88 + 0.17 * R()),
+            sp = 1 + R() * 2;
+          for (let k = 0; k < 10; k++) {
+            const u = 0.1 + (0.9 * (k + 0.5)) / 10;
+            if (u > hi + 0.06 || u < lo) continue;
+            const tip = k === 9 ? 1 : ss(0.16, 0.0, hi - u) * (1 - ss(0.86, 0.98, hi)),
+              px = f.px + (Math.cos(a) * r * u) / this.XR,
+              py = f.y + Math.sin(a) * r * u * 0.98 - 0.015 * u * u * (r / 0.078) - dr * (0.35 + u),
+              w = mix(0.16 + 0.16 * u, 0.54, tip),
+              tw = p > 1.1 ? 0.55 + 0.45 * Math.sin(p * (9 + sp * 5) + i * 9 + k) : 1;
+            put(
+              X(px),
+              z,
+              Y(py) - w / 2,
+              w,
+              w,
+              null,
+              0,
+              3,
+              0,
+              mix(f.c[0], 1, tip * 0.4),
+              mix(f.c[1], 1, tip * 0.4),
+              mix(f.c[2], 1, tip * 0.3),
+              mix(0.26 + 0.8 * u * u, 1.25, tip) * fa * tw * ss(lo, lo + 0.1, u + 0.02),
+              1,
+              0,
+              0,
+              0,
+            );
+          }
+        }
+      }
+      put(0, 200, -9, 260, 34, null, 0, 3, 0, f.c[0], f.c[1], f.c[2], 0.13 * fa, 1, 0, 0, 0);
+    }
+  }
+}
+// 站名匾：R线和字 G底色 B朱 A覆盖。颜色由着色器按时辰上
+function paintSign(cv, { name = '', sub = '', prev = '', next = '' }) {
+  const g = cv.getContext('2d'),
+    W = cv.width,
+    H = cv.height,
+    BH = 470,
+    face = '"Songti SC","STSong","Noto Serif SC","Noto Serif CJK SC",serif',
+    INK = '#ff2e00',
+    LAC = '#002e00';
+  g.clearRect(0, 0, W, H);
+  g.lineJoin = 'round';
+  for (const x of [150, W - 150]) {
+    g.fillStyle = LAC;
+    g.fillRect(x - 10, BH - 26, 20, H - BH + 26);
+    g.strokeStyle = INK;
+    g.lineWidth = 5;
+    g.beginPath();
+    g.moveTo(x - 10, BH - 14);
+    g.lineTo(x - 10, H);
+    g.moveTo(x + 10, BH - 14);
+    g.lineTo(x + 10, H);
+    g.stroke();
+  }
+  g.fillStyle = LAC;
+  g.beginPath();
+  g.moveTo(26, 40);
+  g.lineTo(W / 2, 4);
+  g.lineTo(W - 26, 40);
+  g.lineTo(W - 8, 56);
+  g.lineTo(8, 56);
+  g.closePath();
+  g.fill();
+  g.strokeStyle = INK;
+  g.lineWidth = 5;
+  g.stroke();
+  g.beginPath();
+  g.rect(22, 56, W - 44, BH - 76);
+  g.fill();
+  g.lineWidth = 6.5;
+  g.stroke();
+  g.lineWidth = 2.6;
+  g.strokeRect(38, 72, W - 76, BH - 108);
+  for (const [x, y, a, b] of [
+    [38, 72, 1, 1],
+    [W - 38, 72, -1, 1],
+    [38, BH - 36, 1, -1],
+    [W - 38, BH - 36, -1, -1],
+  ]) {
+    g.beginPath();
+    g.moveTo(x, y + b * 26);
+    g.lineTo(x + a * 12, y + b * 26);
+    g.lineTo(x + a * 12, y + b * 12);
+    g.lineTo(x + a * 26, y + b * 12);
+    g.lineTo(x + a * 26, y);
+    g.stroke();
+  }
+  const cut = (t, m) => {
+    if (g.measureText(t).width <= m) return t;
+    while (t.length > 1 && g.measureText(t + '…').width > m) t = t.slice(0, -1);
+    return t + '…';
+  };
+  let fs = 146;
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.fillStyle = INK;
+  do {
+    g.font = `700 ${fs}px ${face}`;
+    g.letterSpacing = fs * 0.12 + 'px';
+    fs -= 4;
+  } while (g.measureText(name).width > W - 170 && fs > 58);
+  g.fillText(cut(name, W - 130), W / 2 + fs * 0.06, 196);
+  g.letterSpacing = '6px';
+  g.font = `500 36px ${face}`;
+  g.fillText(cut(sub, W - 220), W / 2 + 3, 300);
+  g.lineWidth = 2.6;
+  g.beginPath();
+  g.moveTo(74, 346);
+  g.lineTo(W / 2 - 34, 346);
+  g.moveTo(W / 2 + 34, 346);
+  g.lineTo(W - 74, 346);
+  g.stroke();
+  g.fillStyle = '#00a0ff';
+  g.beginPath();
+  g.moveTo(W / 2, 328);
+  g.lineTo(W / 2 + 18, 346);
+  g.lineTo(W / 2, 364);
+  g.lineTo(W / 2 - 18, 346);
+  g.closePath();
+  g.fill();
+  g.letterSpacing = '3px';
+  g.font = `600 36px ${face}`;
+  g.fillStyle = INK;
+  g.textAlign = 'left';
+  g.fillText(cut(prev, W * 0.4), 74, 394);
+  g.textAlign = 'right';
+  g.fillText(cut(next, W * 0.4), W - 72, 394);
+  g.letterSpacing = '0px';
+}
+function noise(n) {
+  let s = 1234567;
+  const R = () => {
+      s = (s * 1103515245 + 12345) & 0x7fffffff;
+      return s / 0x7fffffff;
+    },
+    out = new Uint8Array(n * n * 4),
+    lay = (cells, oct) => {
+      const acc = new Float32Array(n * n);
+      let amp = 1;
+      for (let o = 0; o < oct; o++) {
+        const c = cells << o,
+          g = new Float32Array(c * c * 2);
+        for (let i = 0; i < c * c; i++) {
+          const a = R() * 6.2832;
+          g[i * 2] = Math.cos(a);
+          g[i * 2 + 1] = Math.sin(a);
+        }
+        const q = (t) => t * t * t * (t * (t * 6 - 15) + 10);
+        for (let y = 0; y < n; y++)
+          for (let x = 0; x < n; x++) {
+            const fx = (x / n) * c,
+              fy = (y / n) * c,
+              ix = Math.floor(fx),
+              iy = Math.floor(fy),
+              dx = fx - ix,
+              dy = fy - iy,
+              d = (a, b, u, v) => {
+                const k = (((iy + b) % c) * c + ((ix + a) % c)) * 2;
+                return g[k] * u + g[k + 1] * v;
+              },
+              u = q(dx),
+              v = q(dy);
+            acc[y * n + x] +=
+              amp *
+              ((d(0, 0, dx, dy) * (1 - u) + d(1, 0, dx - 1, dy) * u) * (1 - v) +
+                (d(0, 1, dx, dy - 1) * (1 - u) + d(1, 1, dx - 1, dy - 1) * u) * v);
+          }
+        amp *= 0.5;
+      }
+      return acc;
+    };
+  const a = lay(4, 5),
+    b = lay(8, 4),
+    c = lay(6, 4),
+    nr = (x, k) => clamp(Math.round((0.5 + x * k) * 255), 0, 255);
+  let mx = 0;
+  for (const v of c) mx = Math.max(mx, Math.abs(v));
+  for (let i = 0; i < n * n; i++) {
+    out[i * 4] = nr(a[i], 1.35);
+    out[i * 4 + 1] = nr(b[i], 1.45);
+    out[i * 4 + 2] = Math.round(255 * Math.pow(1 - Math.min(1, (Math.abs(c[i]) / mx) * 1.6), 1.25));
+    out[i * 4 + 3] = Math.floor(R() * 256);
+  }
+  return out;
+}

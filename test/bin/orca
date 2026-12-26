@@ -1,0 +1,6 @@
+#!/bin/bash
+echo "orca $*" >> "$ESEAT_TMP/calls.txt"
+if [ "$1 $2" = "terminal list" ]; then cat "$ESEAT_TMP/orca_list.json"; exit 0; fi
+if [ "$1 $2" = "terminal switch" ]; then echo '{"ok":true}'; exit 0; fi
+if [ "$1 $2" = "terminal send" ]; then if [ -f "$ESEAT_TMP/orca_block" ]; then echo '{"ok":false,"error":{"code":"agent_prompt_blocked"}}'; exit 1; fi; echo '{"ok":true}'; exit 0; fi
+exit 1

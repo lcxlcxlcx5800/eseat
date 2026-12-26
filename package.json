@@ -1,0 +1,15 @@
+{
+  "name": "eseat",
+  "version": "1.0.0",
+  "description": "一扇放在Mac桌面上的列车车窗。你的Claude Code和Codex会话，就是窗外的风景。",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node test/serve.mjs",
+    "test": "node test/run.mjs",
+    "brush": "brush/build.sh"
+  },
+  "devDependencies": {
+    "playwright": "^1.50.0"
+  }
+}

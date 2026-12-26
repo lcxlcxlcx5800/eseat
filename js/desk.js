@@ -1,0 +1,517 @@
+// 和这台Mac打交道的部分：权限、窗口、菜单栏、快捷键、读日志的小助手、跳回终端。
+import { PERL, PYTHON } from './helper.js';
+import { Reader, base } from './sessions.js';
+const DIR = '~/Library/Application Support/eseat';
+export const store = {
+  get(k, d) {
+    try {
+      const v = localStorage.getItem('eseat.' + k);
+      return v === null ? d : JSON.parse(v);
+    } catch {
+      return d;
+    }
+  },
+  set(k, v) {
+    try {
+      localStorage.setItem('eseat.' + k, JSON.stringify(v));
+    } catch {}
+  },
+};
+
+export const PANE = { w: 620, h: 322 }; // 一倍大小时玻璃的宽高
+export class Desk {
+  constructor(D) {
+    this.D = D;
+    this.tries = 0;
+    this.history = new Map();
+  }
+  static async find() {
+    try {
+      const c = window.claude;
+      if (!c?.use) return null;
+      return await Promise.race([c.use('desktop'), new Promise((r) => setTimeout(() => r(null), 65000))]);
+    } catch {
+      return null;
+    }
+  }
+  async can(n) {
+    try {
+      return await this.D.permissions.state(n);
+    } catch {
+      return 'unavailable';
+    }
+  }
+  async ask() {
+    try {
+      return await this.D.permissions.request(['full-access', 'overlay', 'shortcuts', 'menu-bar', 'notifications']);
+    } catch (e) {
+      return { error: String(e?.message || e) };
+    }
+  }
+
+  // ── 窗口 ──（无边框透明窗，四周留一圈给窗里漏出来的光）
+  static PAD = 46;
+  dims(k) {
+    return { width: Math.round(PANE.w * k + Desk.PAD * 2), height: Math.round(PANE.h * k + Desk.PAD * 2) };
+  }
+  async window(top) {
+    const o = {
+      frame: false,
+      transparent: true,
+      hasShadow: false,
+      alwaysOnTop: !!top,
+      resizable: false,
+      maximizable: false,
+      fullscreenable: false,
+      dragHeight: 0,
+      ...this.dims(1),
+    };
+    try {
+      const g = await this.D.window.getOptions(),
+        a = g.applied || {};
+      if (a.frame === false && a.transparent && !!a.alwaysOnTop === !!top) return { shell: true };
+    } catch {}
+    const n = store.get('reloads', []).filter((t) => Date.now() - t < 30000);
+    if (n.length >= 3) return { shell: false, why: 'loop' };
+    store.set('reloads', [...n, Date.now()]);
+    try {
+      const r = await this.D.window.setOptions(o);
+      return { shell: r.applied === 'now' && !r.reloading, reloading: r.reloading, later: r.applied === 'next_open' };
+    } catch (e) {
+      return { shell: false, why: String(e?.message || e) };
+    }
+  }
+  async corner() {
+    try {
+      const b = await this.D.window.getBounds(),
+        s = window.screen,
+        cx = b.x + b.width / 2 - (s.availLeft || 0),
+        cy = b.y + b.height / 2 - (s.availTop || 0);
+      return (cy > s.availHeight / 2 ? 'bottom' : 'top') + '_' + (cx > s.availWidth / 2 ? 'right' : 'left');
+    } catch {
+      return 'bottom_right';
+    }
+  }
+  async size(d, pin) {
+    try {
+      return await this.D.window.place({ pin: pin || (await this.corner()), ...d });
+    } catch {
+      return null;
+    }
+  }
+  async home(k) {
+    // 回到上次放的位置；第一次停在右下角
+    const d = this.dims(k),
+      at = store.get('at', null);
+    if (at) {
+      let ok = true;
+      try {
+        const L = await this.D.screen.getAllDisplays();
+        ok = L.some(
+          (s) =>
+            at.x < s.workArea.x + s.workArea.width - 80 &&
+            at.x + d.width > s.workArea.x + 80 &&
+            at.y < s.workArea.y + s.workArea.height - 60 &&
+            at.y >= s.workArea.y - 30,
+        );
+      } catch {}
+      if (ok) {
+        try {
+          await this.D.window.setBounds({ x: at.x, y: at.y, ...d });
+          return;
+        } catch {}
+      }
+    }
+    try {
+      await this.D.window.place({ anchor: 'bottom_right', margin: 0, ...d });
+    } catch {}
+  }
+  async remember() {
+    try {
+      const b = await this.D.window.getBounds(),
+        a = store.get('at', null);
+      if (b.width > 100 && (!a || a.x !== b.x || a.y !== b.y)) store.set('at', { x: b.x, y: b.y });
+    } catch {}
+  }
+  spaces(on) {
+    this.D.window.setVisibleOnAllWorkspaces(!!on, { visibleOnFullScreen: false }).catch(() => {});
+  }
+  show() {
+    return this.D.window.show().catch(() => {});
+  }
+  hide() {
+    return this.D.window.hide().catch(() => {});
+  }
+  manage() {
+    return this.D.permissions.manage().catch(() => {});
+  }
+  icon(url) {
+    this.D.app?.dock?.setIcon(url).catch(() => {});
+  }
+  badge(t) {
+    this.D.app?.dock?.setBadge(t).catch(() => {});
+  }
+  async tray(o) {
+    try {
+      await this.D.tray.set(o);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+  async key(acc, fn) {
+    try {
+      return await this.D.globalShortcut.register(acc, fn);
+    } catch {
+      return false;
+    }
+  }
+  say(body) {
+    this.D.notification?.show({ body: String(body).slice(0, 290) }).catch(() => {});
+  }
+  menu(t) {
+    return this.D.Menu.popup(t).catch(() => {});
+  }
+
+  // ── 命令 ──
+  run(cmd, args = [], ms = 8000) {
+    return new Promise((res) => {
+      let out = '',
+        err = '',
+        end = false;
+      const fin = (code) => {
+        if (!end) {
+          end = true;
+          clearTimeout(T);
+          res({ code, out, err });
+        }
+      };
+      const T = setTimeout(() => {
+        try {
+          p.kill('SIGTERM');
+        } catch {}
+        fin(-1);
+      }, ms);
+      let p;
+      try {
+        p = this.D.childProcess.spawn(cmd, args);
+        p.stdout.on('data', (c) => (out += c));
+        p.stderr.on('data', (c) => (err += c));
+        p.on('error', (e) => {
+          err += e?.message || e;
+          fin(-2);
+        });
+        p.on('close', (c) => fin(c ?? 0));
+      } catch (e) {
+        err = String(e);
+        fin(-3);
+      }
+    });
+  }
+  sh(script, ...args) {
+    return this.run('/bin/zsh', ['-lc', script, '_', ...args]);
+  }
+
+  // ── 历史票根：存在本机，日志被清掉后票根还在 ──
+  async loadHistory() {
+    try {
+      await this.D.fs.mkdir(DIR, { recursive: true });
+    } catch {}
+    try {
+      const j = JSON.parse(await this.D.fs.readFile(DIR + '/stubs.json', 'utf8'));
+      for (const t of j.stubs || []) this.history.set(t.path, t);
+    } catch {}
+    return this.history;
+  }
+  saveHistory(list) {
+    clearTimeout(this._sv);
+    this._sv = setTimeout(async () => {
+      try {
+        const a = list().map((t) => t);
+        await this.D.fs.writeFile(DIR + '/stubs.json', JSON.stringify({ v: 1, stubs: a }), 'utf8');
+        await this.D.fs.writeFile(
+          DIR + '/skip.tsv',
+          a
+            .filter((t) => t.size)
+            .map((t) => t.path + '\t' + t.size)
+            .join('\n') + '\n',
+          'utf8',
+        );
+      } catch (e) {
+        console.warn('save', e);
+      }
+    }, 2500);
+  }
+
+  // ── 读日志 ──
+  async start(cb) {
+    let home = '';
+    try {
+      home = await this.D.os.homedir();
+    } catch {}
+    this.home = home;
+    const skip = home ? home + DIR.slice(1) + '/skip.tsv' : '';
+    const go = (kind) => {
+      const rd = (this.reader = new Reader(cb));
+      let first = Date.now(),
+        any = false,
+        err = '';
+      const a =
+        kind === 'perl'
+          ? ['-n', '10', '/usr/bin/perl', '-e', PERL, '30', skip]
+          : ['-n', '10', '/usr/bin/env', 'python3', '-c', PYTHON, '30', skip];
+      let p;
+      try {
+        p = this.D.childProcess.spawn('/usr/bin/nice', a);
+      } catch (e) {
+        cb.fail && cb.fail(String(e));
+        return;
+      }
+      this.proc = p;
+      rd.beat = Date.now();
+      p.stdout.on('data', (c) => {
+        any = true;
+        rd.push(c);
+      });
+      p.stderr.on('data', (c) => {
+        err += c;
+      });
+      const over = (m) => {
+        if (this.proc !== p) return;
+        this.proc = null;
+        if (!any && kind === 'perl') return go('python');
+        if (!any && Date.now() - first < 4000) {
+          cb.fail && cb.fail(err || m || '小助手没能启动');
+          return;
+        }
+        if (this.tries++ < 6)
+          setTimeout(() => {
+            cb.restart && cb.restart();
+            go(kind);
+          }, 3000 * this.tries);
+      };
+      p.on('error', (e) => over(String(e?.message || e)));
+      p.on('close', () => over(''));
+    };
+    go('perl');
+    addEventListener('pagehide', () => {
+      try {
+        this.proc?.kill('SIGTERM');
+      } catch {}
+    });
+  }
+
+  // ── 去那个会话 ──先问Orca，再按进程找它的终端
+  async terminals() {
+    const o = await this.sh('command -v orca >/dev/null 2>&1 && orca terminal list --json');
+    if (o.code !== 0) return [];
+    try {
+      const j = JSON.parse(o.out.slice(o.out.indexOf('{')));
+      return (j.result || j).terminals || [];
+    } catch {
+      return [];
+    }
+  }
+  score(s, t) {
+    const p = t.worktreePath || '',
+      w = `${t.title || ''} ${t.paneTitle || ''} ${t.preview || ''}`.toLowerCase(),
+      name = (s.name || s.ai || '').toLowerCase();
+    let n = p && p === s.cwd ? 50 : p && s.cwd.startsWith(p + '/') ? 40 : 0;
+    if (!n) return 0;
+    if (name && w.includes(name)) n += 60;
+    if (String(t.agentIdentity || '').includes(s.kind === 'x' ? 'codex' : 'claude')) n += 20;
+    if (t.lastOutputAt) n += Math.max(0, 10 - Math.abs(t.lastOutputAt - s.last) / 60000);
+    if (t.connected === false) n -= 30;
+    return n;
+  }
+  async jump(s) {
+    const b = (await this.terminals())
+      .map((t) => [this.score(s, t), t])
+      .filter((x) => x[0] >= 40)
+      .sort((a, b) => b[0] - a[0])[0];
+    if (b) {
+      const r = await this.sh('orca terminal switch --terminal "$1" --json; open -a Orca', b[1].handle);
+      if (r.code === 0) return { ok: true, where: 'Orca' };
+    }
+    const app = await this.host(s.cwd, s.kind);
+    if (app) {
+      const r = await this.run('/usr/bin/open', [app]);
+      if (r.code === 0) return { ok: true, where: base(app).replace(/\.app$/, '') };
+    }
+    return { ok: false };
+  }
+  // 把写在窗上的字寄给它。只有能唯一认出是哪一个终端才寄，认不准宁可不寄
+  async send(s, text, peers = 1) {
+    const want = s.kind === 'x' ? 'codex' : 'claude',
+      C = (await this.terminals()).filter(
+        (t) =>
+          t.connected !== false &&
+          t.writable !== false &&
+          String(t.agentIdentity || '').includes(want) &&
+          t.worktreePath &&
+          (t.worktreePath === s.cwd || s.cwd.startsWith(t.worktreePath + '/')),
+      ),
+      nz = (x) =>
+        String(x || '')
+          .toLowerCase()
+          .replace(/[\s│┃|]+/g, '');
+    let hit = C.length === 1 && peers <= 1 ? C[0] : null;
+    if (!hit && C.length) {
+      const name = nz(s.name || s.ai),
+        fin = nz(s.turns[s.turns.length - 1]?.final),
+        bits = [];
+      for (let i = 0; i + 12 <= fin.length; i += 6) bits.push(fin.slice(i, i + 12));
+      const M = C.filter((t) => {
+        const w = nz(`${t.title} ${t.paneTitle} ${t.preview}`);
+        return (name.length > 1 && w.includes(name)) || bits.some((b) => w.includes(b));
+      });
+      if (M.length === 1) hit = M[0];
+    }
+    if (hit) {
+      const r = await this.sh(
+        'orca terminal send --terminal "$1" --text "$2" --enter --json',
+        hit.handle,
+        text.replace(/^-/, ' -'),
+      );
+      if (r.code === 0) return { ok: true };
+      if (/agent_prompt_blocked/.test(r.out + r.err)) return { ok: false, why: 'blocked' };
+    }
+    return { ok: false, why: C.length > 1 ? 'many' : 'none' };
+  }
+  // 这台Mac上每个进程的所在文件夹；拿不到就返回null
+  async procs() {
+    const l = await this.run('/bin/sh', ['-c', '/usr/sbin/lsof -w -a -d cwd -u "$(id -u)" -Fpcn'], 12000),
+      o = [];
+    let p = null;
+    for (const x of l.out.split('\n')) {
+      if (x[0] === 'p') o.push((p = { pid: +x.slice(1), comm: '', cwd: '' }));
+      else if (p && x[0] === 'c') p.comm = x.slice(1);
+      else if (p && x[0] === 'n') p.cwd = x.slice(1);
+    }
+    return o.length ? o : null;
+  }
+  async host(cwd, kind) {
+    const L = ((await this.procs()) || []).filter((p) => p.cwd === cwd),
+      want = kind === 'x' ? /codex/i : /claude|^\d+\.\d+\.\d+/i,
+      hit = L.find((p) => want.test(p.comm)) || L.find((p) => /^node/.test(p.comm)) || L[0];
+    if (!hit) return null;
+    const ps = await this.run('/bin/ps', ['-axo', 'pid=,ppid=,comm=']),
+      M = new Map();
+    for (const x of ps.out.split('\n')) {
+      const m = x.match(/^\s*(\d+)\s+(\d+)\s+(.*)$/);
+      if (m) M.set(+m[1], [+m[2], m[3]]);
+    }
+    for (let i = 0, p = hit.pid; i < 14 && M.has(p); i++) {
+      const [pp, c] = M.get(p),
+        m = c.match(/^(.*?\.app)\/Contents\//);
+      if (m) return m[1];
+      p = pp;
+    }
+    return null;
+  }
+  resume(t) {
+    const q = (s) => "'" + String(s).replace(/'/g, "'\\''") + "'";
+    return (
+      `cd ${q(t.cwd)} && ` + (t.kind === 'x' ? `codex resume ${t.sid || t.id}` : `claude --resume ${t.sid || t.id}`)
+    );
+  }
+  copy(t) {
+    return new Promise((r) => {
+      try {
+        const p = this.D.childProcess.spawn('/usr/bin/pbcopy', [], {
+          env: { LANG: 'en_US.UTF-8', LC_ALL: 'en_US.UTF-8' },
+        });
+        p.on('close', (c) => r(c === 0));
+        p.on('error', () => r(false));
+        p.stdin
+          .write(t)
+          .then(() => p.stdin.end())
+          .catch(() => r(false));
+      } catch {
+        r(false);
+      }
+    });
+  }
+  speak(t) {
+    return this.run('/bin/sh', ['-c', '/usr/bin/say -v Tingting "$1" 2>/dev/null || /usr/bin/say "$1"', '_', t], 15000);
+  }
+  reveal(p) {
+    this.D.shell.showItemInFolder(p).catch(() => {});
+  }
+  // 没被点过的页面不许出声时，借系统播放器响一声
+  async play(bytes, name) {
+    try {
+      const f = `${DIR}/chime-${name}.wav`;
+      if (!(await this.D.fs.exists(f))) await this.D.fs.writeFile(f, bytes);
+      this.run('/usr/bin/afplay', [f.replace('~', this.home || '')], 9000);
+    } catch {}
+  }
+}
+
+// 菜单栏：一小块玻璃，里面一轮月；有人等你时，月下多一把伞
+export function trayIcon(state) {
+  const c = Object.assign(document.createElement('canvas'), { width: 44, height: 44 }),
+    g = c.getContext('2d');
+  g.lineWidth = 3;
+  g.strokeStyle = g.fillStyle = '#000';
+  g.beginPath();
+  g.roundRect(3.5, 9.5, 37, 25, 8.5);
+  g.stroke();
+  g.save();
+  g.beginPath();
+  g.roundRect(5, 11, 34, 22, 7);
+  g.clip();
+  if (state === 'wait') {
+    g.beginPath();
+    g.moveTo(10, 23);
+    g.quadraticCurveTo(22, 9.5, 34, 23);
+    g.closePath();
+    g.fill();
+    g.fillRect(21, 21, 2.2, 13);
+  } else {
+    g.globalAlpha = state === 'run' ? 1 : 0.45;
+    g.beginPath();
+    g.moveTo(2, 35);
+    g.lineTo(15, 21);
+    g.lineTo(20, 26);
+    g.lineTo(27, 18.5);
+    g.lineTo(43, 35);
+    g.closePath();
+    g.fill();
+    g.beginPath();
+    g.arc(13, 16.4, 2.7, 0, 7);
+    g.fill();
+  }
+  g.restore();
+  return c.toDataURL('image/png');
+}
+export async function dockIcon(img) {
+  // 程序坞：从实时画面里截一格当图标
+  const S = 256,
+    c = Object.assign(document.createElement('canvas'), { width: S, height: S }),
+    g = c.getContext('2d');
+  g.beginPath();
+  g.roundRect(20, 20, 216, 216, 50);
+  g.save();
+  g.clip();
+  if (img) {
+    const h = img.naturalHeight || img.height,
+      w = img.naturalWidth || img.width,
+      q = Math.min(w, h);
+    g.drawImage(img, (w - q) / 2, (h - q) / 2, q, q, 20, 20, 216, 216);
+  } else {
+    g.fillStyle = '#1c3158';
+    g.fillRect(0, 0, S, S);
+  }
+  g.restore();
+  g.lineWidth = 3;
+  g.strokeStyle = '#c9a765';
+  g.beginPath();
+  g.roundRect(21.5, 21.5, 213, 213, 48.5);
+  g.stroke();
+  for (const q of [0.92, 0.8, 0.65]) {
+    const u = c.toDataURL('image/png', q);
+    if (u.length < 340000) return u;
+  }
+  return c.toDataURL('image/png');
+}

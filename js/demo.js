@@ -1,0 +1,313 @@
+// 演示列车：用和真实会话完全相同的事件喂给列车长。内容是编的。
+import { Session } from './sessions.js';
+const MIN = 60e3,
+  FILES = [
+    'LoginForm.tsx',
+    'useSession.ts',
+    'nav.css',
+    'checkout.test.ts',
+    'SocialButtons.tsx',
+    'orders.ts',
+    'theme.json',
+    'Sidebar.tsx',
+  ];
+let n = 0;
+const id = () => 'd' + n++;
+// 沿途十景：[动作, 短名, 画题, 说明]
+export const TEN = [
+  ['edit', '添灯', '雪野添灯', '每改一个文件，路边多亮起一户人家；白天是一缕炊烟。'],
+  ['tunnel', '照影', '长隧照影', '命令跑得久，车就进隧道。玻璃成了镜子，映着命令和秒数，跑完才出来。'],
+  ['rain', '骤雨', '车窗骤雨', '出错就下雨，顺上一阵子才放晴。'],
+  ['sea', '归帆', '远海归帆', '它去查网页，窗外就开到了海边。'],
+  ['commit', '花火', '夏夜花火', '提交代码，夜里放一束花火，白天惊起一群鸟。'],
+  ['meet', '来车', '暮野来车', '派出子agent，远处开过一列亮着灯的小车。'],
+  ['fuji', '富士', '朝雪富士', '一口气跑满40分钟，山自己会出来。'],
+  ['crane', '叩窗', '孤鹤叩窗', '远处的鹤是别的会话。哪一只有事，就飞到窗边。'],
+  ['arrive', '候人', '雪站候人', '跑完了，停在以它命名的小站，有人撑着伞等你。'],
+  ['ask', '问路', '红灯问路', '有事要你定，车就停在一盏红灯笼前。'],
+];
+export class Demo {
+  constructor(con, cap) {
+    this.c = con;
+    this.cap = cap;
+    const now = Date.now(),
+      mk = (i, kind, name, cwd, p, ago) => {
+        const s = new Session(i, kind, `/demo/${i}.jsonl`);
+        s.apply('M', now - ago, cwd, 'cli');
+        s.apply('N', 0, name, '');
+        s.apply('G', 0, kind === 'x' ? 'codex' : 'claude');
+        s.apply('P', now - ago, p, '');
+        return s;
+      };
+    const a = (this.a = mk(
+        'demo-a1619',
+        'c',
+        '重构登录页',
+        '/Users/me/shop-web',
+        '把登录页拆成三个组件，保持现有行为，跑通全部测试',
+        47 * MIN,
+      )),
+      past = (m, name, arg, d, err) => {
+        const k = id(),
+          t = now - m * MIN;
+        a.apply('T', t, name, arg, k);
+        a.apply('R', t + d * 1000, err ? 'e' : '', k);
+      };
+    past(44, 'Edit', '/x/LoginForm.tsx', 2);
+    past(41, 'Edit', '/x/SocialButtons.tsx', 2);
+    past(38, 'Bash', 'npm test\\u0001跑一遍测试', 42, 1);
+    past(35, 'Edit', '/x/useSession.ts', 2);
+    past(31, 'WebSearch', '无障碍表单的写法', 5);
+    past(27, 'Edit', '/x/nav.css', 2);
+    past(24, 'Bash', 'npm run build\\u0001构建生产包', 95);
+    past(20, 'Bash', "git commit -m 'x'\\u0001提交改动", 1);
+    past(16, 'Agent', '检查类型错误', 60);
+    past(12, 'Edit', '/x/checkout.test.ts', 2);
+    past(8, 'Edit', '/x/Sidebar.tsx', 2);
+    past(4, 'Edit', '/x/theme.json', 2);
+    a.apply('U', 0, '104000', '200000');
+    a.last = now;
+    this.b = mk('demo-b', 'x', '审一遍改动', '/Users/me/shop-web', '审一下这次改动', 9 * MIN);
+    this.d = mk('demo-c', 'c', '给接口补测试', '/Users/me/orders-api', '把订单接口的测试补齐', 21 * MIN);
+    this.e = mk('demo-d', 'c', '换一版图标', '/Users/me/design-kit', '按新规范重画图标', 5 * MIN);
+    for (const s of [this.b, this.d, this.e]) s.last = now;
+    this.d.apply('U', 0, '61000', '200000');
+    this.list = [a, this.b, this.d, this.e];
+    this.i = 5;
+    this.q = [];
+    this.auto = true;
+    this.t0 = performance.now();
+    this.at = 0;
+    this.beat = 0;
+  }
+  _ev(s, ...x) {
+    const e = s.apply(...x);
+    if (e) this.c.event(s, e);
+  }
+  _go(s = this.a) {
+    if (s.state !== 'run') {
+      this._ev(s, 'P', Date.now(), '好，继续', '');
+      s.apply('U', 0, '104000', '200000');
+    }
+  }
+  later(ms, f) {
+    this.q.push({ at: performance.now() + ms, f });
+  }
+  tool(name, arg, ms, err) {
+    this._go();
+    const s = this.a,
+      k = id();
+    this._ev(s, 'T', Date.now(), name, arg, k);
+    this.later(ms, () => this._ev(s, 'R', Date.now(), err ? 'e' : '', k));
+  }
+  do(k) {
+    const c = this.c;
+    if (k !== 'crane') {
+      c.pinned = null;
+      if (c.cur !== this.a && c.cur) c.look(this.a);
+    }
+    if (k === 'edit') this.tool('Edit', '/x/' + FILES[this.i++ % FILES.length], 900);
+    else if (k === 'tunnel') this.tool('Bash', 'npm run build\\u0001构建生产包', 9500);
+    else if (k === 'rain') this.tool('Bash', 'npm test\\u0001跑一遍测试', 500, true);
+    else if (k === 'sea') this.tool('WebSearch', '无障碍表单的写法', 1500);
+    else if (k === 'meet') this.tool('Agent', '检查类型错误', 2500);
+    else if (k === 'commit') this.tool('Bash', "git commit -m 'x'\\u0001提交改动", 600);
+    else if (k === 'fuji') {
+      this._go();
+      c.scene?.fuji(true);
+    } else if (k === 'arrive') {
+      this._go();
+      this._ev(
+        this.a,
+        'A',
+        Date.now(),
+        'end_turn',
+        '登录页拆成了三个部分，42个测试全部通过。有一处旧接口没人用了，要一起删掉吗？',
+      );
+    } else if (k === 'ask') {
+      this._go();
+      this._ev(this.a, 'T', Date.now(), 'AskUserQuestion', '', id());
+    } else if (k === 'crane') {
+      this._go();
+      const s = this.d;
+      this._go(s);
+      this._ev(s, 'A', Date.now(), 'end_turn', '补了31个测试，有两个接口的返回和文档对不上，按哪边改？');
+      this.later(16000, () => {
+        this._go(s);
+        s.last = Date.now();
+        if (this.auto) c.look(this.a);
+        c.pinned = null;
+      });
+    }
+  }
+  press(k) {
+    this.auto = false;
+    this.do(k);
+    this.cap && this.cap(k);
+  }
+  reply(s) {
+    this._ev(s, 'P', Date.now(), '好', '');
+    s.last = Date.now();
+    this.later(5200, () => {
+      if (s === this.a && s.state === 'run') this.tool('Edit', '/x/' + FILES[this.i++ % FILES.length], 900);
+    });
+  }
+  // 没人碰的时候自己走一遍十景
+  tick() {
+    const p = performance.now();
+    for (const x of this.q.filter((x) => x.at <= p)) x.f();
+    this.q = this.q.filter((x) => x.at > p);
+    if (p - this.beat > 7000) {
+      this.beat = p;
+      for (const s of [this.b, this.d, this.e])
+        if (s.state === 'run') {
+          const k = id();
+          s.apply('T', Date.now(), 'Read', '/x/a.ts', k);
+          s.apply('R', Date.now(), '', k);
+        }
+      if (this.a.state === 'run' && !this.a.pend.size) this.a.last = Date.now();
+    }
+    if (!this.auto) return;
+    const plan = [
+        [3, 'edit'],
+        [10, 'edit', 1],
+        [16, 'tunnel'],
+        [31, 'rain'],
+        [50, 'edit', 1],
+        [54, 'sea'],
+        [86, 'commit'],
+        [97, 'meet'],
+        [108, 'fuji'],
+        [138, 'edit', 1],
+        [142, 'crane'],
+        [172, 'arrive'],
+        [190, 'ask'],
+        [203, 'edit'],
+      ],
+      t = (p - this.t0) / 1000;
+    while (this.at < plan.length && plan[this.at][0] <= t) {
+      const [, k, mute] = plan[this.at++];
+      this.do(k);
+      if (!mute) this.cap && this.cap(k);
+    }
+    if (this.at >= plan.length && t > 212) {
+      this.at = 0;
+      this.t0 = p;
+    }
+  }
+}
+// 横卷的样品：三趟编出来的车
+export function samples() {
+  const D = new Date(),
+    at = (d, h, m) => {
+      const x = new Date(D);
+      x.setDate(x.getDate() - d);
+      x.setHours(h, m, 0, 0);
+      return +x;
+    },
+    mk = (o) => {
+      const run = o.t1 - o.t0,
+        c = (k) => o.tl.filter((e) => e[1] === k).length,
+        tl = o.tl.map(([m, k, l, d]) => [m * 60, k, l, d || 0]);
+      return {
+        turns: 1,
+        steps: 60,
+        edits: c('edit') * 3,
+        files: c('edit'),
+        cmds: c('bash') + 9,
+        errs: c('err'),
+        webs: c('web'),
+        agents: c('agent'),
+        commits: c('commit'),
+        path: '',
+        cwd: '/Users/me/' + o.project,
+        model: '',
+        entry: '',
+        long: run,
+        run,
+        stops: [[o.t0, run, 9, '']],
+        ...o,
+        tl,
+      };
+    };
+  return [
+    mk({
+      id: 'demo-s1',
+      kind: 'c',
+      title: '重构登录页',
+      project: 'shop-web',
+      t0: at(1, 21, 4),
+      t1: at(1, 22, 16),
+      left: 0.34,
+      final: '拆成了三个部分，42个测试全部通过。有一处旧接口没人用了，要一起删掉吗？',
+      tl: [
+        [3, 'edit', 'LoginForm.tsx'],
+        [7, 'edit', 'SocialButtons.tsx'],
+        [11, 'bash', '跑一遍测试', 44],
+        [12, 'err', '跑一遍测试'],
+        [16, 'edit', 'useSession.ts'],
+        [21, 'web', '无障碍表单的写法'],
+        [26, 'edit', 'nav.css'],
+        [30, 'edit', 'theme.json'],
+        [35, 'bash', '构建生产包', 190],
+        [40, 'commit', '提交改动'],
+        [45, 'edit', 'Sidebar.tsx'],
+        [50, 'edit', 'checkout.test.ts'],
+        [55, 'agent', '检查类型错误'],
+        [60, 'edit', 'orders.ts'],
+        [65, 'edit', 'README.md'],
+        [69, 'commit', '提交改动'],
+        [72, 'stop', '拆成了三个部分'],
+      ],
+    }),
+    mk({
+      id: 'demo-s2',
+      kind: 'x',
+      title: '审一遍改动',
+      project: 'shop-web',
+      t0: at(2, 16, 20),
+      t1: at(2, 16, 51),
+      left: 0.71,
+      final: '发现两处：过期时间没有校验；退出登录后本地缓存还在。',
+      tl: [
+        [5, 'bash', '看改动', 26],
+        [11, 'edit', 'session.test.ts'],
+        [17, 'bash', '跑一遍测试', 38],
+        [22, 'edit', 'cache.ts'],
+        [28, 'commit', '提交改动'],
+        [31, 'stop', '发现两处'],
+      ],
+    }),
+    mk({
+      id: 'demo-s3',
+      kind: 'c',
+      title: '夜里跑完迁移',
+      project: 'orders-api',
+      t0: at(3, 1, 12),
+      t1: at(3, 6, 48),
+      left: 0.12,
+      final: '46个接口全部迁完，回退过两次，最后一轮测试全绿。',
+      tl: [
+        [14, 'edit', 'routes.ts'],
+        [30, 'edit', 'orders.ts'],
+        [48, 'bash', '迁移第一批', 420],
+        [66, 'err', '迁移第一批'],
+        [84, 'edit', 'schema.ts'],
+        [102, 'edit', 'refund.ts'],
+        [120, 'bash', '全部测试', 600],
+        [140, 'commit', '提交改动'],
+        [160, 'edit', 'invoice.ts'],
+        [178, 'web', '新版接口文档'],
+        [200, 'edit', 'coupon.ts'],
+        [216, 'err', '跑一遍测试'],
+        [232, 'edit', 'stock.ts'],
+        [250, 'edit', 'cart.ts'],
+        [268, 'bash', '全部测试', 640],
+        [286, 'commit', '提交改动'],
+        [300, 'edit', 'user.ts'],
+        [318, 'commit', '提交改动'],
+        [336, 'stop', '全部迁完'],
+      ],
+    }),
+  ];
+}

@@ -1,0 +1,161 @@
+// 把数字和状态说成人话。窗上不出现"23m · step 11"这种东西。
+const D = '零一二三四五六七八九';
+export const cn = (n) => {
+  n = Math.max(0, Math.round(n));
+  if (n < 10) return D[n];
+  if (n < 20) return '十' + (n % 10 ? D[n % 10] : '');
+  if (n < 100) return D[(n / 10) | 0] + '十' + (n % 10 ? D[n % 10] : '');
+  if (n < 1000) {
+    const r = n % 100;
+    return D[(n / 100) | 0] + '百' + (r ? (r < 10 ? '零' + D[r] : r < 20 ? '一' + cn(r) : cn(r)) : '');
+  }
+  if (n < 10000) {
+    const r = n % 1000;
+    return D[(n / 1000) | 0] + '千' + (r ? (r < 100 ? '零' : '') + cn(r) : '');
+  }
+  return n.toLocaleString('zh-CN');
+};
+export const cq = (n) => (Math.round(n) === 2 ? '两' : cn(n));
+export const how = (ms) => {
+  const s = Math.max(0, ms / 1000),
+    m = Math.round(s / 60);
+  if (s < 55) return cn(Math.max(1, s)) + '秒';
+  if (m < 60) return cq(m) + '分钟';
+  const h = Math.floor(m / 60),
+    r = m % 60;
+  return cq(h) + '小时' + (r ? cn(r) + '分' : '');
+};
+export const clockCn = (t) => {
+  const d = new Date(t),
+    h = d.getHours(),
+    m = d.getMinutes();
+  return cn(h) + '点' + (m ? (m < 10 ? '零' : '') + cn(m) + '分' : '整');
+};
+const first = (s, n = 26) => {
+  s = String(s || '')
+    .replace(/[*_`#>|]+/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  const m = s.match(/^.{4,}?[。！？!?；;](?=.|$)/);
+  if (m && m[0].length <= n) s = m[0];
+  return s.length > n ? s.slice(0, n - 1) + '…' : s;
+};
+const last = (s, n = 26) => {
+  s = String(s || '')
+    .replace(/[*_`#>|]+/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  const q = s.match(/[^。！？!?；;]*[？?]\s*$/);
+  return q && q[0].trim().length >= 4 && q[0].trim().length <= n ? q[0].trim() : first(s, n);
+};
+export function doing(s, now) {
+  const n = s.now,
+    q = now - s.last;
+  if (s.bg) return `等后台${cq(s.bg)}件事做完`;
+  if (!n) return q > 20e3 ? '在想下一步' : '在琢磨';
+  return (
+    {
+      edit: `正在改${n.label}`,
+      read: `正在看${n.label}`,
+      bash: `正在${/^(跑|构建|提交|检查|安装|运行|测试|启动|部署|查|看|读|找|列|比|确认|验证|推送|拉取)/.test(n.label) ? '' : '跑'}${n.label}`,
+      web: `在网上找${n.label}`,
+      agent: '等帮手回来',
+      ask: '在等你',
+    }[n.k] || `正在用${n.label}`
+  );
+}
+// 雾里要写的那几行
+export function say(s, now) {
+  const T = s.turns[s.turns.length - 1] || { t0: now },
+    L = [s.title];
+  if (s.state === 'run') {
+    const d = now - T.t0;
+    L.push((d < 60e3 ? '刚出发，' : `走了${how(d)}，`) + doing(s, now));
+  } else if (s.state === 'wait') {
+    const d = now - s.since;
+    L.push(d < 60e3 ? '刚到站' : `到了${how(d)}了`);
+    const f = last(T.final, 24);
+    if (f) L.push(f);
+  } else if (s.state === 'ask') L.push('停下来，有件事要问你');
+  else if (s.state === 'err') {
+    const m = (s.err || '').match(/resets?\s+(?:at\s+)?([^()]+?)(?:\s*\(|$)/i);
+    L.push(/limit/i.test(s.err || '') ? `额度用完了${m ? `，${m[1].trim()}再走` : ''}` : '前面红灯，请求没通');
+  } else L.push('已经收车');
+  return L;
+}
+export const SEAL = { run: '行', wait: '到', ask: '问', err: '停', idle: '闲' };
+export function sign(s) {
+  const t = s.turns[s.turns.length - 1] || {},
+    d = (t.t1 || 0) - (t.t0 || 0);
+  return {
+    name: s.title,
+    sub: s.title === s.project ? s.agent : s.project,
+    prev: t.edits
+      ? `改了${cq(t.files.size)}个文件`
+      : t.cmds
+        ? `跑了${cq(t.cmds)}条命令`
+        : d > 60e3
+          ? `走了${how(d)}`
+          : '来路',
+    next: '下一站 由你定',
+  };
+}
+export function note(m) {
+  const t = clockCn(m.t);
+  return [
+    t,
+    {
+      edit: `改了${m.l}`,
+      bash: `跑了${m.l}${m.d > 30e3 ? `，用了${how(m.d)}` : ''}`,
+      err: m.l ? `${m.l}，没成` : '出了点错',
+      web: `查了${m.l}`,
+      agent: `派了帮手去${m.l}`,
+      commit: '提交了代码',
+      stop: `到站：${first(m.l, 20)}`,
+      go: `你说：${first(m.l, 20)}`,
+      ask: '停下来问过你',
+    }[m.k] || m.l,
+  ];
+}
+const HOUR = (h) =>
+  h < 5
+    ? '夜半'
+    : h < 8
+      ? '拂晓'
+      : h < 12
+        ? '上午'
+        : h < 14
+          ? '晌午'
+          : h < 17
+            ? '午后'
+            : h < 19
+              ? '黄昏'
+              : h < 23
+                ? '入夜'
+                : '夜深';
+export const dayCn = (t) => {
+  const d = new Date(t),
+    q = d.getDate();
+  return `${cn(d.getMonth() + 1)}月${q > 20 && q < 30 ? '廿' + D[q - 20] : cn(q)}`;
+};
+// 题跋：一趟车的统计，写成画后面的几行字
+export function colophon(t) {
+  const d = new Date(t.t0),
+    m = d.getMonth(),
+    night = d.getHours() >= 18 || d.getHours() < 6,
+    sea = m < 2 || m === 11 ? '雪中' : m < 5 ? '花下' : m < 8 ? '蝉声里的' : '红叶深处的',
+    c = (k) => (t.tl || []).filter((e) => e[1] === k).length,
+    A = [],
+    tun = c('bash');
+  if (t.files) A.push(night ? `添灯${cn(t.files)}盏` : `起炊烟${cn(t.files)}缕`);
+  if (tun) A.push(`过隧${cn(tun)}处`);
+  if (t.errs) A.push(`遇雨${cn(t.errs)}回`);
+  if (t.webs) A.push(`望海${cn(t.webs)}次`);
+  if (t.commits) A.push(night ? `放花火${cn(t.commits)}束` : `见鹤${cn(t.commits)}只`);
+  if (t.agents) A.push(`对岸过车${cn(t.agents)}列`);
+  const L = [`${dayCn(t.t0)}${HOUR(d.getHours())}，自${t.project}启程，行${how(t.run)}。`];
+  if (A.length) L.push(A.join('，') + '。');
+  if (t.long >= 40 * 60e3) L.push('途中望见富士。');
+  L.push(`止于${sea}小站。`);
+  return L;
+}

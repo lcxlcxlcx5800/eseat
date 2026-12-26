@@ -1,0 +1,3 @@
+#!/bin/bash
+# 假的open，只记一笔
+echo "open $*" >> "$ESEAT_TMP/calls.txt"

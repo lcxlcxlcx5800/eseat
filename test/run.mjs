@@ -1,0 +1,40 @@
+// npm test：造一批假日志，依次跑解析、装好后的完整流程、换会话、长跑
+import fs from 'fs';
+import path from 'path';
+import { spawn, execFileSync } from 'child_process';
+import { fileURLToPath } from 'url';
+import { TMP } from './env.mjs';
+import { serve } from './serve.mjs';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const port = +(process.env.ESEAT_PORT || 8790);
+const fresh = () => {
+  fs.rmSync(TMP, { recursive: true, force: true });
+  fs.mkdirSync(path.join(TMP, 'home'), { recursive: true });
+  execFileSync('python3', [path.join(here, 'fixtures.py'), path.join(TMP, 'home')], { stdio: 'ignore' });
+};
+const run = (name, file, ...args) =>
+  new Promise((ok, no) => {
+    console.log(`\n── ${name}`);
+    const p = spawn(process.execPath, [path.join(here, file), ...args], {
+      stdio: 'inherit',
+      env: { ...process.env, ESEAT_TMP: TMP, ESEAT_PORT: port },
+    });
+    p.on('exit', (c) => (c ? no(new Error(`${name}没过`)) : ok()));
+  });
+
+const server = await serve(path.join(here, '..'), port);
+try {
+  fresh();
+  await run('读日志', 'parser.mjs');
+  await run('装好以后的一整天', 'app.mjs', './flow.mjs');
+  fresh();
+  await run('上下滑换会话', 'app.mjs', './swipe.mjs');
+  await run('窗外连开五个小时', 'soak.mjs');
+  console.log('\n全部通过');
+} catch (e) {
+  console.error('\n' + e.message);
+  process.exitCode = 1;
+} finally {
+  server.close();
+}
