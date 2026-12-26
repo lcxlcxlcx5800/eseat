@@ -62,7 +62,7 @@ sub agy { my ($f, $l) = @_; my $h = substr($l, 0, 500); return unless $h =~ /"st
   my $src = $h =~ /"source":"([A-Z_]+)"/ ? $1 : ""; my $ty = $h =~ /"type":"([A-Z_]+)"/ ? $1 : ""; my $ss = $h =~ /"status":"([A-Z_]+)"/ ? $1 : "DONE"; my $t = $h =~ /"created_at":"([^"]+)"/ ? ts($1) : 0; return unless $t && $ty;
   my $pl = $ty eq "PLANNER_RESPONSE"; return if $pl && $ss !~ /^(?:DONE|ERROR|CANCEL)/; my $us = $ty eq "USER_INPUT" || $ty eq "REQUEST"; $f->{st} = $n if !defined $f->{st} || $n > $f->{st}; agdone($f, $us ? 0 : $t); agmeta($f, $t) unless $f->{ent};
   if ($pl) { for my $k (sort { $a <=> $b } keys %{ $f->{run} || {} }) { e($f, "R", $t, "", $k); $f->{bg}{$k} = 1 if $f->{cmd}{$k}; } $f->{run} = {}; $f->{hold} = [$t, $n, $l, $ss]; return; }
-  if ($us) { my $x = $l =~ /"content":"\s*(?:<USER_REQUEST>)?(?:\\n|\s)*($S{0,260})/ ? $1 : ""; $x =~ s/(?:\\n|\s)*<\/USER_REQUEST>.*//s; $f->{bg} = {}; if ($f->{ent} eq "sub") { $f->{ent} = ""; agmeta($f, $t); } e($f, "P", $t, cut($x, 240), ""); return; }
+  if ($us) { $l =~ s/<(orca[a-z_-]*)>.*?<\/\1>|\[Orca: [^\]"]*\]//gs; my $x = $l =~ /"content":"\s*(?:<USER_REQUEST>)?(?:\\n|\s)*($S{0,260})/ ? $1 : ""; $x =~ s/(?:\\n|\s)*<\/USER_REQUEST>.*//s; $f->{bg} = {}; if ($f->{ent} eq "sub") { $f->{ent} = ""; agmeta($f, $t); } e($f, "P", $t, cut($x, 240), ""); return; }
   if ($ty eq "SYSTEM_MESSAGE") { if (!$n) { $f->{ent} = "sub"; e($f, "M", $t, "", "sub"); } delete $f->{bg}{$1} while $l =~ /Task id \\"[^"\\]*?task-(\d+)\\" (?:finished|was cancell?ed|failed|timed out)/g; return; }
   if ($ty eq "CHECKPOINT") { e($f, "C", $t); return; }
   if ($ty eq "ERROR_MESSAGE") { my $x = $l =~ /"(?:error|content)":"($S{0,260})/ ? $1 : ""; $x =~ /attempt \d/ ? e($f, "R", $t, "e", "") : e($f, "X", $t, cut($x, 240)); return; }
@@ -212,6 +212,7 @@ ZN=re.compile(rb'([0-9T:.\-]{19,}?)(?:Z|([+-])(\d\d):(\d\d))'); ESC=rb'[^"\\]*(?
 AP=re.compile(rb',?"([A-Za-z_]+)":(?:"('+ESC+rb')"|([^",{}\[\]]+))',re.S); AT=re.compile(rb'\{"name":"([^"]*)","args":\{'); ROLE=re.compile(rb'\\"Role\\":\s*\\"((?:[^"\\]|\\\\.)*)'); QUES=re.compile(rb'\\"question\\":\s*\\"((?:[^"\\]|\\\\.)*)')
 AR={k:rx(v) for k,v in dict(st=rb'"step_index":"?(\d+)',src=rb'"source":"([A-Z_]+)"',ty=rb'"type":"([A-Z_]+)"',ss=rb'"status":"([A-Z_]+)"',ca=rb'"created_at":"([^"]+)"',model=rb'"model":"([^"]+)"',it=rb'"input_tokens":(\d+)',ct=rb'"cache_read_tokens":(\d+)',tx=rb'"content":"($S{0,260})',us=rb'"content":"\s*(?:<USER_REQUEST>)?(?:\\n|\s)*($S{0,260})',er=rb'"(?:error|content)":"($S{0,260})',task=rb'Task id \\"[^"\\]*?task-(\d+)\\" (?:finished|was cancell?ed|failed|timed out)',ends=rb'Completed At: ([0-9T:.\-]{19,}?(?:Z|[+-]\d\d:\d\d))').items()}
 WS=re.compile(rb'main\x0a(?:[\x80-\xff][\x01-\x7f]|[\x01-\x7f])\x0a([\x80-\xff][\x01-\x7f]|[\x01-\x7f])(?=file://)',re.S)
+ORC=re.compile(rb'<(orca[a-z_-]*)>.*?</\1>|\[Orca: [^\]"]*\]',re.S)
 def zoned(x):
     m=ZN.match(x)
     if not m: return 0
@@ -271,7 +272,7 @@ def agy(f,l):
             if k in f.get('cmd',()): bg.add(k)
         run.clear(); f['hold']=(t,n,l,ss); return
     if us:
-        x=re.sub(rb'(?:\\n|\s)*</USER_REQUEST>.*',b'',g1(AR['us'],l) or b'',flags=re.S); bg.clear()
+        l=ORC.sub(b'',l); x=re.sub(rb'(?:\\n|\s)*</USER_REQUEST>.*',b'',g1(AR['us'],l) or b'',flags=re.S); bg.clear()
         if f.get('ent')=='sub': f['ent']=''; agmeta(f,t)
         e(f,'P',t,cut(x,240),''); return
     if ty==b'SYSTEM_MESSAGE':

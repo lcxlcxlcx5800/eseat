@@ -132,7 +132,7 @@ def sample(root, now):
     a.result(1)
     a.plan("换好了，要不要把旧图删掉？", secs=9, out=1200)
     b = AG(root, uid(2), api, ago(3))  # 命令转到后台，话先说完了：不算到站
-    b.user("把登录接口的限流补上")
+    b.user("<orca_context>\nOrca替它写的背景，不算你说的话\n</orca_context>\n[Orca: 来自看板]\n把登录接口的限流补上")
     b.plan(calls=[("run_command", {"CommandLine": "cd api && go test ./...", "WaitMsBeforeAsync": 500})])
     b.result(1, "Background command is still running", "RUNNING")
     b.plan("测试在后台跑，等它结束")
