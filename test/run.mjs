@@ -1,4 +1,4 @@
-// npm test：造一批假日志，依次跑解析、装好后的完整流程、换会话、长跑
+// npm test：造一批假日志，依次跑解析、装好后的完整流程、换会话、换放法、网页、长跑
 import fs from 'fs';
 import path from 'path';
 import { spawn, execFileSync } from 'child_process';
@@ -33,6 +33,9 @@ try {
   await run('上下滑换会话', 'app.mjs', './swipe.mjs');
   fresh();
   await run('召鹤换车，拉帘子', 'app.mjs', './cranes.mjs');
+  fresh();
+  await run('换放法：名签、立轴、再换回车窗', 'app.mjs', './forms.mjs');
+  await run('网页上当场试', 'page.mjs');
   await run('窗外连开五个小时', 'soak.mjs');
   console.log('\n全部通过');
 } catch (e) {

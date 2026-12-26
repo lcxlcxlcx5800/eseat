@@ -1,0 +1,229 @@
+// 换放法：从菜单换成名签，点开立轴，写一句寄出去，落帘收帘，再换回车窗
+export default async ({ p, st, fs, path, assert, TMP, HOME, calls, sleep, log, shot }) => {
+  const cwd = '/Users/me/Projects/web',
+    pick = (a, b) =>
+      p.evaluate(
+        ([a, b]) => {
+          const find = (m, t) => m.find((x) => x.label?.startsWith(t)),
+            i = find(window.__tray.menu, a),
+            j = b ? find(i.submenu, b) : i;
+          if (j.enabled !== false) j.click();
+          return j.enabled !== false;
+        },
+        [a, b],
+      ),
+    until = async (what, f, a, ms = 15000) => {
+      try {
+        await p.waitForFunction(f, a, { timeout: ms });
+      } catch {
+        assert.fail(what);
+      }
+    },
+    tag = (t) =>
+      p.evaluate((t) => {
+        const i = [...eseat.tags.it.values()].find((i) => i.s.title === t && i.at === 'full');
+        if (!i) return null;
+        const b = i.el.getBoundingClientRect();
+        return [b.x + b.width / 2, b.y + b.height / 2];
+      }, t),
+    // 鼠标按屏幕上的位置算：签架的窗口会跟着签伸缩
+    to = async (t, press) => {
+      const q = await tag(t);
+      assert(q, '签没有挂着：' + t);
+      st.mouse = [q[0] + st.at.x, q[1] + st.at.y];
+      await p.mouse.move(q[0], q[1] - 6);
+      await p.mouse.move(q[0], q[1]);
+      if (press) await p.mouse.down().then(() => p.mouse.up());
+    },
+    // 看过的签只露个尾巴，先指一下流苏，整排都垂下来
+    reach = async (t, press) => {
+      const b = await p.locator('#tas').boundingBox();
+      st.mouse = [b.x + b.width / 2 + st.at.x, b.y + b.height - 4 + st.at.y];
+      await p.mouse.move(b.x + b.width / 2, b.y + b.height - 4);
+      await until(
+        '整排垂下来',
+        (t) => [...eseat.tags.it.values()].some((i) => i.s.title === t && i.at === 'full' && i.d > 0.97),
+        t,
+      );
+      await sleep(500);
+      await to(t, press);
+    },
+    away = async () => {
+      st.mouse = null;
+      await p.mouse.move(2, 2);
+    },
+    up = () => p.evaluate(() => eseat.hang.up && eseat.hang.s.title);
+  // 一趟话很多的会话，纸上不能溢出来
+  const f = HOME + '/.claude/projects/-Users-me-Projects-web/bbbbbbbb-1111-2222-3333-444444444444.jsonl',
+    say = (o) =>
+      fs.appendFileSync(
+        f,
+        JSON.stringify({
+          parentUuid: null,
+          isSidechain: false,
+          cwd,
+          sessionId: 'bbbbbbbb-1111-2222-3333-444444444444',
+          entrypoint: 'cli',
+          uuid: 'b' + Math.random(),
+          timestamp: new Date().toISOString(),
+          ...o,
+        }) + '\n',
+      );
+  say({ type: 'user', message: { role: 'user', content: '写一份迁移说明' } });
+  say({ type: 'custom-title', customTitle: '一个名字特别特别长的会话写满整张名签', timestamp: undefined });
+  await sleep(3000);
+  say({
+    type: 'assistant',
+    message: {
+      id: 'msg_long',
+      model: 'claude-opus-5-6',
+      role: 'assistant',
+      content: [
+        {
+          type: 'text',
+          text:
+            '## 迁移说明\n\n' +
+            Array.from(
+              { length: 40 },
+              (_, i) =>
+                `${i + 1}. 第${i + 1}步先运行 \`npm run migrate -- --step=${i + 1} --a-very-long-flag-without-any-space\`，再核对结果。`,
+            ).join('\n'),
+        },
+      ],
+      stop_reason: 'end_turn',
+      usage: { output_tokens: 10 },
+    },
+  });
+  await sleep(3500);
+  // 桌面要独立版才有
+  const back = { ...st.at };
+  assert.equal(await pick('放在哪儿', '桌面'), false, '这里没有整张桌面，菜单里点不动');
+  assert.equal(await pick('放在哪儿', '名签'), true);
+  await until('换成名签', () => eseat.form === 'tags');
+  await until(
+    '有事的签垂下来',
+    () => [...eseat.tags.it.values()].filter((i) => i.at === 'full' && i.d > 0.95).length > 1,
+  );
+  assert.equal(st.at.y, 0, '贴着屏幕顶边');
+  assert.deepEqual(st.log.filter((l) => l.startsWith('spaces')).pop(), 'spaces [true,true]', '别人全屏时也在');
+  await sleep(1200);
+  log('名签', await p.evaluate(() => [...eseat.tags.it.values()].map((i) => i.s.title + ':' + i.at)), st.at);
+  await shot('x_tags');
+  // 停上去展开，移开就收
+  await to('docs-site');
+  await until('停在签上，立轴展开', () => eseat.hang.up && eseat.hang.o > 0.98);
+  assert.equal(await up(), 'docs-site');
+  assert.equal(await p.evaluate(() => eseat.hang.pen.disabled), true, '问你选哪个的时候，不替你写');
+  await sleep(900);
+  await shot('x_hang');
+  await away();
+  await until('移开就收', () => !eseat.hang.up && eseat.hang.o < 0.02);
+  // 停够了刚要自己展开的时候按下去，这一下不能落空
+  await sleep(700);
+  await to('login-refactor');
+  await sleep(230);
+  await p.mouse.down();
+  await sleep(160);
+  await p.mouse.up();
+  await until('按下去就能写', () => eseat.hang.up && document.activeElement === eseat.hang.pen);
+  await p.evaluate(() => eseat.hang.pen.blur());
+  const z = await p.locator('#zhou .body').boundingBox();
+  await p.mouse.click(z.x + z.width * 0.7, z.y + z.height + 6);
+  await until('点纸上空处也能写', () => document.activeElement === eseat.hang.pen);
+  await p.keyboard.press('Escape');
+  await until('收起', () => !eseat.hang.up && eseat.hang.o < 0.02);
+  await away();
+  // 话多的那一趟：字都在纸里
+  await sleep(700);
+  await to('一个名字特别特别长的会话写满整张名签', true);
+  await until('点开', () => eseat.hang.up && eseat.hang.o > 0.98);
+  await sleep(700);
+  await shot('x_hang_long');
+  const r = await p.evaluate(() => {
+    const b = eseat.hang.p.body,
+      m = eseat.hang.mo.getBoundingClientRect(),
+      z = b.getBoundingClientRect();
+    return {
+      over: [b.scrollHeight - b.clientHeight, b.scrollWidth - b.clientWidth],
+      room: m.bottom - z.bottom,
+      box: m.bottom,
+      win: innerHeight,
+      n: b.textContent.length,
+    };
+  });
+  log('长话', r);
+  assert(r.over.every((x) => x <= 1) && r.room > 20 && r.box < r.win, '字没有溢出那张纸');
+  assert.equal(await p.evaluate(() => document.activeElement === eseat.hang.pen), true, '点开就能写');
+  // 写一句寄出去
+  fs.writeFileSync(
+    path.join(TMP, 'orca_list.json'),
+    JSON.stringify({
+      ok: true,
+      result: {
+        terminals: [
+          {
+            handle: 'h7',
+            worktreePath: cwd,
+            title: '✳ 一个名字特别特别长的会话写满整张名签',
+            agentIdentity: 'claude',
+            connected: true,
+            writable: true,
+            preview: '',
+          },
+        ],
+      },
+    }),
+  );
+  await p.keyboard.type('再短一点，三步就好');
+  await sleep(300);
+  await shot('x_hang_write');
+  await p.keyboard.press('Enter');
+  await until('寄出以后自己卷起来', () => !eseat.hang.up);
+  assert.match(fs.readFileSync(calls, 'utf8'), /terminal send --terminal h7 --text 再短一点，三步就好 --enter --json/);
+  // 收起来以后鼠标没动，就不再展开；挪开再指，照样
+  await sleep(1200);
+  assert.equal(await up(), false, '寄完了别又弹出来');
+  // 按esc收
+  await away();
+  await sleep(900);
+  await reach('login-refactor', true);
+  await until('再点开一幅', () => eseat.hang.up && eseat.hang.o > 0.98);
+  await p.keyboard.press('Escape');
+  await sleep(1500);
+  assert.equal(await up(), false, 'esc收起');
+  // 落帘收帘
+  await away();
+  await sleep(700);
+  await p.evaluate(() => eseat.draw(1));
+  await until('落帘，签都收上去', () => eseat.tags.nap && [...eseat.tags.it.values()].every((i) => i.at === 'hide'));
+  await p.evaluate(() => eseat.draw(0));
+  await until('收帘，看过的露出签尾', () => [...eseat.tags.it.values()].some((i) => i.at === 'tuck' && i.d > 0.1));
+  // 快捷键展开最该看的那一幅
+  await p.evaluate('window.__key()');
+  await until('快捷键展开', () => eseat.hang.up && eseat.hang.o > 0.98);
+  await p.keyboard.press('Escape');
+  await until('收起', () => !eseat.hang.up && eseat.hang.o < 0.02);
+  // 横卷从屏幕顶上展开，卷起来还是名签
+  await p.evaluate(() => eseat.unroll());
+  await until('横卷', () => eseat.scroll.on && document.documentElement.classList.contains('rolled'));
+  await sleep(4000);
+  await shot('x_tags_scroll');
+  await p.evaluate(() => eseat.scroll.close());
+  await until('卷起来', () => !eseat.scroll.on && !document.documentElement.classList.contains('rolled'), null, 20000);
+  await sleep(1500);
+  assert.equal(await p.evaluate(() => eseat.form), 'tags');
+  assert.equal(st.at.y, 0);
+  // 换回车窗，回到原来的地方
+  await pick('放在哪儿', '车窗');
+  await until('换回车窗', () => eseat.form === 'pane');
+  await sleep(1500);
+  assert.deepEqual(st.at, back, '回到原来的位置');
+  assert.deepEqual(await p.evaluate(() => [innerWidth, innerHeight]), [712, 414]);
+  await sleep(1200);
+  await shot('x_pane_again');
+  const lit = await p.evaluate(
+    () => eseat.scene.ready && document.querySelector('#glass').contains(document.querySelector('#view')),
+  );
+  assert(lit, '窗外回到玻璃后面');
+  log('换放法全部通过');
+};

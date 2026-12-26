@@ -1,0 +1,100 @@
+// 网页：四种放法点了就换，名签能点开、能写，手机上也放得下；安装那一行和README里的一致
+import fs from 'fs';
+import path from 'path';
+import assert from 'assert';
+import { fileURLToPath } from 'url';
+import { TMP, URL_, browser } from './env.mjs';
+const b = await browser();
+let bad = 0;
+const open = async (o, q = '') => {
+    const c = await b.newContext({ timezoneId: 'America/Los_Angeles', ...o }),
+      p = await c.newPage();
+    await c.grantPermissions(['clipboard-read', 'clipboard-write']);
+    p.on('pageerror', (e) => {
+      bad++;
+      console.log('[pageerror]', e.message, e.stack?.split('\n')[1]);
+    });
+    await p.goto(URL_ + '?t=1270&m=0' + q);
+    await p.waitForFunction('window.eseat && eseat.scene?.ready', null, { timeout: 60000 });
+    return p;
+  },
+  full = (p) =>
+    p.waitForFunction(() => [...eseat.tags.it.values()].some((i) => i.at === 'full' && i.d > 0.97), null, {
+      timeout: 20000,
+    }),
+  tag = (p) =>
+    p.evaluate(() => {
+      const i = [...eseat.tags.it.values()].filter((i) => i.at === 'full' && i.s.state === 'wait')[0],
+        r = i.el.getBoundingClientRect();
+      return [r.x + r.width / 2, r.y + r.height / 2, i.s.title];
+    });
+
+let p = await open({ viewport: { width: 1280, height: 860 } });
+const line = (await p.locator('#line').textContent()).trim(),
+  read = fs.readFileSync(fileURLToPath(new URL('../README.md', import.meta.url)), 'utf8');
+assert(read.includes(line), '网页和README里的安装命令要一样');
+assert.match(await p.locator('#get').getAttribute('href'), /\/releases\/latest/);
+await p.locator('#line').click();
+await p.waitForTimeout(300);
+assert.equal(await p.evaluate(() => navigator.clipboard.readText()), line, '点一下就抄好');
+// 名签
+await p.locator('#forms [data-f=tags]').click();
+await full(p);
+await p.waitForTimeout(900);
+let q = await tag(p);
+await p.mouse.click(q[0], q[1]);
+await p.waitForFunction('eseat.hang.up && eseat.hang.o > .98', null, { timeout: 15000 });
+assert.equal(await p.evaluate(() => eseat.hang.s.title), q[2]);
+await p.waitForTimeout(500);
+await p.screenshot({ path: path.join(TMP, 'x_page_tags.png') });
+await p.keyboard.type('好，接着做');
+await p.keyboard.press('Enter');
+await p.waitForFunction('!eseat.hang.up && eseat.hang.o < .02', null, { timeout: 15000 });
+assert.equal(
+  await p.evaluate((t) => eseat.con.sessions.find((s) => s.title === t).state, q[2]),
+  'run',
+  '回了一句，那趟车就开走',
+);
+console.log('名签', q[2]);
+// 桌面
+await p.locator('#where [data-f=desk]').click();
+await p.waitForFunction(() => {
+  const r = document.querySelector('#view').getBoundingClientRect();
+  return eseat.form === 'desk' && r.width >= innerWidth - 1 && r.height >= innerHeight - 1;
+});
+await full(p);
+await p.mouse.move(420, 420);
+await p.mouse.move(430, 424);
+await p.waitForFunction('eseat.pane.on', null, { timeout: 8000 });
+await p.waitForTimeout(1600);
+await p.screenshot({ path: path.join(TMP, 'x_page_desk.png') });
+console.log('桌面');
+// 换回来
+await p.locator('#where [data-f=pane]').click();
+await p.waitForFunction(() => eseat.form === 'pane' && document.querySelector('#where').hidden);
+const g = await p.locator('#glass').boundingBox();
+assert(g.width > 600 && g.width < 1280);
+await p.context().close();
+// 手机
+p = await open(
+  { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 },
+  '&form=tags',
+);
+await full(p);
+await p.waitForTimeout(900);
+q = await tag(p);
+await p.touchscreen.tap(q[0], q[1]);
+await p.waitForFunction('eseat.hang.up && eseat.hang.o > .98', null, { timeout: 15000 });
+await p.waitForTimeout(700);
+const z = await p.evaluate(() => {
+  const r = eseat.hang.el.getBoundingClientRect();
+  return [r.left, r.right, r.bottom, innerWidth, innerHeight, document.documentElement.scrollWidth];
+});
+await p.screenshot({ path: path.join(TMP, 'x_page_phone.png') });
+assert(z[0] >= 0 && z[1] <= z[3] && z[2] <= z[4] + 2, '立轴放得进手机：' + z);
+assert(z[5] <= z[3], '页面没有横着溢出去');
+console.log('手机', z.map(Math.round));
+assert.equal(bad, 0);
+console.log('网页通过');
+await b.close();
+process.exit(0);

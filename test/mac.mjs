@@ -10,6 +10,7 @@ const BIN = fileURLToPath(new URL('./bin', import.meta.url));
 const X = (p) => (p.startsWith('~/') ? path.join(HOME, p.slice(2)) : p);
 export async function install(ctx, page, st) {
   st.log = [];
+  st.at = { x: 900, y: 420 }; // 窗口现在在哪儿
   const P = new Map();
   await ctx.exposeBinding('__h', async (src, op, ...a) => {
     if (op === 'spawn') {
@@ -102,6 +103,7 @@ export async function install(ctx, page, st) {
       st.log.push('ask ' + a[0].join(','));
       return st.perm;
     }
+    if (op === 'bounds') return st.at;
     if (op === 'getOptions') return { options: st.opt || {}, applied: st.applied || {} };
     if (op === 'setOptions') {
       st.log.push('setOptions ' + JSON.stringify(a[0]));
@@ -118,7 +120,10 @@ export async function install(ctx, page, st) {
     }
     if (op === 'place') {
       st.log.push('place ' + JSON.stringify(a[0]));
+      if (a[0].x !== undefined) st.at = { x: a[0].x, y: a[0].y };
       await src.page.setViewportSize({ width: a[0].width || 600, height: a[0].height || 400 });
+      await src.page.evaluate((a) => (window.__at = a), st.at);
+      if (st.mouse) await src.page.mouse.move(st.mouse[0] - st.at.x, st.mouse[1] - st.at.y); // 窗口动了，鼠标在屏幕上没动
       return { width: a[0].width, height: a[0].height };
     }
     st.log.push(op + ' ' + JSON.stringify(a).slice(0, 1500));
@@ -132,6 +137,12 @@ export async function install(ctx, page, st) {
       ['availTop', 25],
     ])
       Object.defineProperty(screen, k, { get: () => v, configurable: true });
+    for (const k of ['x', 'y'])
+      Object.defineProperty(MouseEvent.prototype, 'screen' + k.toUpperCase(), {
+        get() {
+          return this['client' + k.toUpperCase()] + (window.__at?.[k] || 0);
+        },
+      });
     const H = (...a) => window.__h(...a),
       subs = new Map();
     let n = 0;
@@ -166,13 +177,23 @@ export async function install(ctx, page, st) {
           getOptions: () => H('getOptions'),
           setOptions: (o) => H('setOptions', o),
           place: (o) => H('place', o),
-          getBounds: async () => ({ x: 900, y: 420, width: innerWidth, height: innerHeight }),
+          getBounds: async () => ({ ...(await H('bounds')), width: innerWidth, height: innerHeight }),
           setBounds: (b) => H('place', b),
           show: () => H('show'),
           hide: () => H('hide'),
-          setVisibleOnAllWorkspaces: (v) => H('spaces', v),
+          setVisibleOnAllWorkspaces: (v, o) => H('spaces', v, !!o?.visibleOnFullScreen),
         },
-        screen: { getAllDisplays: async () => [{ workArea: { x: 0, y: 25, width: 1728, height: 1050 } }] },
+        screen: {
+          getAllDisplays: async () => [
+            {
+              id: 1,
+              primary: true,
+              label: '内建显示器',
+              bounds: { x: 0, y: 0, width: 1728, height: 1117 },
+              workArea: { x: 0, y: 33, width: 1728, height: 1000 },
+            },
+          ],
+        },
         os: { platform: async () => 'darwin', homedir: async () => HOME },
         fs: { readFile: fsx('readFile'), writeFile: fsx('writeFile'), mkdir: fsx('mkdir'), exists: fsx('exists') },
         shell: { showItemInFolder: (p) => H('reveal', p) },
