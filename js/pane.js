@@ -422,7 +422,8 @@ export class Pane {
     else if (!this.live() || p < (this.quiet || 0)) want = '';
     else if (this.msg && p < this.msg.until) want = 'msg' + this.msg.key;
     else if (c.back) want = c.here ? 'back' + c.here.t + c.here.k + c.here.l : 'way';
-    else if (this.hem) want = 'hem';
+    else if (this.hem)
+      want = this.veil > 0.15 ? '' : 'hem'; // 拉起来以后，雾让开
     else if (c.point) want = 'sky' + c.point.id;
     else if (c.muster) want = this.tips.sky ? 'tip' : 'way';
     else if (this.on && !this.down?.cap && p - this.mv < 9000 && (this.anchor || p - this.mv > 150)) want = 'hover';

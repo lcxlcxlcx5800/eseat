@@ -566,6 +566,7 @@ function draw(b, drag) {
   const was = dnd();
   shade = clamp(b);
   hand.style.setProperty('--b', shade.toFixed(4));
+  pane.veil = shade;
   hand.classList.toggle('pull', !!drag);
   glass.classList.toggle('shut', shade > 0.5);
   cord.setAttribute('aria-pressed', shade > 0.5);
