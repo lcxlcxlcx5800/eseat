@@ -1,0 +1,226 @@
+// 一扇窗和里面的网页：无边框、透明，不抢走你正在用的那个应用的焦点。
+import AppKit
+import WebKit
+
+let HOST = "eseat-app://localhost/"
+
+// 页面文件都在应用包里，用自己的协议读出来，不开端口
+@MainActor final class Assets: NSObject, WKURLSchemeHandler {
+  static let root = Bundle.main.resourceURL!.appendingPathComponent("web").standardizedFileURL
+  static let type = [
+    "html": "text/html; charset=utf-8", "js": "text/javascript; charset=utf-8", "webp": "image/webp",
+    "woff2": "font/woff2", "png": "image/png", "txt": "text/plain; charset=utf-8", "svg": "image/svg+xml",
+  ]
+  func webView(_ v: WKWebView, start t: WKURLSchemeTask) {
+    let u = t.request.url!, p = u.path.isEmpty || u.path == "/" ? "/index.html" : u.path
+    let f = Self.root.appendingPathComponent(p).standardizedFileURL
+    guard f.path.hasPrefix(Self.root.path), let d = try? Data(contentsOf: f) else {
+      t.didReceive(HTTPURLResponse(url: u, statusCode: 404, httpVersion: "HTTP/1.1", headerFields: nil)!)
+      t.didFinish()
+      return
+    }
+    t.didReceive(
+      HTTPURLResponse(
+        url: u, statusCode: 200, httpVersion: "HTTP/1.1",
+        headerFields: [
+          "Content-Type": Self.type[f.pathExtension] ?? "application/octet-stream", "Content-Length": "\(d.count)",
+          "Cache-Control": "no-store", "Access-Control-Allow-Origin": "*",
+          // 只许读应用包里的东西：说了不联网，就让它想联也联不上
+          "Content-Security-Policy": "default-src eseat-app: data: blob: 'unsafe-inline'",
+        ])!)
+    t.didReceive(d)
+    t.didFinish()
+  }
+  func webView(_ v: WKWebView, stop t: WKURLSchemeTask) {}
+}
+
+final class Glass: WKWebView {
+  override func acceptsFirstMouse(for e: NSEvent?) -> Bool { true } // 别的应用在前面时，第一下就算数
+  override var mouseDownCanMoveWindow: Bool { false }
+  var greedy = true // 点一下就要键盘。名签形式下不要：点流苏、点签都不该打断你正在别处打的字
+  override var needsPanelToBecomeKey: Bool { greedy }
+  var edge = 0.0 // 车窗四周那圈光：捏住它，窗就跟着走
+  func rim(_ e: NSEvent) -> Bool {
+    edge > 0 && !bounds.insetBy(dx: edge, dy: edge).contains(convert(e.locationInWindow, from: nil))
+  }
+}
+
+final class Panel: NSPanel {
+  override var canBecomeKey: Bool { true }
+  override var canBecomeMain: Bool { false }
+  override func constrainFrameRect(_ r: NSRect, to s: NSScreen?) -> NSRect { r } // 可以贴到屏幕最上沿，垫在菜单栏后面
+}
+
+// 屏幕坐标：页面里以主屏左上角为原点，和AppKit上下相反
+@MainActor enum Geo {
+  static var top: CGFloat { NSScreen.screens.first?.frame.maxY ?? 0 }
+  static func out(_ r: NSRect) -> [String: Double] {
+    ["x": r.minX, "y": top - r.maxY, "width": r.width, "height": r.height]
+  }
+  static func into(_ x: Double, _ y: Double, _ w: Double, _ h: Double) -> NSRect {
+    NSRect(x: x, y: Double(top) - y - h, width: w, height: h)
+  }
+}
+
+@MainActor
+final class Page: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDelegate, WKUIDelegate, NSWindowDelegate {
+  let role: String
+  let win: NSWindow
+  let web: Glass
+  var hot: [NSRect]? // 只有这几块接鼠标，别处点下去落到后面的应用上；nil是整块都接
+  var inside = false
+  var top = true
+  var hung = false // 挂在屏幕顶上的形式
+  var drag: (NSPoint, NSPoint)?
+  var rimmed = false // 是捏着窗边拖的
+  var ready = false
+  var queue: [() -> Void] = []
+
+  init(role: String, frame: NSRect) {
+    self.role = role
+    let c = WKWebViewConfiguration(), u = WKUserContentController()
+    c.userContentController = u // 要在开窗之前放好：macOS 15里，晚了就成了另外一份，页面收不到
+    c.setURLSchemeHandler(Assets(), forURLScheme: "eseat-app")
+    c.preferences.isElementFullscreenEnabled = false
+    c.mediaTypesRequiringUserActionForPlayback = []
+    c.suppressesIncrementalRendering = false
+    web = Glass(frame: NSRect(origin: .zero, size: frame.size), configuration: c)
+    if role == "press" { // 看不见，也不进窗口列表
+      win = NSWindow(contentRect: frame, styleMask: [.borderless], backing: .buffered, defer: true)
+    } else if role == "wall" {
+      win = NSWindow(contentRect: frame, styleMask: [.borderless], backing: .buffered, defer: false)
+      win.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.desktopWindow)) + 1) // 壁纸上面，桌面图标下面
+      win.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle, .fullScreenNone]
+      win.ignoresMouseEvents = true
+    } else {
+      win = Panel(contentRect: frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+      (win as! NSPanel).becomesKeyOnlyIfNeeded = true
+      (win as! NSPanel).hidesOnDeactivate = false
+    }
+    super.init()
+    win.isReleasedWhenClosed = false
+    win.isOpaque = false
+    win.backgroundColor = .clear
+    #if DRIVE // 有的虚拟机不把网页画到屏幕上，窗口全透明，点击就漏过去了；垫一层几乎看不见的底
+      if ProcessInfo.processInfo.environment["ESEAT_BLANK"] == "1" {
+        win.backgroundColor = NSColor(white: 0, alpha: 0.03)
+      }
+    #endif
+    win.hasShadow = false
+    win.animationBehavior = .none
+    win.delegate = self
+    win.contentView = web
+    web.autoresizingMask = [.width, .height]
+    web.setValue(false, forKey: "drawsBackground")
+    web.navigationDelegate = self
+    web.uiDelegate = self
+    u.addScriptMessageHandler(self, contentWorld: .page, name: "eseat")
+    #if DRIVE // 页面里出的错，记到日志里
+      let tell = "webkit.messageHandlers.eseat.postMessage({ op: 'log', a: ['页面出错 ' + "
+      u.addUserScript(
+        WKUserScript(
+          source: "addEventListener('error', (e) => \(tell)e.message + ' ' + e.filename + ':' + e.lineno] }));"
+            + "addEventListener('unhandledrejection', (e) => \(tell)(e.reason?.stack || e.reason)] }));",
+          injectionTime: .atDocumentStart, forMainFrameOnly: true))
+    #endif
+    if let s = try? String(contentsOf: Bundle.main.resourceURL!.appendingPathComponent("shim.js"), encoding: .utf8) {
+      u.addUserScript(WKUserScript(source: s, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+    }
+    style()
+    load()
+  }
+  func load() {
+    ready = false
+    var q = role == "main" ? "" : "?role=" + role
+    if let e = Env.extra { q += (q.isEmpty ? "?" : "&") + e }
+    web.load(URLRequest(url: URL(string: HOST + "index.html" + q)!))
+  }
+  // 层级和跨桌面的规矩
+  func style(spaces: Bool = true, full: Bool = false) {
+    guard role == "main" else { return }
+    hung = full
+    web.greedy = !full
+    win.level = full ? NSWindow.Level(rawValue: 21) : top ? .floating : .normal // 名签：高过程序坞和全屏应用，低于菜单栏
+    var b: NSWindow.CollectionBehavior = [.ignoresCycle, full ? .fullScreenAuxiliary : .fullScreenNone]
+    if spaces { b.insert(.canJoinAllSpaces) } else { b.insert(.managed) }
+    if full { b.insert(.stationary) }
+    win.collectionBehavior = b
+  }
+  // ── 往页面里送消息 ──
+  func send(_ fn: String, _ a: [Any?]) {
+    let go = { [weak self] in
+      guard let self else { return }
+      self.web.callAsyncJavaScript(
+        "window.__eseat && window.__eseat[f](...a)", arguments: ["f": fn, "a": a.map { $0 ?? NSNull() }], in: nil,
+        in: .page
+      ) { _ in }
+    }
+    ready ? go() : queue.append(go)
+  }
+  func webView(_ v: WKWebView, didFinish n: WKNavigation!) {
+    ready = true
+    queue.forEach { $0() }
+    queue = []
+  }
+  func webViewWebContentProcessDidTerminate(_ v: WKWebView) {
+    Runner.shared.drop(self)
+    DispatchQueue.main.asyncAfter(deadline: .now() + 1) { self.load() }
+  }
+  func webView(
+    _ v: WKWebView, decidePolicyFor n: WKNavigationAction,
+    decisionHandler d: @escaping (WKNavigationActionPolicy) -> Void
+  ) {
+    guard let u = n.request.url else { return d(.cancel) }
+    if u.scheme == "eseat-app" { return d(.allow) }
+    if u.scheme == "https", n.navigationType == .linkActivated { NSWorkspace.shared.open(u) }
+    d(.cancel)
+  }
+  func webView(
+    _ v: WKWebView, createWebViewWith c: WKWebViewConfiguration, for n: WKNavigationAction,
+    windowFeatures w: WKWindowFeatures
+  ) -> WKWebView? {
+    if let u = n.request.url, u.scheme == "https" { NSWorkspace.shared.open(u) }
+    return nil
+  }
+  // ── 页面叫我做事 ──
+  func userContentController(
+    _ c: WKUserContentController, didReceive m: WKScriptMessage, replyHandler r: @escaping (Any?, String?) -> Void
+  ) {
+    guard m.frameInfo.isMainFrame, m.frameInfo.securityOrigin.protocol == "eseat-app", let b = m.body as? [String: Any],
+      let op = b["op"] as? String
+    else { return r(nil, "EINVAL: 看不懂") }
+    App.me.call(self, op, b["a"] as? [Any] ?? [], r)
+  }
+  // ── 鼠标 ──这扇窗多半不是当前窗口，系统不会把鼠标移动告诉它，得自己看着
+  func mouse(_ p: NSPoint) {
+    guard win.isVisible, role == "main" else { return }
+    if drag != nil { return }
+    let f = win.frame, x = p.x - f.minX, y = f.maxY - p.y
+    var on = NSMouseInRect(p, f, false)
+    if let h = hot {
+      on = on && h.contains { $0.contains(NSPoint(x: x, y: y)) }
+      if win.ignoresMouseEvents == on { win.ignoresMouseEvents = !on }
+    } else if win.ignoresMouseEvents {
+      win.ignoresMouseEvents = false
+    }
+    if on { inside = true; send("mouse", [x, y]) } else if inside { inside = false; send("mouse", [nil, nil]) }
+  }
+  private var settled: Timer?
+  func windowDidMove(_ n: Notification) { // 停下来以后记住位置
+    guard role == "main", !hung else { return }
+    settled?.invalidate()
+    settled = .scheduledTimer(
+      timeInterval: 0.6, target: self, selector: #selector(rested), userInfo: nil, repeats: false)
+  }
+  @objc private func rested() { send("dropped", []) }
+  // 玻璃顶上那一条，由页面来叫
+  func grab() {
+    if NSEvent.pressedMouseButtons & 1 == 1 { drag = (NSEvent.mouseLocation, win.frame.origin); rimmed = false }
+  }
+  func haul(_ at: NSPoint? = nil) {
+    guard let (m, o) = drag, at != nil || !rimmed else { return }
+    let p = at ?? NSEvent.mouseLocation
+    win.setFrameOrigin(NSPoint(x: o.x + p.x - m.x, y: o.y + p.y - m.y))
+    if at == nil, NSEvent.pressedMouseButtons & 1 == 0 { drag = nil }
+  }
+}

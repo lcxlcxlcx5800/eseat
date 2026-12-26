@@ -1,0 +1,98 @@
+// 只在试车时编进去（-D DRIVE）：测试脚本把要做的事写成文件放进一个文件夹，这里照着做，把结果写回去。
+#if DRIVE
+  import AppKit
+  import WebKit
+
+  @MainActor final class Drive: NSObject {
+    static let me = Drive()
+    let dir = ProcessInfo.processInfo.environment["ESEAT_DRIVE"] ?? "/tmp/eseat-drive"
+    var n = 0
+    static func start() {
+      Timer.scheduledTimer(timeInterval: 0.04, target: me, selector: #selector(poll), userInfo: nil, repeats: true)
+    }
+    @objc func poll() {
+      let f = "\(dir)/\(n).cmd"
+      guard let d = FileManager.default.contents(atPath: f),
+        let o = (try? JSONSerialization.jsonObject(with: d)) as? [String: Any]
+      else { return }
+      let k = n
+      n += 1
+      run(o) { r in
+        let s =
+          (try? JSONSerialization.data(withJSONObject: ["v": r ?? NSNull()], options: [.fragmentsAllowed]))
+          ?? Data("{\"v\":\"?\"}".utf8)
+        try? s.write(to: URL(fileURLWithPath: "\(self.dir)/\(k).out"), options: .atomic)
+      }
+    }
+    func page(_ s: String?) -> Page? {
+      if s == "press" { return Press.shared.page }
+      guard let s, s.hasPrefix("wall") else { return App.me.main }
+      let L = Wall.shared.pages.sorted { $0.key < $1.key }.map(\.value), i = Int(s.dropFirst(5)) ?? 0
+      return i < L.count ? L[i] : nil
+    }
+    func run(_ o: [String: Any], _ r: @escaping (Any?) -> Void) {
+      let s = o["arg"] as? String ?? "", p = page(o["page"] as? String)
+      switch o["op"] as? String {
+      case "js":
+        guard let p else { return r("没有这一页") }
+        p.web.callAsyncJavaScript(s, arguments: [:], in: nil, in: .page) { q in
+          switch q {
+          case .success(let v): r(JSONSerialization.isValidJSONObject([v]) ? v : "\(v)")
+          case .failure(let e):
+            r("JS: \((e as NSError).userInfo["WKJavaScriptExceptionMessage"] ?? e.localizedDescription)")
+          }
+        }
+      case "snap":
+        guard let p else { return r("没有这一页") }
+        p.web.takeSnapshot(with: nil) { m, e in
+          if let t = m?.tiffRepresentation, let b = NSBitmapImageRep(data: t),
+            let d = b.representation(using: .png, properties: [:])
+          {
+            try? d.write(to: URL(fileURLWithPath: s))
+            r([b.pixelsWide, b.pixelsHigh])
+          } else {
+            r("\(e.map { "\($0)" } ?? "没截到")")
+          }
+        }
+      case "state":
+        let w = { (p: Page) -> [String: Any] in
+          [
+            "role": p.role, "frame": Geo.out(p.win.frame), "level": p.win.level.rawValue, "key": p.win.isKeyWindow,
+            "shown": p.win.isVisible, "through": p.win.ignoresMouseEvents,
+            "hot": p.hot?.map { [$0.minX, $0.minY, $0.width, $0.height] } ?? NSNull(), "space": p.win.isOnActiveSpace,
+            "drag": p.drag != nil, "inside": p.inside,
+          ] as [String: Any]
+        }
+        let b = App.me.item?.button?.window?.frame
+        r(
+          [
+            "pages": ([App.me.main!] + Array(Wall.shared.pages.values)).map(w), "active": NSApp.isActive,
+            "jobs": Runner.shared.jobs.count, "bars": Screens.bars().map { [$0.minX, $0.minY, $0.width, $0.height] },
+            "tray": b.map { Geo.out($0) } ?? NSNull(), "title": App.me.item?.button?.title ?? "",
+            "menu": titles(App.me.item?.menu), "front": NSWorkspace.shared.frontmostApplication?.localizedName ?? "",
+          ] as [String: Any])
+      case "pick":
+        var m = App.me.item?.menu
+        var i: NSMenuItem?
+        for t in s.split(separator: "/").map(String.init) {
+          i = m?.items.first { $0.title.hasPrefix(t) }
+          m = i?.submenu
+        }
+        if let i, let a = i.action { NSApp.sendAction(a, to: i.target, from: i); r(i.title) } else { r("没有这一项：\(s)") }
+      case "url":
+        App.me.application(NSApp, open: [URL(string: s)!])
+        r(true)
+      case "quit":
+        r(true)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { NSApp.terminate(nil) }
+      default: r("不认识")
+      }
+    }
+    func titles(_ m: NSMenu?) -> [String] {
+      m?.items.map {
+        ($0.state == .on ? "✓" : "") + $0.title
+          + ($0.submenu == nil ? "" : "[" + titles($0.submenu).joined(separator: "|") + "]")
+      } ?? []
+    }
+  }
+#endif
