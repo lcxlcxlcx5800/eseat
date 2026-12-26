@@ -13,8 +13,10 @@ export class Conductor {
     );
     this.sessions = [];
     this.cur = null;
-    this.pinned = null;
-    this.ack = new Set();
+    this.pinned = null; // 手动选的那一趟
+    this.muster = false; // 鹤是不是都召到了窗前
+    this.point = null; // 正指着哪一只
+    this.ack = new Map(); // 看过、回过的那一次停车，和看过的时间
     this.arrQ = new Map();
     this.recent = [];
     this.marks = [];
@@ -38,20 +40,30 @@ export class Conductor {
     return { run: L.filter((s) => s.state === 'run').length, wait: L.filter((s) => s.state !== 'run').length, all: L };
   }
   seen(s) {
-    if (s && s.state !== 'run') this.ack.add(s.id + ':' + s.since);
+    const k = s && s.id + ':' + s.since;
+    if (s && s.state !== 'run' && !this.ack.has(k)) this.ack.set(k, Date.now());
   }
   fresh(s, now) {
     return s.state !== 'run' && !this.ack.has(s.id + ':' + s.since) && now - s.since < this.hold;
   }
+  // 除了眼前这一趟，线上还有哪几趟。按发车先后排，位置不跳；太多了只留最近有动静的
+  get others() {
+    const L = this.counts().all.filter((s) => s !== this.cur),
+      keep = new Set([...L].sort((a, b) => (b.state !== 'run') - (a.state !== 'run') || b.last - a.last).slice(0, 8));
+    return L.filter((s) => keep.has(s)).sort((a, b) => (a.turns[0]?.t0 || 0) - (b.turns[0]?.t0 || 0));
+  }
+  _need(now, run) {
+    return this.counts()
+      .all.filter(
+        (s) => s.state !== 'run' && !this.ack.has(s.id + ':' + s.since) && (!run || now - s.since < this.hold),
+      )
+      .sort((a, b) => b.since - a.since);
+  }
   // 该看哪一趟：刚到站的优先；晾了十分钟还没人理，就让给还在跑的
   pick(now) {
-    const L = this.sessions.filter((s) => s.live && !s.sub);
-    if (this.pinned && L.includes(this.pinned)) return this.pinned;
-    this.pinned = null;
-    const run = L.filter((s) => s.state === 'run').sort((a, b) => b.last - a.last),
-      need = L.filter(
-        (s) => s.state !== 'run' && !this.ack.has(s.id + ':' + s.since) && (!run.length || now - s.since < this.hold),
-      ).sort((a, b) => b.since - a.since);
+    const L = this.counts().all,
+      run = L.filter((s) => s.state === 'run').sort((a, b) => b.last - a.last),
+      need = this._need(now, run.length);
     if (need.length)
       return this.cur && need.includes(this.cur) && this.cur.state !== 'run' && now - this.cur.since < MIN
         ? this.cur
@@ -61,14 +73,16 @@ export class Conductor {
   }
   look(s) {
     if (!s) return;
+    if (s !== this.cur) this.seen(this.cur);
     this.pinned = s;
+    this.muster = false;
+    this.point = null;
     this.show(s);
   }
   next(d = 1) {
     const L = this.counts().all.sort((a, b) => (a.turns[0]?.t0 || 0) - (b.turns[0]?.t0 || 0));
     if (L.length < 2) return false;
     const i = L.indexOf(this.cur);
-    this.seen(this.cur);
     this.look(L[(i + d + L.length) % L.length]);
     return true;
   }
@@ -161,7 +175,7 @@ export class Conductor {
       return;
     }
     if (ev.e === 'ask' || ev.e === 'err') {
-      this._need(s, ev);
+      this._stop(s, ev);
       return;
     }
     if (ev.e === 'depart' || ev.resumed) {
@@ -209,7 +223,7 @@ export class Conductor {
       if (m && ev.ms) m.d = ev.ms;
     }
   }
-  _need(s, ev) {
+  _stop(s, ev) {
     if (s === this.cur && this.scene) this.scene.halt();
     this.notify && this.notify(s, ev.e, ev);
   }
@@ -230,10 +244,26 @@ export class Conductor {
       }
     for (const s of this.sessions) s.settle(now);
     if (this.frozen) return;
-    const want = this.pick(now),
-      was = this.cur;
-    if (want !== was && !this.busy) {
-      const calling = was && was.live && was.state === 'run' && want && want.state !== 'run' && want !== this.pinned;
+    const was = this.cur;
+    // 手动选的这一趟会一直看着，直到它收车，或者停在那儿没人理、别的又在跑。刚回过它的话，等它重新开起来
+    let pin = this.pinned?.live ? this.pinned : null;
+    if (
+      pin &&
+      pin.state !== 'run' &&
+      (now - this.ack.get(pin.id + ':' + pin.since) > 9e4 || now - pin.since > this.hold) &&
+      !this.quiet?.() &&
+      this.counts().run
+    )
+      pin = null;
+    this.pinned = pin;
+    const want = pin || this.pick(now);
+    if (pin && want === was) {
+      // 别的车有事，鹤照样飞到窗边来叫，只是不替你换
+      const c = this._need(now, 1).find((s) => s !== pin);
+      if (!c) this.herald = null;
+      else if (this.herald?.s !== c) this.herald = { s: c, t: now };
+    } else if (want !== was && !this.busy) {
+      const calling = !pin && was && was.live && was.state === 'run' && want && want.state !== 'run';
       if (calling) {
         if (this.herald?.s !== want) this.herald = { s: want, t: now };
         else if (now - this.herald.t > this.linger && !this.quiet?.()) {
@@ -333,7 +363,7 @@ export class Conductor {
       ph = 0.5 + (1 - r) * 0.475;
     sc.moon += (ph - sc.moon) * ease(0.7, dt);
     const tn = sc.inTunnel && sc.off === 0;
-    sc.ra += ((tn ? 0.95 : 0) - sc.ra) * ease(tn ? 1.6 : 7, dt);
+    sc.ra += ((tn ? (this.muster ? 0.3 : 0.95) : 0) - sc.ra) * ease(tn && !this.muster ? 1.6 : 7, dt);
     if (tn && s) {
       const sec = Math.floor(now / 1000);
       if (sec !== this._ms) {
@@ -368,41 +398,88 @@ export class Conductor {
   }
   // 远处一起飞的鹤，是别的会话；有事的那只会飞到窗边
   _flock(dt, now, t) {
-    const L = this.counts().all.filter((s) => s !== this.cur),
-      run = L.filter((s) => s.state === 'run'),
-      call = this.herald?.s && this.herald.s !== this.cur ? this.herald.s : null,
+    const sc = this.scene,
+      L = this.others,
+      call = this.herald?.s && L.includes(this.herald.s) ? this.herald.s : null,
+      k0 = this.scale || 1,
       W = new Map();
-    run
-      .slice(0, 9)
-      .forEach((s, i) =>
-        W.set(s, { x: 0.15 + i * 0.054 + (i % 2) * 0.01, y: 0.226 + i * 0.0125 + (i % 3) * 0.004, w: 0.036, sp: 1.15 }),
-      );
-    if (call) W.set(call, { x: 0.735, y: 0.105, w: 0.2, sp: 0.8, near: 1 });
-    for (const [s, w] of W) {
-      if (!this.birds.has(s))
-        this.birds.set(s, { x: w.near ? 1.1 : 1.05, y: w.y + 0.03, w: w.w, ph: Math.random(), a: 0, s });
-      Object.assign(this.birds.get(s), { to: w, near: !!w.near });
+    if (this.muster) {
+      // 召到窗前：排成一行，嘴里各衔一张名签
+      const n = L.length,
+        gap = Math.min(0.16 * k0, 0.92 / n),
+        w = clamp(gap * 0.84, 0.066, 0.135 * k0);
+      L.forEach((s, i) => {
+        const on = s === this.point;
+        W.set(s, {
+          x: 0.5 + (i - (n - 1) / 2) * gap + w * 0.12,
+          y: 0.236 + (i % 2 ? -0.013 : 0.007) + (on ? 0.006 : 0),
+          w: w * (on ? 1.1 : 1),
+          k: Math.min(k0, 1.2, gap / 0.1) * (on ? 1.08 : 1),
+          sp: on ? 1.2 : 0.95,
+          near: 1,
+          i,
+        });
+      });
+    } else {
+      L.filter((s) => s.state === 'run')
+        .slice(0, 9)
+        .forEach((s, i) =>
+          W.set(s, {
+            x: 0.15 + i * 0.054 + (i % 2) * 0.01,
+            y: 0.226 + i * 0.0125 + (i % 3) * 0.004,
+            w: 0.036,
+            sp: 1.15,
+          }),
+        );
+      if (call) W.set(call, { x: 0.775, y: 0.196, w: 0.19, sp: 0.8, near: 1, k: 1.16 * Math.min(k0, 1.2) });
     }
+    sc.slips.set([...W].filter(([, w]) => w.near).map(([s]) => s));
+    for (const [s, w] of W)
+      if (!this.birds.has(s))
+        this.birds.set(s, {
+          x: w.near ? 1.1 + (w.i || 0) * 0.05 : 1.05,
+          y: w.y + 0.03,
+          w: w.w * (w.near ? 0.8 : 1),
+          k: k0,
+          ph: Math.random(),
+          a: 0,
+          open: 0,
+          lit: 0,
+          tilt: 0,
+          s,
+        });
     for (const [s, b] of this.birds) {
       const w = W.get(s),
-        i = hash(s.id) % 97;
+        i = hash(s.id) % 97,
+        x0 = b.x;
       if (w) {
-        const k = ease(w.near ? 1.25 : 0.8, dt);
-        b.x += (w.x + 0.01 * Math.sin(t * 0.31 + i) - b.x) * k;
-        b.y += (w.y + (w.near ? 0.008 : 0.0035) * Math.sin(t * 0.8 + i) - b.y) * k;
+        const k = ease(this.muster ? 3.4 : w.near ? 1.25 : 0.9, dt);
+        b.x += (w.x + 0.01 * (this.muster ? 0.4 : 1) * Math.sin(t * 0.31 + i) - b.x) * k;
+        b.y += (w.y + (w.near ? 0.006 : 0.0035) * Math.sin(t * 0.8 + i) - b.y) * k;
         b.w += (w.w - b.w) * k;
-        b.a = clamp(b.a + dt * 0.8);
+        b.k += ((w.k || k0) - b.k) * k;
+        b.a = clamp(b.a + dt * (w.near ? 2.2 : 0.8));
         b.ph += dt * w.sp * (0.92 + 0.12 * Math.sin(t * 0.23 + i));
+        const here = w.near && Math.abs(b.x - w.x) < 0.09 && b.w > w.w * 0.72;
+        b.open += ((here ? 1 : 0) - b.open) * ease(here ? 5.5 : 9, dt);
+        b.near = !!w.near || b.w > 0.06;
+        b.slip = w.near || b.open > 0.02 ? s : null;
       } else {
-        b.x -= dt * (0.1 + b.w * 0.5);
-        b.y += dt * 0.012;
-        b.a = clamp(b.a - dt * 0.55);
-        b.ph += dt * 1.2;
+        const go = s === this.cur; // 选中的这只从窗前掠过去，车就跟上它
+        b.x -= dt * (go ? 0.85 : 0.1 + b.w * 0.5);
+        b.y += dt * (go ? 0.05 : 0.012);
+        b.w += go ? dt * 0.12 : 0;
+        b.a = clamp(b.a - dt * (go ? 1.5 : 0.55));
+        b.open -= b.open * ease(go ? 5 : 9, dt);
+        b.ph += dt * (go ? 1.9 : 1.2);
         if (b.a <= 0 || b.x < -0.15) this.birds.delete(s);
       }
+      b.lit += ((s === this.point ? 1 : 0) - b.lit) * ease(9, dt);
+      b.tilt +=
+        (0.05 + 0.032 * Math.sin(t * 1.7 + i) + clamp(((x0 - b.x) / Math.max(dt, 1e-3)) * 0.5, -0.3, 0.42) - b.tilt) *
+        ease(4, dt);
     }
-    const sc = this.scene,
-      hide = sc.inTunnel || sc.off !== 0 ? 0 : 1;
+    const hide = (sc.inTunnel && !this.muster) || sc.off !== 0 ? 0 : 1;
     this.bk = (this.bk ?? 1) + (hide - (this.bk ?? 1)) * ease(5, dt);
     sc.fly = [...this.birds.values()].map((b) => ({ ...b, a: b.a * this.bk })).sort((a, b) => a.w - b.w);
   }

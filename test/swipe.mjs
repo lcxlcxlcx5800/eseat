@@ -7,10 +7,7 @@ export default async ({ p, assert, sleep, log, shot }) => {
   const a = await cur(),
     seen = [a];
   for (let k = 0; k < 3; k++) {
-    for (let i = 0; i < 5; i++) {
-      await p.mouse.wheel(0, 40);
-      await sleep(40);
-    }
+    await p.mouse.wheel(0, 80); // 机器慢的时候，连着几小下会被当成分开的几次
     await sleep(2600);
     seen.push(await cur());
   }

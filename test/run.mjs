@@ -27,9 +27,12 @@ const server = await serve(path.join(here, '..'), port);
 try {
   fresh();
   await run('读日志', 'parser.mjs');
+  await run('读Antigravity', 'antigravity.mjs');
   await run('装好以后的一整天', 'app.mjs', './flow.mjs');
   fresh();
   await run('上下滑换会话', 'app.mjs', './swipe.mjs');
+  fresh();
+  await run('召鹤换车，拉帘子', 'app.mjs', './cranes.mjs');
   await run('窗外连开五个小时', 'soak.mjs');
   console.log('\n全部通过');
 } catch (e) {

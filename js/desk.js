@@ -2,6 +2,9 @@
 import { PERL, PYTHON } from './helper.js';
 import { Reader, base } from './sessions.js';
 const DIR = '~/Library/Application Support/eseat';
+const WANT = { c: 'claude', x: 'codex', g: 'antigravity' }, // Orca里各家的叫法
+  COMM = { c: /claude|^\d+\.\d+\.\d+/i, x: /codex/i, g: /^agy/i }, // 进程名
+  gui = (s) => s.kind === 'g' && /^antigravity(-ide)?$/.test(s.entry); // 开在Antigravity桌面版里的会话
 export const store = {
   get(k, d) {
     try {
@@ -319,12 +322,17 @@ export class Desk {
     let n = p && p === s.cwd ? 50 : p && s.cwd.startsWith(p + '/') ? 40 : 0;
     if (!n) return 0;
     if (name && w.includes(name)) n += 60;
-    if (String(t.agentIdentity || '').includes(s.kind === 'x' ? 'codex' : 'claude')) n += 20;
+    if (String(t.agentIdentity || '').includes(WANT[s.kind])) n += 20;
     if (t.lastOutputAt) n += Math.max(0, 10 - Math.abs(t.lastOutputAt - s.last) / 60000);
     if (t.connected === false) n -= 30;
     return n;
   }
   async jump(s) {
+    if (gui(s)) {
+      for (const a of s.entry.endsWith('ide') ? ['Antigravity IDE', 'Antigravity'] : ['Antigravity'])
+        if ((await this.run('/usr/bin/open', ['-a', a])).code === 0) return { ok: true, where: a };
+      return { ok: false };
+    }
     const b = (await this.terminals())
       .map((t) => [this.score(s, t), t])
       .filter((x) => x[0] >= 40)
@@ -333,7 +341,7 @@ export class Desk {
       const r = await this.sh('orca terminal switch --terminal "$1" --json; open -a Orca', b[1].handle);
       if (r.code === 0) return { ok: true, where: 'Orca' };
     }
-    const app = await this.host(s.cwd, s.kind);
+    const app = await this.host(s);
     if (app) {
       const r = await this.run('/usr/bin/open', [app]);
       if (r.code === 0) return { ok: true, where: base(app).replace(/\.app$/, '') };
@@ -342,7 +350,7 @@ export class Desk {
   }
   // 把写在窗上的字寄给它。只有能唯一认出是哪一个终端才寄，认不准宁可不寄
   async send(s, text, peers = 1) {
-    const want = s.kind === 'x' ? 'codex' : 'claude',
+    const want = WANT[s.kind],
       C = (await this.terminals()).filter(
         (t) =>
           t.connected !== false &&
@@ -378,22 +386,40 @@ export class Desk {
     }
     return { ok: false, why: C.length > 1 ? 'many' : 'none' };
   }
-  // 这台Mac上每个进程的所在文件夹；拿不到就返回null
+  // 这台Mac上每个进程的所在文件夹；拿不到就返回null。
+  // agy跑着的时候一直占着自己那个会话的锁文件，正好认出哪个进程是哪个会话；带-p的是别的程序叫它跑的，没人在等
   async procs() {
-    const l = await this.run('/bin/sh', ['-c', '/usr/sbin/lsof -w -a -d cwd -u "$(id -u)" -Fpcn'], 12000),
-      o = [];
+    const l = await this.run(
+        '/bin/sh',
+        [
+          '-c',
+          `u="$(id -u)"; /usr/sbin/lsof -w -a -d cwd -u "$u" -Fpcn; /usr/sbin/lsof -w -a -c agy -u "$u" -Fpn | grep -E '^p|/presence/' | sed 's/^/@/'; /bin/ps -axo pid=,args= | grep -E '(^|/| )agy ' | sed 's/^ */#/'`,
+        ],
+        12000,
+      ),
+      M = new Map();
     let p = null;
     for (const x of l.out.split('\n')) {
-      if (x[0] === 'p') o.push((p = { pid: +x.slice(1), comm: '', cwd: '' }));
-      else if (p && x[0] === 'c') p.comm = x.slice(1);
+      if (x[0] === 'p') M.set(+x.slice(1), (p = { pid: +x.slice(1), comm: '', cwd: '', conv: [] }));
+      else if (x[0] === '@') {
+        if (x[1] === 'p') p = M.get(+x.slice(2));
+        else p?.conv.push((x.match(/\/presence\/([^/]+)\.lock$/) || [])[1]);
+      } else if (x[0] === '#') {
+        const q = M.get(parseInt(x.slice(1)));
+        if (q) q.print = / (-p|--print|--prompt)( |=|$)/.test(x);
+      } else if (p && x[0] === 'c') p.comm = x.slice(1);
       else if (p && x[0] === 'n') p.cwd = x.slice(1);
     }
-    return o.length ? o : null;
+    return M.size ? [...M.values()] : null;
   }
-  async host(cwd, kind) {
-    const L = ((await this.procs()) || []).filter((p) => p.cwd === cwd),
-      want = kind === 'x' ? /codex/i : /claude|^\d+\.\d+\.\d+/i,
-      hit = L.find((p) => want.test(p.comm)) || L.find((p) => /^node/.test(p.comm)) || L[0];
+  async host(s) {
+    const P = (await this.procs()) || [],
+      L = P.filter((p) => p.cwd === s.cwd),
+      hit =
+        (s.kind === 'g' && P.find((p) => p.conv.includes(s.sid))) ||
+        L.find((p) => COMM[s.kind].test(p.comm)) ||
+        L.find((p) => /^node/.test(p.comm)) ||
+        L[0];
     if (!hit) return null;
     const ps = await this.run('/bin/ps', ['-axo', 'pid=,ppid=,comm=']),
       M = new Map();
@@ -410,10 +436,10 @@ export class Desk {
     return null;
   }
   resume(t) {
-    const q = (s) => "'" + String(s).replace(/'/g, "'\\''") + "'";
-    return (
-      `cd ${q(t.cwd)} && ` + (t.kind === 'x' ? `codex resume ${t.sid || t.id}` : `claude --resume ${t.sid || t.id}`)
-    );
+    if (gui(t)) return 'open -a Antigravity';
+    const q = (s) => "'" + String(s).replace(/'/g, "'\\''") + "'",
+      go = { c: 'claude --resume', x: 'codex resume', g: 'agy --conversation' }[t.kind];
+    return `cd ${q(t.cwd)} && ${go} ${t.sid || t.id}`;
   }
   copy(t) {
     return new Promise((r) => {

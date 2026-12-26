@@ -23,10 +23,36 @@ const one = (s, n = 60) => {
   return s.length > n ? s.slice(0, n - 1) + '…' : s;
 };
 
+// Antigravity的参数是包了两层的字符串，最外面那层引号也在里面
+const J2 = (s) => (s[0] === '"' ? J(s.slice(1).replace(/"$/, '')) : s);
 // 工具归类：决定窗外变成什么
 export function classify(name, raw) {
   let a = J(raw),
     n = name || '';
+  if (n.startsWith('ag:')) {
+    n = n.slice(3);
+    if (n === 'run_command') {
+      const [c, d] = a.split('\u0001');
+      return bash(J2(c), d ? J2(d) : '');
+    }
+    if (n !== 'invoke_subagent' && n !== 'ask_question') a = J2(a);
+    if (/^(write_file|edit_file|write_to_file|replace_file_content|multi_replace_file_content)$/.test(n))
+      return { k: 'edit', label: base(a), path: a, w: /^write/.test(n) };
+    if (/web|url|browser/.test(n))
+      return { k: 'web', label: /^https?:/.test(a) ? a.replace(/^https?:\/\/(www\.)?/, '').split('/')[0] : one(a, 24) };
+    if (/^(read|view|list|grep|find|search|codebase)/.test(n)) return { k: 'read', label: base(a) || '文件' };
+    if (n === 'invoke_subagent') return { k: 'agent', label: one(a, 24) || '子agent' };
+    if (n === 'ask_question') return { k: 'ask', label: '在等你回答' };
+    if (n === 'ask_permission') return { k: 'ask', label: '在等你点头' };
+    if (n === 'call_mcp_tool') {
+      const [v, t] = a.replace(/"/g, '').split(' ');
+      return {
+        k: /browser|web|fetch|search/i.test(v + t) ? 'web' : 'other',
+        label: (t || v || 'MCP').replace(/_/g, ' '),
+      };
+    }
+    return { k: 'other', label: n.replace(/_/g, ' ') };
+  }
   if (n.startsWith('cx:')) {
     n = n.slice(3);
     let cmd = '';
@@ -76,6 +102,12 @@ function bash(c, d) {
 }
 
 const WIN = new Map(); // 每个模型见过的最大上下文，用来推断窗口有多大
+// 三家的会话：名字，和名签上的一个字
+export const WHO = {
+  c: ['Claude Code', '克'],
+  x: ['Codex', '典'],
+  g: ['Antigravity', '浮'],
+};
 export class Session {
   constructor(id, kind, path, mt = 0) {
     this.tl = [];
@@ -84,7 +116,7 @@ export class Session {
     this.id = id;
     this.kind = kind;
     this.path = path;
-    this.sid = base(path)
+    this.sid = (kind === 'g' ? (path.match(/\/brain\/([^/]+)\//) || [])[1] || base(path) : base(path))
       .replace(/\.jsonl$/, '')
       .replace(/^rollout-[\dT-]+-(?=[0-9a-f]{8}-)/, '');
     this.cwd = '';
@@ -113,7 +145,7 @@ export class Session {
     return this.kind === 'c' ? /^sdk/.test(this.entry) : this.entry === 'exec' || this.entry === 'sub';
   }
   get sub() {
-    return this.kind === 'x' && this.entry === 'sub';
+    return this.entry === 'sub';
   }
   // 上下文还剩多少，0到1；窗外的月亮按它圆缺
   get left() {
@@ -127,7 +159,7 @@ export class Session {
     return e;
   }
   get agent() {
-    return this.kind === 'c' ? 'Claude Code' : 'Codex';
+    return WHO[this.kind][0];
   }
   _open(t, prompt = '') {
     if (this.cur && !this.cur.done) return this.cur;
@@ -525,11 +557,23 @@ export function absent(list, procs, now) {
         .replace(/^\/private(?=\/)/, '')
         .replace(/\/+$/, ''),
     P = procs.map((p) => ({ c: p.comm, d: nz(p.cwd) })).filter((p) => /claude|codex|^node|^\d+\.\d+\.\d+/i.test(p.c)),
+    A = procs.filter((p) => /^agy/i.test(p.comm)),
+    held = new Set(A.flatMap((p) => p.conv || [])),
+    gui = procs.some((p) => /^antigravity/i.test(p.comm)),
     near = (a, b) => a === b || a.startsWith(b + '/') || (b.startsWith(a + '/') && a.split('/').length > 3),
     G = new Map(),
     out = [];
   for (const s of list) {
-    if (!s.live || s.sub || !s.cwd) continue;
+    if (!s.live || s.sub) continue;
+    if (s.kind === 'g') {
+      // agy占着自己的锁；老版本没有锁，就退回去看文件夹；桌面版看它开着没有
+      const on = /^antigravity(-ide)?$/.test(s.entry)
+        ? gui
+        : held.has(s.sid) || (!held.size && A.some((p) => near(nz(p.cwd), nz(s.cwd))));
+      if (!on && !(s.state === 'run' && now - s.last < 150e3)) out.push(s);
+      continue;
+    }
+    if (!s.cwd) continue;
     const k = s.kind + nz(s.cwd);
     if (!G.has(k)) G.set(k, []);
     G.get(k).push(s);

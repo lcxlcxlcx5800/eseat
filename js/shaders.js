@@ -334,9 +334,10 @@ void main() {
   vec2 sz = vec2(a0.w, a1.x) * uF / z;
   vec2 b = vec2(uXR * .5 - uF * a0.x / z, uYh - uF * (uHc - a0.z) / z);
   float bl =
-      kd < 1.5 || kd > 5.5 ? min(uV * uF / z * mix(.0044, .0008, smoothstep(16., 48., z)), sz.x * 1.2) : 0.;
+      kd < 1.5 || (kd > 5.5 && kd < 6.5) ? min(uV * uF / z * mix(.0044, .0008, smoothstep(16., 48., z)), sz.x * 1.2) : 0.;
   vec2 c = q;
   vec2 p = vec2((c.x - .5) * (sz.x + bl * 2.), c.y * sz.y);
+  if (kd > 6.5) p.y -= sz.y;
   float s = sin(a4.y), k = cos(a4.y);
   p = vec2(k * p.x - s * p.y, s * p.x + k * p.y);
   if (kd > 5.5 && kd < 6.5) p.y = -p.y;
@@ -362,7 +363,7 @@ in float wy;
 flat in vec4 vR, vC, vK;
 flat in vec3 vZ;
 out vec4 o;
-uniform sampler2D uAt, uSg;
+uniform sampler2D uAt, uSg, uSl;
 uniform vec2 uRz;
 uniform vec3 uFg;
 uniform vec3 aS[6], aL[6];
@@ -373,6 +374,15 @@ vec4 S(vec2 q) {
 }
 void main() {
   float k = vK.x, z = vZ.x;
+  if (k > 6.5) {
+    vec4 s = texture(uSl, vR.xy + t * vR.zw);
+    if (s.a < .004) discard;
+    vec3 c = s.rgb / s.a * (1. + (texture(uN, P0 * vec2(9., 3.5)).g - .5) * .11) * vC.rgb;
+    float l = exp(-dot(P0 - uPt.xy, P0 - uPt.xy) * 60.);
+    c += vec3(.20, .15, .06) * l * vC.a;
+    o = vec4(c, 1.) * s.a * vK.y;
+    return;
+  }
   if (k > 2.5 && k < 3.5) {
     vec2 p = (uv0 - .5) * 2.;
     float d = dot(p, p);

@@ -1,8 +1,10 @@
-// 这块玻璃上的所有动作：凑近起雾显字，按住写字，擦雾，往回拖，上下换车，点一下去那个会话。
+// 这块玻璃上的所有动作：凑近起雾显字，指到天上召鹤换车，按住写字，擦雾，往回拖，点一下去那个会话。
 import { say, note, SEAL } from './words.js';
 import { HAND } from './glass.js';
 const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x)),
-  T = () => performance.now();
+  T = () => performance.now(),
+  SKY = 0.3, // 玻璃上沿往下这么多，算是天上
+  LOW = 0.6; // 鹤召来以后，名签垂到这里
 export class Pane {
   constructor(o) {
     Object.assign(this, o);
@@ -43,6 +45,7 @@ export class Pane {
         this.on = true;
         const s = this.scene();
         if (s) s.ptT = [u * s.XR, (1 - v) * s.A, 1];
+        this._over(u, v);
         return [u, v];
       };
     el.addEventListener('pointerenter', (e) => {
@@ -51,6 +54,7 @@ export class Pane {
     const out = () => {
       const s = this.scene();
       if (s) s.ptT = null;
+      this._over(-1, -1);
       if (this.on) {
         this.on = false;
         this.off = T();
@@ -112,6 +116,14 @@ export class Pane {
       if (d.type !== 'mouse' && !b) {
         this.u = d.u;
         this.v = d.v;
+        if (d.v < SKY && this.con.others.length && !this.con.muster) {
+          this.called = T() + 7000;
+          return;
+        }
+        if (this.called) {
+          this.called = 0;
+          return;
+        }
         if (!this.peek || T() > this.peek) {
           this.anchor = null;
           this.peek = T() + 5200;
@@ -181,14 +193,58 @@ export class Pane {
     }
     return ok;
   }
-  // 窗边那只鹤，连同它脚下那团雾，都能点
+  // 窗前的鹤，连同嘴里的名签，都能点：返回指着的那一趟
   _bird(u, v) {
-    const c = this.con.caller,
+    const c = this.con,
       sc = this.scene();
-    if (!c || !sc) return null;
-    const b = this.con.birds.get(c),
-      y = 1 - (sc.yh + b.y) / sc.A;
-    return Math.abs(u - b.x) < 0.16 && v > y - 0.2 && v < y + 0.56 ? c : null;
+    let hit = null,
+      near = 1;
+    if (!sc || !this.live() || this.gate || this.writing || c.back) return null;
+    for (const b of c.birds.values()) {
+      const q = b.near && b.slip && b.a > 0.35 && b.s !== c.cur && sc.slips.at.get(b.s);
+      if (!q) continue;
+      const [x, y] = sc.beak(b),
+        top = 1 - (sc.yh + y) / sc.A,
+        k = (b.k * sc.XR) / 620,
+        on =
+          (Math.abs(u - x) < (q.w / 2 + 7) * (b.k / 620) && v > top - 0.02 && v < top + ((q.h + 6) * k) / sc.A) ||
+          (u > x - 0.01 && u < b.x + b.w * 0.46 && Math.abs(v - top) < (b.w * 0.42) / sc.A),
+        d = Math.min(Math.abs(u - x), Math.abs(u - b.x));
+      if (on && d < near) {
+        near = d;
+        hit = b.s;
+      }
+    }
+    return hit;
+  }
+  _over(u, v) {
+    const b = this._bird(u, v),
+      c = this.con;
+    if (b === c.point) return;
+    c.point = b;
+    this.tk = 0;
+    this.el.classList.toggle('pick', !!b);
+  }
+  // 指到天上，鹤就飞近；离开这片天，又飞回远处
+  _call(p) {
+    const c = this.con,
+      n = c.others.length,
+      free = n && this.live() && !this.gate && !this.writing && !c.back && !this.down?.cap,
+      up = this.on && (this.v ?? 1) < (c.muster ? LOW : SKY) && !this.hem;
+    if (!up) this.rest = false; // 刚换过一趟，等鼠标离开天上再说
+    if (free && !this.rest && (up || p < (this.called || 0))) {
+      this.upAt ||= p;
+      this.upTo = p;
+      if (p - this.upAt > 140 && !c.muster) {
+        c.muster = true;
+        this.hush();
+      }
+    } else {
+      this.upAt = 0;
+      if (c.muster && (!free || p - (this.upTo || 0) > 380)) c.muster = false;
+    }
+    if ((c.muster || c.caller) && this.on) this._over(this.u, this.v);
+    else if (c.point && !c.caller) this._over(-1, -1);
   }
   // ── 写字 ──
   write(seed = '') {
@@ -305,6 +361,13 @@ export class Pane {
       this.tell(r.lines || ['没能送到'], 6000);
     }
   }
+  // 换到哪一趟都从这里走：鹤飞走，等鼠标离开天上再召
+  pick(s) {
+    this.rest = true;
+    this.called = this.upAt = 0;
+    this.el.classList.remove('pick');
+    this.con.look(s);
+  }
   tell(lines, ms = 3600) {
     this.msg = { lines, until: T() + ms, key: Math.random() };
     this.quiet = 0;
@@ -353,15 +416,18 @@ export class Pane {
       return;
     }
     this.hintUp = false;
+    this._call(p);
     let want = '';
     if (this.gate) want = 'gate' + this.gate.key;
     else if (!this.live() || p < (this.quiet || 0)) want = '';
     else if (this.msg && p < this.msg.until) want = 'msg' + this.msg.key;
     else if (c.back) want = c.here ? 'back' + c.here.t + c.here.k + c.here.l : 'way';
+    else if (this.hem) want = 'hem';
+    else if (c.point) want = 'sky' + c.point.id;
+    else if (c.muster) want = this.tips.sky ? 'tip' : 'way';
     else if (this.on && !this.down?.cap && p - this.mv < 9000 && (this.anchor || p - this.mv > 150)) want = 'hover';
     else if (p < (this.peek || 0)) want = 'hover';
     else if (!this.on && this.anchor && p - this.off < 260) want = 'hover';
-    else if (c.caller) want = 'call' + c.caller.id;
     if (want !== this.mode) {
       this.mode = want;
       this.at = p;
@@ -398,21 +464,22 @@ export class Pane {
       g.write(P, { fast: true, delay: 0 });
       return;
     }
-    if (w0 === 'cal') {
-      const s = c.caller,
-        b = c.birds.get(s),
-        sc = this.scene(),
-        y = 1 - (sc.yh + b.y) / sc.A;
-      g.breath(b.x, y + 0.38, 0.25, 0.9);
-      g.write(
-        this._put(
-          [s.title, s.state === 'wait' ? '到站了' : s.state === 'ask' ? '有事问你' : '停在红灯前'],
-          0.735,
-          (y + 0.35) * R,
-          [0.042, 0.031],
-        ),
-        { keep: true },
-      );
+    if (w0 === 'hem') {
+      const P = this._put(['往下一拉，就不打扰你', '画面停住，铃声和通知也不响'], 0.5, R * 0.52, [0.05, 0.033]);
+      g.breath(0.5, 0.57, clamp(this._wide(P) * 0.5 + 0.12, 0.27, 0.6), 0.94);
+      g.write(P, { fast: true, delay: 0, keep: true });
+      return;
+    }
+    if (w0 === 'sky' || w0 === 'tip') {
+      // 名签上写了是谁，雾里只补一句它在做什么
+      const s = c.point,
+        W = s ? say(s, now) : [],
+        small = k > 1.2,
+        L = s ? [`${s.agent}，${W[1]}`, ...(small ? [] : W.slice(2, 3))] : [this.tips.sky],
+        P = this._put(L, 0.5, R * (small ? 0.86 : L.length > 1 ? 0.77 : 0.8), [0.037, 0.031]),
+        r = clamp(this._wide(P) * 0.5 + 0.13, 0.26, 0.6);
+      g.breath(0.5, small ? 0.86 : 0.815, r, 0.94, (r / (R * (small ? 0.22 : 0.27))) ** 2); // 压扁一点，不蒙住名签
+      g.write(P, { fast: true, delay: 0, keep: !s });
       return;
     }
     const s = c.cur,

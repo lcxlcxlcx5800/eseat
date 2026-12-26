@@ -3,6 +3,7 @@ import MAP from './atlasmap.js';
 import { palette, flat } from './palette.js';
 import { VS_FULL, FS_BG, VS_SPR, FS_SPR, FS_STA, FS_FX, FS_WX, FS_POST } from './shaders.js';
 import { Glass, Drops } from './glass.js';
+import { Slips, CELL } from './slips.js';
 
 const P = 20480,
   F = 0.8,
@@ -83,7 +84,6 @@ export class Scene {
     this.fujiX = -0.2;
     this.fujiOn = false;
     this.fly = [];
-    this.near = null;
     this.fw = [];
     this.ox = [0, 0, 0, 0];
     this.oy = [0, 0, 0, 0];
@@ -387,6 +387,8 @@ export class Scene {
     for (const k of ['far', 'hill', 'fuji']) this.tex[k] = this._tx({ rep: k === 'fuji' ? 0 : 1, mip: 1 });
     this.tex.atlas = this._tx({ mip: 1 });
     this.tSg = this._tx({ mip: 1 });
+    this.tSl = this._tx({ mip: 1 });
+    this.slips = new Slips();
     this.tS = this._tx({ mip: 1 });
     this.fb = gl.createFramebuffer();
     this.drops = new Drops();
@@ -923,6 +925,7 @@ export class Scene {
     }
     this._draw(L.filter((o) => o.z <= 20));
     const T = this._tun(x);
+    if (!T) this._front();
     if (T) {
       gl.bindVertexArray(this.vF);
       f = this._u(this.pFX);
@@ -931,6 +934,7 @@ export class Scene {
       f('uTun', a0 < -60 ? -60 : a0, Math.min(T.b - x, 200), 1, a0 < -60 ? mod(-60 - a0, 2500) : 0);
       f('uSpd', Math.min(this.vv ?? this.v, 60) / 46);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      this._front();
     }
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.disable(gl.BLEND);
@@ -1305,27 +1309,93 @@ export class Scene {
     if (far) {
       this._sky2(put);
     }
+    this._quads(
+      n,
+      mix(1150, 330, N) * (1 - this.rain * 0.35) * (1 - this.snowing * 0.22),
+      0.3 + 0.3 * N + this.rain * 0.2,
+    );
+  }
+  _quads(n, haze, low) {
     if (!n) return;
+    const gl = this.gl;
     gl.bindVertexArray(this.vS);
     const f = this._u(this.pSP),
       A = this._acc();
     f('uV', this.vv ?? this.v);
-    f('uCam', mod(x, P));
+    f('uCam', mod(this.x, P));
     f('uRz', this.W, this.H);
     f('uWin', this.winter ? 1 : 0.08);
-    f(
-      'uFg',
-      40,
-      mix(1150, 330, N) * (1 - this.rain * 0.35) * (1 - this.snowing * 0.22),
-      0.3 + 0.3 * N + this.rain * 0.2,
-    );
+    f('uFg', 40, haze, low);
     if (this.pSP.u.aS) gl.uniform3fv(this.pSP.u.aS, A[0]);
     if (this.pSP.u.aL) gl.uniform3fv(this.pSP.u.aL, A[1]);
     this._b(this.pSP, 'uAt', this.tex.atlas, 1);
     this._b(this.pSP, 'uSg', this.tSg, 2);
+    this._b(this.pSP, 'uSl', this.tSl, 3);
     gl.bindBuffer(gl.ARRAY_BUFFER, this.bI);
-    gl.bufferSubData(gl.ARRAY_BUFFER, 0, I.subarray(0, n * STRIDE));
+    gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.inst.subarray(0, n * STRIDE));
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, n);
+  }
+  // 飞到窗前的鹤，嘴里衔着名签：画在电线和近处的东西前面
+  _front() {
+    const B = this.fly.filter((b) => b.near && b.a > 0.01);
+    if (!B.length) return;
+    if (this.slips.dirty) {
+      this._put(this.tSl, this.slips.c, 1, 1);
+      this.gl.texParameterf(this.gl.TEXTURE_2D, this.gl.TEXTURE_MAX_LOD, 1.6);
+      this.slips.dirty = false;
+    }
+    const I = this.inst,
+      z = 60,
+      q = z / F,
+      N = this.night,
+      tone = [mix(1, 0.93, N), mix(1, 0.88, N), mix(1, 0.8, N)];
+    let n = 0;
+    const put = (...a) => {
+      const i = n++ * STRIDE,
+        m = a[5];
+      I.set([a[0], a[1], a[2], a[3], a[4], m[0], m[1], m[2], m[3], ...a.slice(6)], i);
+    };
+    for (const b of B) {
+      const s = b.slip && this.slips.at.get(b.slip),
+        o = b.open * b.a;
+      if (s && o > 0.01) {
+        const [x, y] = this.beak(b),
+          k = b.k * this.XR * q,
+          h = (s.h / 620) * k * Math.min(1, b.open * 1.04),
+          m = [
+            (s.i * CELL.w + (CELL.w - s.w) / 2 - 2) / (CELL.w * CELL.n),
+            0,
+            (s.w + 4) / (CELL.w * CELL.n),
+            (s.h + 2) / CELL.h,
+          ],
+          e = b.lit || 0;
+        put(
+          -(x - 0.5) * this.XR * q,
+          z,
+          HC + y * q,
+          ((s.w + 4) / 620) * k,
+          h * ((s.h + 2) / s.h),
+          m,
+          0,
+          7,
+          0,
+          tone[0] * (1 + 0.1 * e),
+          tone[1] * (1 + 0.1 * e),
+          tone[2] * (1 + 0.1 * e),
+          0.35 + 0.65 * N,
+          ss(0, 0.25, o),
+          b.tilt || 0,
+          0,
+          1,
+        );
+      }
+      this._crane(put, b.x, b.y, b.w, b.ph, b.a, 0, ss(0.05, 0.16, b.w));
+    }
+    this._quads(n, 900, 0.3);
+  }
+  // 鹤嘴尖在画面上的位置
+  beak(b) {
+    return [b.x - (0.497 * b.w) / this.XR, b.y + 0.017 * b.w];
   }
   _wires(x) {
     // 每48米一根电杆，四根线
@@ -1380,58 +1450,42 @@ export class Scene {
     }
     for (let k = a; k <= b; k++)
       if (on(k)) put(k * G - x + M[6], z, top - 14.2 + M[7] + 0.0, M[4], M[5], M, 0, 1, 4, 1);
-    if (!n) return;
-    gl.bindVertexArray(this.vS);
-    const f = this._u(this.pSP),
-      A = this._acc();
-    f('uV', this.vv ?? this.v);
-    f('uCam', mod(x, P));
-    f('uRz', this.W, this.H);
-    f('uWin', this.winter ? 1 : 0.08);
-    f('uFg', 40, 900, 0.3);
-    if (this.pSP.u.aS) gl.uniform3fv(this.pSP.u.aS, A[0]);
-    if (this.pSP.u.aL) gl.uniform3fv(this.pSP.u.aL, A[1]);
-    this._b(this.pSP, 'uAt', this.tex.atlas, 1);
-    this._b(this.pSP, 'uSg', this.tSg, 2);
-    gl.bindBuffer(gl.ARRAY_BUFFER, this.bI);
-    gl.bufferSubData(gl.ARRAY_BUFFER, 0, I.subarray(0, n * STRIDE));
-    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, n);
+    this._quads(n, 900, 0.3);
+  }
+  _crane(put, px, py, w, ph, al, dark, near = 0) {
+    const m = MAP[this.winter ? 'w' : 'g']['crane' + Math.floor(mod(ph, 1) * 10)],
+      z = 60,
+      q = z / F,
+      s = (w * q) / 3.0;
+    if (!m) return;
+    put(
+      -(px - 0.5) * this.XR * q - m[6] * s,
+      z,
+      HC + py * q + m[7] * s,
+      m[4] * s,
+      m[5] * s,
+      m,
+      0,
+      0,
+      0,
+      1,
+      1,
+      1,
+      0,
+      al,
+      0,
+      dark ? 3 : 5,
+      dark ? 0.55 : mix(0.72, 1, near),
+    );
   }
   // 天上的东西：鹤、烟花、惊起的鸟
   _sky2(put) {
     const z = 60,
       X = (px) => (-(px - 0.5) * this.XR * z) / F,
       Y = (py) => HC + (py * z) / F,
-      k = z / F,
-      M = MAP[this.winter ? 'w' : 'g'],
       t = this.t;
-    const bird = (px, py, w, ph, al, dark, near = 0) => {
-      const m = M['crane' + Math.floor(mod(ph, 1) * 10)];
-      if (!m) return;
-      const s = w / ((3.0 / k) * 1),
-        h = m[5] * s,
-        W = m[4] * s;
-      put(
-        X(px) - m[6] * s * 0 - m[6] * s,
-        z,
-        Y(py) + m[7] * s,
-        W,
-        h,
-        m,
-        0,
-        0,
-        0,
-        1,
-        1,
-        1,
-        0,
-        al,
-        0,
-        dark ? 3 : 5,
-        dark ? 0.55 : mix(0.72, 1, near),
-      );
-    };
-    for (const b of this.fly) if (b.a > 0.01) bird(b.x, b.y, b.w, b.ph, b.a, 0, ss(0.05, 0.16, b.w));
+    for (const b of this.fly)
+      if (!b.near && b.a > 0.01) this._crane(put, b.x, b.y, b.w, b.ph, b.a, 0, ss(0.05, 0.16, b.w));
     if (this.flock) {
       const q = t - this.flock.t0;
       for (let i = 0; i < 13; i++) {
@@ -1439,7 +1493,8 @@ export class Scene {
           r2 = hash(i, 4, 3) / 4294967296,
           d = q - r * 0.5;
         if (d < 0) continue;
-        bird(
+        this._crane(
+          put,
           this.flock.px + (r - 0.5) * 0.06 - d * (0.035 + r2 * 0.02),
           0.012 + d * (0.03 + r * 0.012) + 0.004 * Math.sin(d * 5 + i),
           0.016 + r2 * 0.005,

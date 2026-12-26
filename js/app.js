@@ -42,6 +42,7 @@ const set = {
   note: store.get('note', true),
   spaces: store.get('spaces', true),
   wrote: store.get('wrote', 0),
+  hopped: store.get('hopped', 0),
 };
 const put = (k, v) => {
   set[k] = v;
@@ -169,6 +170,7 @@ function fit() {
   }
   const W0 = glass.clientWidth,
     H0 = glass.clientHeight;
+  con.scale = pane.k;
   if (scene && W0 > 10) scene.resize(W0, H0, Math.min(devicePixelRatio || 1, 2) * q);
 }
 const cabin = new Cabin(),
@@ -470,7 +472,9 @@ const pane = new Pane({
   },
   tap: (s) => {
     if (s) {
-      con.look(s);
+      pane.pick(s);
+      put('hopped', set.hopped + 1);
+      hints();
       return;
     }
     const c = con.cur;
@@ -488,6 +492,7 @@ function hints() {
       : mode === 'web'
         ? { run: '按住，写一句给它', stop: '按住玻璃，写一句回它', ask, write: '直接打字，回车寄出' }
         : { run: '按住或直接打字，写给它', stop: '直接打字，就能回它', ask, write: '写完按回车，寄给它' };
+  if (set.hopped < 3) pane.tips.sky = '点一只，换到那一趟';
 }
 async function jump(s) {
   if (mode === 'web') {
@@ -519,15 +524,16 @@ function step(d) {
 glass.addEventListener('pointerenter', () => (hover = true));
 glass.addEventListener('pointerleave', () => {
   hover = false;
-  glass.classList.remove('top');
+  peek(false);
 });
 glass.addEventListener('pointermove', (e) => {
+  if (hand.classList.contains('pull')) return;
   const b = glass.getBoundingClientRect();
-  glass.classList.toggle(
-    'top',
+  peek(
     e.pointerType === 'mouse' &&
-      e.clientY - b.top < b.height * 0.26 &&
-      Math.abs(e.clientX - b.left - b.width / 2) < b.width * 0.26,
+      shade < 0.5 &&
+      e.clientY - b.top < b.height * (pane.hem ? 0.19 : 0.1) &&
+      Math.abs(e.clientX - b.left - b.width / 2) < b.width * (con.muster ? 0.05 : 0.15),
   );
 });
 sealEl.onclick = () => {
@@ -550,7 +556,12 @@ function stamp() {
   glass.setAttribute('aria-label', '车窗。' + (s && s.live ? say(s, Date.now()).join('，') : idle().join('，')));
 }
 
-// ── 遮光帘 ──
+// ── 遮光帘 ──（平时卷在顶上；鼠标碰到那截流苏，帘子往下探一点，雾里写明它是做什么的）
+function peek(on) {
+  if (on === !!pane.hem) return;
+  pane.hem = on;
+  glass.classList.toggle('hem', on);
+}
 function draw(b, drag) {
   const was = dnd();
   shade = clamp(b);
@@ -566,26 +577,55 @@ function draw(b, drag) {
 }
 {
   let d = null;
-  cord.addEventListener('pointerdown', (e) => {
-    cord.setPointerCapture(e.pointerId);
-    d = { y: e.clientY, b: shade, m: 0 };
-  });
-  cord.addEventListener('pointermove', (e) => {
-    if (!d) return;
-    d.m = Math.max(d.m, Math.abs(e.clientY - d.y));
-    if (d.m > 3) draw(d.b + (e.clientY - d.y) / glass.clientHeight, true);
-  });
-  const up = () => {
-    if (!d) return;
-    const { m, b } = d;
-    d = null;
-    draw(m < 4 ? (b > 0.5 ? 0 : 1) : shade > (b > 0.5 ? 0.8 : 0.22) ? 1 : 0);
-  };
-  cord.addEventListener('pointerup', up);
-  cord.addEventListener('pointercancel', up);
+  const cloth = $('#shade');
+  for (const el of [cord, cloth]) {
+    el.addEventListener('pointerdown', (e) => {
+      if (e.button) return;
+      el.setPointerCapture(e.pointerId);
+      d = { y: e.clientY, b: shade, m: 0 };
+    });
+    el.addEventListener('pointermove', (e) => {
+      if (!d) return;
+      d.m = Math.max(d.m, Math.abs(e.clientY - d.y));
+      if (d.m > 3 && d.b < 0.5) peek(true);
+      if (d.m > 3) draw(d.b + (e.clientY - d.y) / glass.clientHeight, true);
+    });
+    const up = () => {
+      if (!d) return;
+      const { m, b } = d;
+      d = null;
+      peek(false);
+      draw(m < 4 ? (b > 0.5 ? 0 : 1) : shade > (b > 0.5 ? 0.8 : 0.22) ? 1 : 0);
+    };
+    el.addEventListener('pointerup', up);
+    el.addEventListener('pointercancel', up);
+  }
   cord.addEventListener('click', (e) => {
     if (!e.detail) draw(shade > 0.5 ? 0 : 1);
   });
+  // 触控板：在顶边两指往下一拨就放下来，放下以后往上一拨就收起来
+  let end = 0;
+  glass.addEventListener(
+    'wheel',
+    (e) => {
+      if (mode !== 'app' || scroll.on || !(shade > 0.5 || pane.hem || end) || Math.abs(e.deltaY) < Math.abs(e.deltaX))
+        return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      const from = end ? end.b : shade > 0.5 ? 1 : 0;
+      clearTimeout(end?.t);
+      draw(shade - e.deltaY / glass.clientHeight / 1.6, true);
+      end = {
+        b: from,
+        t: setTimeout(() => {
+          end = 0;
+          peek(false);
+          draw(shade > (from ? 0.8 : 0.22) ? 1 : 0);
+        }, 220),
+      };
+    },
+    { passive: false, capture: true },
+  );
 }
 
 // ── 键盘 ──（装好以后，看不见的输入框一直等着，直接打字就是写在窗上，中文输入法也接得住）
@@ -1017,6 +1057,7 @@ async function perms() {
   return P;
 } // 刚打开时系统可能还没认出版本，等它一会儿
 function gate(lines, act) {
+  if (lines && shade) draw(0);
   pane.gate = lines ? { lines, act, key: lines.join() } : null;
   pane.tk = 0;
   glass.classList.toggle('gate', !!lines);
@@ -1065,6 +1106,7 @@ async function ride() {
         s.settle(Date.now());
         list();
         keep();
+        if (s.kind === 'g') setTimeout(() => roll(con.sessions, 1), 600);
       }
     },
     progress: (a, b) => {
@@ -1083,6 +1125,7 @@ async function ride() {
       idleAt = 0;
       tick();
       if (first) setTimeout(welcome, 2600);
+      teaching ||= setTimeout(() => setInterval(teach, 21e3), first ? 2000 : 30e3);
     },
     restart: () => {
       con.cur = null;
@@ -1102,14 +1145,20 @@ async function ride() {
   }, 9000);
 }
 let rolling = false;
-async function roll(L0 = con.sessions) {
+async function roll(L0 = con.sessions, now) {
   const t = Date.now(),
     L = L0.filter((s) => s.live);
-  if (rolling || !L.some((s) => s.state !== 'run' || t - s.last > 150e3)) return;
+  if (rolling || (!now && !L.some((s) => s.state !== 'run' || t - s.last > 150e3))) return;
   rolling = true;
   try {
     const P = await desk.procs();
-    if (P) for (const s of absent(L, P, Date.now())) s.gone();
+    if (!P) return;
+    for (const s of L) {
+      const p = s.kind === 'g' && P.find((p) => p.conv.includes(s.sid));
+      if (p?.print && !s.sub) s.entry = 'exec';
+      if (p && !s.cwd) s.cwd = p.cwd;
+    }
+    for (const s of absent(L, P, Date.now())) s.gone();
   } finally {
     rolling = false;
   }
@@ -1123,10 +1172,21 @@ function welcome() {
   if (!L.length) return;
   const t = totals(L);
   pane.tell([`三十天，${cn(t.trips)}趟车`, `一共走了${how(t.run)}`, '都画成了横卷，点朱印展开'], 9000);
-  setTimeout(() => {
-    if ((!pane.writing && !scroll.on && !pane.msg?.lines.length) || performance.now() > (pane.msg?.until || 0))
-      pane.tell(['捏住窗边的光', '就能把窗挪个地方'], 6500);
-  }, 16000);
+}
+// 几处看不出来的动作，各说一遍就不再说；挑没人在看、没有事的时候
+const TIPS = [
+  ['move', ['捏住窗边的光', '就能把窗挪个地方']],
+  ['sky', ['指一指天上的鹤', '就能换一趟车看'], () => con.others.length],
+  ['hem', ['顶上那截流苏是帘子', '往下一拽，就不打扰你']],
+];
+let teaching = 0;
+function teach() {
+  const told = store.get('told', []),
+    t = TIPS.find(([k, , ok]) => !told.includes(k) && (!ok || ok()));
+  if (!t || pane.on || pane.writing || pane.gate || scroll.on || dnd() || con.herald) return;
+  if (performance.now() < (pane.msg?.until || 0) || !awake()) return;
+  store.set('told', [...told, t[0]]);
+  pane.tell(t[1], 6500);
 }
 
 // ── 发车 ──

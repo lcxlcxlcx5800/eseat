@@ -1,10 +1,11 @@
-// 本机读日志的小助手。只读 ~/.claude/projects 和 ~/.codex/sessions，把每一行压成很短的事件交给页面。
+// 本机读日志的小助手。只读 ~/.claude/projects、~/.codex/sessions 和 ~/.gemini/antigravity*，把每一行压成很短的事件交给页面。
 // 一次启动、长期驻留：先补历史，再每秒看一眼谁长大了。Perl是macOS自带的；没有就用Python 3，两份逻辑一致。
 // 输出为制表符分隔： F 新文件 | E 事件 | S 进度
 export const PERL = String.raw`
 use strict; use warnings; use Time::HiRes qw(sleep time); use Time::Local qw(timegm); use IO::Handle;
  my ($days, $skip, $once) = @ARGV; $days ||= 30; my $H = $ENV{HOME};
 my $C = ($ENV{CLAUDE_CONFIG_DIR} || "$H/.claude") . "/projects"; my $X = ($ENV{CODEX_HOME} || "$H/.codex") . "/sessions";
+my %rs; my @A = grep { length && !$rs{$_}++ } ($ENV{ANTIGRAVITY_HOME} || ""), map { "$H/.gemini/$_" } qw(antigravity-cli antigravity antigravity-ide);
 my (%f, %known, %dc, $n); $n = 0; my $cut = time - $days * 86400;
 if ($skip && open(my $s, "<", $skip)) { while (<$s>) { chomp; my ($p, $z) = split /\t/; $known{$p} = $z if defined $z; } close $s; }
 my $S = qr/(?:[^"\\]|\\u[0-9a-fA-F]{4}|\\.)/;
@@ -43,20 +44,52 @@ sub codex { my ($f, $l) = @_; return unless $l =~ /^\{"timestamp":"([^"]+)"(?:,"
     elsif ($p eq "custom_tool_call") { my $nm = $l =~ /"name":"([^"]*)"/ ? $1 : "tool"; my $id = $l =~ /"call_id":"([^"]*)"/ ? $1 : ""; my $any = 0; while ($l =~ /\*\*\* (?:Update|Add|Delete) File: ((?:[^"\\\n]|\\(?!n).)+)/g) { $any = 1; e($f, "T", $t, "Edit", cut($1, 300), $id); } e($f, "T", $t, "cx:$nm", cut($l =~ /"input":"($S{0,420})/ ? $1 : "", 400), $id) unless $any; }
     elsif ($p eq "local_shell_call") { e($f, "T", $t, "Bash", cut($l =~ /"command":\["($S{0,200})/ ? $1 : "", 200), $l =~ /"call_id":"([^"]*)"/ ? $1 : ""); } elsif ($p eq "web_search_call") { e($f, "T", $t, "WebSearch", cut($l =~ /"query":"($S{0,200})/ ? $1 : "", 200), ""); e($f, "R", $t, "", ""); }
     elsif ($p =~ /_output$/) { my $bad = $l =~ /exited with code [1-9]|\\"exit_code\\":\s*[1-9]|"success":false/ ? "e" : ""; e($f, "R", $t, $bad, $l =~ /"call_id":"([^"]*)"/ ? $1 : ""); } return; } }
-sub feed { my $f = shift; my $z = -s $f->{p}; return 0 unless defined $z; $f->{o} = 0 if $z < $f->{o}; return 0 if $z == $f->{o}; open(my $h, "<", $f->{p}) or return 0; binmode $h; seek $h, $f->{o}, 0; my $go = $f->{k} eq "c" ? \&claude : \&codex;
-  while (defined(my $l = <$h>)) { last unless substr($l, -1) eq "\n"; $f->{o} += length $l; $go->($f, $l); } close $h; $f->{seen} = time; return 1; }
+# Antigravity：一行是一步。模型这一步的时间只记了开头，结束要等下一步开始（最后一步看文件的修改时间）；工具那一步自己写着起止
+sub zoned { my $x = shift; return 0 unless $x =~ /^([0-9T:.\-]{19,}?)(?:Z|([+-])(\d\d):(\d\d))/; my $t = ts($1); return 0 unless $t; return $t - ($2 ? ($2 eq "-" ? -1 : 1) * ($3 * 60 + $4) * 60000 : 0); }
+sub agarg { my ($n, $a) = @_; my $g = sub { for my $k (@_) { return $a->{$k} if defined $a->{$k} && length $a->{$k}; } return ""; };
+  if ($n eq "run_command") { my $d = $g->("toolSummary", "Description"); return cut($g->("CommandLine"), 150) . ($d ne "" ? "\\u0001" . cut($d, 90) : ""); }
+  return $g->("query", "Query", "Url", "url") if $n =~ /web|url|browser/; return $g->("Query", "Pattern", "query", "pattern") if $n =~ /grep|find|search/; return $g->("ServerName") . " " . $g->("ToolName") if $n eq "call_mcp_tool";
+  if ($n eq "invoke_subagent") { return $g->("Subagents") =~ /\\"Role\\":\s*\\"((?:[^"\\]|\\\\.)*)/ ? $1 : ""; } if ($n eq "ask_question") { return $g->("questions") =~ /\\"question\\":\s*\\"((?:[^"\\]|\\\\.)*)/ ? $1 : ""; }
+  return $g->("Path", "AbsolutePath", "TargetFile", "DirectoryPath", "SearchPath", "Prompt", "Action"); }
+sub agdone { my ($f, $e) = @_; my $h = delete $f->{hold} or return; my ($t, $n, $l, $ss) = @$h; my $out = $l =~ /"output_tokens":(\d+)/ ? "$1" : 0; $e = $t + 1000 + $out * 7 unless $e; $e = $t if $e < $t;
+  if ($ss =~ /^CANCEL/) { e($f, "P", $e, "", "i"); return; }
+  if ($l =~ /"model":"([^"]+)"/ && $1 ne ($f->{model} || "")) { $f->{model} = $1; e($f, "G", $t, $1); }
+  e($f, "K", $e, $out) if $out; my $u = 0; for my $k ("input_tokens", "cache_read_tokens") { $u += $1 if $l =~ /"$k":(\d+)/; } e($f, "U", $e, $u, ($f->{model} || "") =~ /gemini/i ? 1048576 : 0) if $u;
+  my $at = index($l, '"tool_calls":['); my $i = 0;
+  if ($at >= 0) { pos($l) = $at; while ($l =~ /\{"name":"([^"]*)","args":\{/gc) { my $nm = $1; my %a; while ($l =~ /\G,?"([A-Za-z_]+)":(?:"([^"\\]*+(?:\\.[^"\\]*+)*+)"|([^",{}\[\]]+))/gc) { my ($k, $v) = ($1, defined $2 ? $2 : $3); $a{$k} = substr($v, 0, 700); } $i++; $f->{cmd}{$n + $i} = 1 if $nm eq "run_command"; e($f, "T", $e, "ag:$nm", cut(agarg($nm, \%a), 300), $n + $i); } }
+  my $x = $l =~ /"content":"($S{0,260})/ ? $1 : ""; return if $i && $x eq ""; e($f, "A", $e, $i ? "" : "end_turn", cut($x, 240)); my $bg = keys %{ $f->{bg} || {} }; if (!$i && ($bg || $f->{hb})) { $f->{hb} = $bg; e($f, "D", $e, 0, $bg); } }
+sub agy { my ($f, $l) = @_; my $h = substr($l, 0, 500); return unless $h =~ /"step_index":"?(\d+)/; my $n = $1; return if defined $f->{st} && $n <= $f->{st} && !($f->{run} && delete $f->{run}{$n});
+  my $src = $h =~ /"source":"([A-Z_]+)"/ ? $1 : ""; my $ty = $h =~ /"type":"([A-Z_]+)"/ ? $1 : ""; my $ss = $h =~ /"status":"([A-Z_]+)"/ ? $1 : "DONE"; my $t = $h =~ /"created_at":"([^"]+)"/ ? ts($1) : 0; return unless $t && $ty;
+  my $pl = $ty eq "PLANNER_RESPONSE"; return if $pl && $ss !~ /^(?:DONE|ERROR|CANCEL)/; my $us = $ty eq "USER_INPUT" || $ty eq "REQUEST"; $f->{st} = $n if !defined $f->{st} || $n > $f->{st}; agdone($f, $us ? 0 : $t); agmeta($f, $t) unless $f->{ent};
+  if ($pl) { for my $k (sort { $a <=> $b } keys %{ $f->{run} || {} }) { e($f, "R", $t, "", $k); $f->{bg}{$k} = 1 if $f->{cmd}{$k}; } $f->{run} = {}; $f->{hold} = [$t, $n, $l, $ss]; return; }
+  if ($us) { my $x = $l =~ /"content":"\s*(?:<USER_REQUEST>)?(?:\\n|\s)*($S{0,260})/ ? $1 : ""; $x =~ s/(?:\\n|\s)*<\/USER_REQUEST>.*//s; $f->{bg} = {}; if ($f->{ent} eq "sub") { $f->{ent} = ""; agmeta($f, $t); } e($f, "P", $t, cut($x, 240), ""); return; }
+  if ($ty eq "SYSTEM_MESSAGE") { if (!$n) { $f->{ent} = "sub"; e($f, "M", $t, "", "sub"); } delete $f->{bg}{$1} while $l =~ /Task id \\"[^"\\]*?task-(\d+)\\" (?:finished|was cancell?ed|failed|timed out)/g; return; }
+  if ($ty eq "CHECKPOINT") { e($f, "C", $t); return; }
+  if ($ty eq "ERROR_MESSAGE") { my $x = $l =~ /"(?:error|content)":"($S{0,260})/ ? $1 : ""; $x =~ /attempt \d/ ? e($f, "R", $t, "e", "") : e($f, "X", $t, cut($x, 240)); return; }
+  return unless $src eq "MODEL"; if ($ss =~ /^(?:RUNNING|PENDING|GENERATING)/) { $f->{run}{$n} = 1; return; } if ($ss =~ /WAIT/) { e($f, "T", $t, "ag:ask_permission", "", $n); $f->{run}{$n} = 1; return; }
+  my $w = $l =~ /Completed At: ([0-9T:.\-]{19,}?(?:Z|[+-]\d\d:\d\d))/ ? zoned($1) : 0; my $bad = $ss =~ /^(?:ERROR|CANCEL)/ || ($f->{cmd}{$n} && substr($l, 0, 1500) =~ /exit(?:ed with)? code:? ?-?[1-9]/i); e($f, "R", $w || $t, $bad ? "e" : "", $n); }
+# 文件夹不在日志里，在它旁边的数据库里：只把文件当字节读，不打开数据库。正在跑的会话先看-wal
+sub agmeta { my ($f, $t) = @_; my ($R, $id) = $f->{p} =~ m{^(.*)/brain/([^/]+)/} or return; my $c = "";
+  for my $x ("-wal", "") { last if $c ne ""; open(my $h, "<", "$R/conversations/$id.db$x") or next; binmode $h; my $b = ""; read $h, $b, 6000000; close $h; while ($b =~ /main\x0a(?:[\x80-\xff][\x01-\x7f]|[\x01-\x7f])\x0a([\x80-\xff][\x01-\x7f]|[\x01-\x7f])(?=file:\/\/)/gs) { my @q = map { ord } split //, $1; $c = substr($b, pos $b, @q > 1 ? ($q[0] & 127) | ($q[1] << 7) : $q[0]); } }
+  $c =~ s{^file://}{}; $c =~ s/%([0-9A-Fa-f]{2})/chr hex $1/ge; $c =~ s{(?<=.)/+$}{}; if ($c ne "" && $c !~ /[\x00-\x1f]/) { $f->{cwd} = 1; $c =~ s/(["\\])/\\$1/g; } else { return if $f->{ent}; $c = ""; }
+  $f->{ent} ||= $R =~ m{/([^/]+)$} ? $1 : "antigravity"; e($f, "M", $t, $c, $f->{ent}); }
+my (%tm); sub agname { for my $R (@A) { my $q = "$R/cache/conversation_metadata.json"; my @s = stat $q or next; next if ($tm{$q} || 0) == $s[9] && !$tm{new}; $tm{$q} = $s[9]; next if $s[7] > 2e7; open(my $h, "<", $q) or next; binmode $h; local $/; my $b = <$h>; close $h;
+  for my $f (values %f) { next unless $f->{k} eq "g" && index($f->{p}, "$R/brain/") == 0; my ($id) = $f->{p} =~ m{/brain/([^/]+)/}; next unless $b =~ /"\Q$id\E"\s*:\s*\{\s*"summary"\s*:\s*\{[^{}]{0,400}?"Title"\s*:\s*"($S{1,200})"/; next if $1 eq ($f->{nm} || ""); $f->{nm} = $1; e($f, "N", 0, cut($1, 160), "ai"); } } $tm{new} = 0; }
+sub feed { my $f = shift; my $z = -s $f->{p}; return 0 unless defined $z; $f->{o} = 0 if $z < $f->{o}; return 0 if $z == $f->{o}; open(my $h, "<", $f->{p}) or return 0; binmode $h; seek $h, $f->{o}, 0; my $go = { c => \&claude, x => \&codex, g => \&agy }->{ $f->{k} };
+  while (defined(my $l = <$h>)) { last unless substr($l, -1) eq "\n"; $f->{o} += length $l; $go->($f, $l); } close $h; if ($f->{hold}) { my @s = stat $f->{p}; agdone($f, @s ? int($s[9] * 1000) : 0); } agmeta($f, 0) if $f->{k} eq "g" && !$f->{cwd} && ($f->{try} = ($f->{try} || 0) + 1) < 40; $f->{seen} = time; return 1; }
 sub find { my $all = shift; my @r; my $now = time; my $add = sub { my ($k, $p) = @_; return if $f{$p}; my @s = stat $p; return unless @s && $s[9] >= $cut && $s[7] > 0; return if defined $known{$p} && $known{$p} == $s[7] && $s[9] < $now - 7200; push @r, [$k, $p, $s[7], $s[9]]; };
   if (opendir(my $d, $C)) { for my $q (sort grep { !/^\./ } readdir $d) { next unless -d "$C/$q"; opendir(my $g, "$C/$q") or next; for (grep { /\.jsonl$/ } readdir $g) { $add->("c", "$C/$q/$_"); } closedir $g; } closedir $d; }
-  my $dn = $all ? $days + 3 : 3; my %u; for my $i (-1 .. $dn) { my @g = localtime($now - $i * 86400); my $q = sprintf("%s/%04d/%02d/%02d", $X, $g[5] + 1900, $g[4] + 1, $g[3]); next if $u{$q}++; opendir(my $g2, $q) or next; for (grep { /\.jsonl$/ } readdir $g2) { $add->("x", "$q/$_"); } closedir $g2; } return sort { $b->[3] <=> $a->[3] } @r; }
-sub take { my ($k, $p, $z, $m) = @{ $_[0] }; my $f = { k => $k, p => $p, o => 0, i => $n++, seen => $m }; $f{$p} = $f; (my $q = $p) =~ s/[\t\n]/ /g; print join("\t", "F", $f->{i}, $k, $q, $z, int $m), "\n"; feed($f); my @s = stat $p; print join("\t", "Z", $f->{i}, $f->{o}, @s ? int $s[9] : 0), "\n"; }
-my @a = find(1); my $tot = @a; my $i = 0; print "S\tstart\t$tot\n"; for (@a) { take($_); $i++; if ($i % 5 == 0 || $i == $tot) { print "S\tprog\t$i\t$tot\n"; STDOUT->flush; } } print "S\tready\t$tot\n"; STDOUT->flush; exit 0 if $once;
-my $k = 0; my $hot = 0; my $ppid = getppid(); while (1) { sleep 1.0; exit 0 if getppid() != $ppid; $k++; my $now = time; for my $f (values %f) { next if $now - $f->{seen} > 3 * 86400; next if $now - $f->{seen} > 3600 && $k % 6; $hot = 4 if feed($f); } for ($k % 3 == 0 ? find(0) : ()) { take($_); $hot = 4; } print "S\tbeat\n" if $k % 10 == 0 || $hot-- > 0; $hot = 0 if $hot < 0; STDOUT->flush; }
+  my $dn = $all ? $days + 3 : 3; my %u; for my $i (-1 .. $dn) { my @g = localtime($now - $i * 86400); my $q = sprintf("%s/%04d/%02d/%02d", $X, $g[5] + 1900, $g[4] + 1, $g[3]); next if $u{$q}++; opendir(my $g2, $q) or next; for (grep { /\.jsonl$/ } readdir $g2) { $add->("x", "$q/$_"); } closedir $g2; } for my $R (@A) { opendir(my $g3, "$R/brain") or next; for (grep { /^[0-9a-fA-F]{8}-/ } readdir $g3) { $add->("g", "$R/brain/$_/.system_generated/logs/transcript.jsonl"); } closedir $g3; } return sort { $b->[3] <=> $a->[3] } @r; }
+sub take { my ($k, $p, $z, $m) = @{ $_[0] }; my $f = { k => $k, p => $p, o => 0, i => $n++, seen => $m }; $f{$p} = $f; $tm{new} = 1 if $k eq "g"; (my $q = $p) =~ s/[\t\n]/ /g; print join("\t", "F", $f->{i}, $k, $q, $z, int $m), "\n"; feed($f); my @s = stat $p; print join("\t", "Z", $f->{i}, $f->{o}, @s ? int $s[9] : 0), "\n"; }
+my @a = find(1); my $tot = @a; my $i = 0; print "S\tstart\t$tot\n"; for (@a) { take($_); $i++; if ($i % 5 == 0 || $i == $tot) { print "S\tprog\t$i\t$tot\n"; STDOUT->flush; } } agname(); print "S\tready\t$tot\n"; STDOUT->flush; exit 0 if $once;
+my $k = 0; my $hot = 0; my $ppid = getppid(); while (1) { sleep 1.0; exit 0 if getppid() != $ppid; $k++; my $now = time; for my $f (values %f) { next if $now - $f->{seen} > 3 * 86400; next if $now - $f->{seen} > 3600 && $k % 6; $hot = 4 if feed($f); } for ($k % 3 == 0 ? find(0) : ()) { take($_); $hot = 4; } agname() if $k % 3 == 0; print "S\tbeat\n" if $k % 10 == 0 || $hot-- > 0; $hot = 0 if $hot < 0; STDOUT->flush; }
 `;
 
 export const PYTHON = String.raw`
 import os,re,sys,time,calendar
 days=float(sys.argv[1]) if len(sys.argv)>1 and sys.argv[1] else 30; skip=sys.argv[2] if len(sys.argv)>2 else ''; once=len(sys.argv)>3 and sys.argv[3]
 H=os.environ.get('HOME','');C=(os.environ.get('CLAUDE_CONFIG_DIR') or H+'/.claude')+'/projects';X=(os.environ.get('CODEX_HOME') or H+'/.codex')+'/sessions'
+A=list(dict.fromkeys([x for x in [os.environ.get('ANTIGRAVITY_HOME')] if x]+[H+'/.gemini/'+x for x in ('antigravity-cli','antigravity','antigravity-ide')]))
 O=sys.stdout.buffer; F={}; known={}; dc={}; cutoff=time.time()-days*86400; n=0
 if skip:
     try:
@@ -174,12 +207,128 @@ def codex(f,l):
         elif p==b'local_shell_call': e(f,'T',t,'Bash',cut(g1(R['cmd'],l) or b'',200),cid)
         elif p==b'web_search_call': e(f,'T',t,'WebSearch',cut(g1(R['q'],l) or b'',200),''); e(f,'R',t,'','')
         elif p.endswith(b'_output'): e(f,'R',t,'e' if R['bad'].search(l) else '',cid)
+# Antigravity：一行是一步。模型这一步的时间只记了开头，结束要等下一步开始（最后一步看文件的修改时间）；工具那一步自己写着起止
+ZN=re.compile(rb'([0-9T:.\-]{19,}?)(?:Z|([+-])(\d\d):(\d\d))'); ESC=rb'[^"\\]*(?:\\.[^"\\]*)*'
+AP=re.compile(rb',?"([A-Za-z_]+)":(?:"('+ESC+rb')"|([^",{}\[\]]+))',re.S); AT=re.compile(rb'\{"name":"([^"]*)","args":\{'); ROLE=re.compile(rb'\\"Role\\":\s*\\"((?:[^"\\]|\\\\.)*)'); QUES=re.compile(rb'\\"question\\":\s*\\"((?:[^"\\]|\\\\.)*)')
+AR={k:rx(v) for k,v in dict(st=rb'"step_index":"?(\d+)',src=rb'"source":"([A-Z_]+)"',ty=rb'"type":"([A-Z_]+)"',ss=rb'"status":"([A-Z_]+)"',ca=rb'"created_at":"([^"]+)"',model=rb'"model":"([^"]+)"',it=rb'"input_tokens":(\d+)',ct=rb'"cache_read_tokens":(\d+)',tx=rb'"content":"($S{0,260})',us=rb'"content":"\s*(?:<USER_REQUEST>)?(?:\\n|\s)*($S{0,260})',er=rb'"(?:error|content)":"($S{0,260})',task=rb'Task id \\"[^"\\]*?task-(\d+)\\" (?:finished|was cancell?ed|failed|timed out)',ends=rb'Completed At: ([0-9T:.\-]{19,}?(?:Z|[+-]\d\d:\d\d))').items()}
+WS=re.compile(rb'main\x0a(?:[\x80-\xff][\x01-\x7f]|[\x01-\x7f])\x0a([\x80-\xff][\x01-\x7f]|[\x01-\x7f])(?=file://)',re.S)
+def zoned(x):
+    m=ZN.match(x)
+    if not m: return 0
+    t=ts(m[1]); return t-((-1 if m[2]==b'-' else 1)*(int(m[3])*60+int(m[4]))*60000 if m[2] else 0) if t else 0
+def agarg(n,a):
+    g=lambda *k: next((a[x] for x in k if a.get(x)),b'')
+    if n==b'run_command':
+        d=g(b'toolSummary',b'Description'); return cut(g(b'CommandLine'),150)+((b'\\u0001'+cut(d,90)) if d else b'')
+    if re.search(rb'web|url|browser',n): return g(b'query',b'Query',b'Url',b'url')
+    if re.search(rb'grep|find|search',n): return g(b'Query',b'Pattern',b'query',b'pattern')
+    if n==b'call_mcp_tool': return g(b'ServerName')+b' '+g(b'ToolName')
+    if n==b'invoke_subagent': return g1(ROLE,g(b'Subagents')) or b''
+    if n==b'ask_question': return g1(QUES,g(b'questions')) or b''
+    return g(b'Path',b'AbsolutePath',b'TargetFile',b'DirectoryPath',b'SearchPath',b'Prompt',b'Action')
+def agdone(f,e1):
+    h=f.pop('hold',None)
+    if not h: return
+    t,n,l,ss=h; out=int(g1(R['ot'],l) or 0); e1=e1 or t+1000+out*7; e1=max(e1,t)
+    if ss.startswith(b'CANCEL'): e(f,'P',e1,'','i'); return
+    v=g1(AR['model'],l)
+    if v and v!=f.get('model'): f['model']=v; e(f,'G',t,v)
+    if out: e(f,'K',e1,out)
+    u=int(g1(AR['it'],l) or 0)+int(g1(AR['ct'],l) or 0)
+    if u: e(f,'U',e1,u,1048576 if b'gemini' in (f.get('model') or b'').lower() else 0)
+    p=l.find(b'"tool_calls":['); i=0
+    while p>=0:
+        m=AT.search(l,p)
+        if not m: break
+        nm,p,a=m[1],m.end(),{}
+        while True:
+            q=AP.match(l,p)
+            if not q: break
+            a[q[1]]=(q[2] if q[2] is not None else q[3])[:700]; p=q.end()
+        i+=1
+        if nm==b'run_command': f.setdefault('cmd',set()).add(n+i)
+        e(f,'T',e1,b'ag:'+nm,cut(agarg(nm,a),300),n+i)
+    x=g1(AR['tx'],l) or b''
+    if i and not x: return
+    e(f,'A',e1,'' if i else 'end_turn',cut(x,240))
+    if not i and (f.get('bg') or f.get('hb')): f['hb']=len(f['bg']); e(f,'D',e1,0,f['hb'])
+def agy(f,l):
+    h=l[:500]; v=g1(AR['st'],h)
+    if v is None: return
+    n=int(v); run=f.setdefault('run',set()); bg=f.setdefault('bg',set())
+    if 'st' in f and n<=f['st']:
+        if n not in run: return
+        run.discard(n)
+    src=g1(AR['src'],h) or b''; ty=g1(AR['ty'],h) or b''; ss=g1(AR['ss'],h) or b'DONE'; v=g1(AR['ca'],h); t=ts(v) if v else 0
+    if not t or not ty: return
+    pl=ty==b'PLANNER_RESPONSE'
+    if pl and not re.match(rb'DONE|ERROR|CANCEL',ss): return
+    us=ty in (b'USER_INPUT',b'REQUEST'); f['st']=max(f.get('st',n),n); agdone(f,0 if us else t)
+    if not f.get('ent'): agmeta(f,t)
+    if pl:
+        for k in sorted(run):
+            e(f,'R',t,'',k)
+            if k in f.get('cmd',()): bg.add(k)
+        run.clear(); f['hold']=(t,n,l,ss); return
+    if us:
+        x=re.sub(rb'(?:\\n|\s)*</USER_REQUEST>.*',b'',g1(AR['us'],l) or b'',flags=re.S); bg.clear()
+        if f.get('ent')=='sub': f['ent']=''; agmeta(f,t)
+        e(f,'P',t,cut(x,240),''); return
+    if ty==b'SYSTEM_MESSAGE':
+        if not n: f['ent']='sub'; e(f,'M',t,'','sub')
+        for m in AR['task'].finditer(l): bg.discard(int(m[1]))
+        return
+    if ty==b'CHECKPOINT': e(f,'C',t); return
+    if ty==b'ERROR_MESSAGE':
+        x=g1(AR['er'],l) or b''
+        if re.search(rb'attempt \d',x): e(f,'R',t,'e','')
+        else: e(f,'X',t,cut(x,240))
+        return
+    if src!=b'MODEL': return
+    if re.match(rb'RUNNING|PENDING|GENERATING',ss): run.add(n); return
+    if b'WAIT' in ss: e(f,'T',t,'ag:ask_permission','',n); run.add(n); return
+    v=g1(AR['ends'],l); w=zoned(v) if v else 0
+    bad=re.match(rb'ERROR|CANCEL',ss) or (n in f.get('cmd',()) and re.search(rb'exit(?:ed with)? code:? ?-?[1-9]',l[:1500],re.I)); e(f,'R',w or t,'e' if bad else '',n)
+# 文件夹不在日志里，在它旁边的数据库里：只把文件当字节读，不打开数据库。正在跑的会话先看-wal
+def agmeta(f,t):
+    m=re.match(r'(.*)/brain/([^/]+)/',f['p'],re.S)
+    if not m: return
+    c=b''
+    for x in ('-wal',''):
+        if c: break
+        try:
+            with open('%s/conversations/%s.db%s'%(m[1],m[2],x),'rb') as h: d=h.read(6000000)
+        except OSError: continue
+        for w in WS.finditer(d): q=w[1]; c=d[w.end():w.end()+((q[0]&127)|(q[1]<<7) if len(q)>1 else q[0])]
+    c=re.sub(rb'%([0-9A-Fa-f]{2})',lambda k:bytes([int(k[1],16)]),re.sub(rb'^file://',b'',c)); c=re.sub(rb'(?<=.)/+$',b'',c)
+    if c and not re.search(rb'[\x00-\x1f]',c): f['cwd']=1; c=re.sub(rb'(["\\])',rb'\\\1',c)
+    elif f.get('ent'): return
+    else: c=b''
+    f['ent']=f.get('ent') or os.path.basename(m[1]) or 'antigravity'; e(f,'M',t,c,f['ent'])
+TM={}
+def agname():
+    for r in A:
+        q=r+'/cache/conversation_metadata.json'
+        try: s=os.stat(q)
+        except OSError: continue
+        if TM.get(q)==int(s.st_mtime) and not TM.get('new'): continue
+        TM[q]=int(s.st_mtime)
+        if s.st_size>2e7: continue
+        try:
+            with open(q,'rb') as h: d=h.read()
+        except OSError: continue
+        for f in F.values():
+            if f['k']!='g' or not f['p'].startswith(r+'/brain/'): continue
+            i=f['p'][len(r)+7:].split('/')[0].encode(); m=re.search(rb'"'+re.escape(i)+rb'"\s*:\s*\{\s*"summary"\s*:\s*\{[^{}]{0,400}?"Title"\s*:\s*"('+S+rb'{1,200})"',d)
+            if not m or m[1]==f.get('nm'): continue
+            f['nm']=m[1]; e(f,'N',0,cut(m[1],160),'ai')
+    TM['new']=0
 def feed(f):
     try: z=os.path.getsize(f['p'])
     except OSError: return
     if z<f['o']: f['o']=0
     if z==f['o']: return
-    go=claude if f['k']=='c' else codex
+    go={'c':claude,'x':codex,'g':agy}[f['k']]
     try:
         with open(f['p'],'rb') as h:
             h.seek(f['o'])
@@ -187,6 +336,13 @@ def feed(f):
                 if not l.endswith(b'\n'): break
                 f['o']+=len(l); go(f,l)
     except OSError: return
+    if f.get('hold'):
+        try: m=int(os.path.getmtime(f['p']))*1000
+        except OSError: m=0
+        agdone(f,m)
+    if f['k']=='g' and not f.get('cwd'):
+        f['try']=f.get('try',0)+1
+        if f['try']<40: agmeta(f,0)
     f['seen']=time.time(); return True
 def find(al):
     r=[]; now=time.time()
@@ -213,10 +369,15 @@ def find(al):
             for y in os.listdir(q):
                 if y.endswith('.jsonl'): add('x',q+'/'+y)
         except OSError: pass
+    for q in A:
+        try:
+            for y in os.listdir(q+'/brain'):
+                if re.match(r'[0-9a-fA-F]{8}-',y): add('g',q+'/brain/'+y+'/.system_generated/logs/transcript.jsonl')
+        except OSError: pass
     return sorted(r,key=lambda a:-a[3])
 def take(a):
     global n
-    k,p,z,m=a; f=dict(k=k,p=p,o=0,i=n,seen=m); n+=1; F[p]=f; O.write(b'\t'.join([b'F',b(f['i']),b(k),re.sub(rb'[\t\n]',b' ',os.fsencode(p)),b(z),b(int(m))])+b'\n'); feed(f)
+    k,p,z,m=a; f=dict(k=k,p=p,o=0,i=n,seen=m); n+=1; F[p]=f; TM['new']=TM.get('new') or k=='g'; O.write(b'\t'.join([b'F',b(f['i']),b(k),re.sub(rb'[\t\n]',b' ',os.fsencode(p)),b(z),b(int(m))])+b'\n'); feed(f)
     try: mt=int(os.stat(p).st_mtime)
     except OSError: mt=0
     O.write(b'\t'.join([b'Z',b(f['i']),b(f['o']),b(mt)])+b'\n')
@@ -224,7 +385,7 @@ a=find(True); tot=len(a); O.write(b'S\tstart\t%d\n'%tot); i=0
 for x in a:
     take(x); i+=1
     if i%5==0 or i==tot: O.write(b'S\tprog\t%d\t%d\n'%(i,tot)); O.flush()
-O.write(b'S\tready\t%d\n'%tot); O.flush()
+agname(); O.write(b'S\tready\t%d\n'%tot); O.flush()
 if once: sys.exit(0)
 k=0; hot=0; pp=os.getppid()
 while True:
@@ -236,6 +397,7 @@ while True:
         if feed(f): hot=4
     if k%3==0:
         for x in find(False): take(x); hot=4
+        agname()
     if k%10==0 or hot>0: O.write(b'S\tbeat\n')
     hot=max(0,hot-1)
     O.flush()

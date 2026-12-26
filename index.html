@@ -5,7 +5,7 @@
     <title>E席</title>
     <meta
       name="claude:search"
-      content="一扇放在桌面上的列车车窗，窗外是泥金和水墨画成的风景，由本机正在跑的Claude Code和Codex会话实时画出来。鼠标靠近玻璃起雾显字，可以在雾上写字回复会话，往回拖能看到它刚才做过的事，跑完展开成一幅横卷。可装成Mac App。别名：agent状态挂件、车窗小组件、列车窗外、泥金横卷、桌面风景。"
+      content="一扇放在桌面上的列车车窗，窗外是泥金和水墨画成的风景，由本机正在跑的Claude Code、Codex和Antigravity会话实时画出来。鼠标靠近玻璃起雾显字，可以在雾上写字回复会话，往回拖能看到它刚才做过的事，跑完展开成一幅横卷。可装成Mac App。别名：agent状态挂件、车窗小组件、列车窗外、泥金横卷、桌面风景。"
     />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <script type="application/json" id="claude-artifacts-manifest">
@@ -163,6 +163,9 @@
         cursor: default;
         outline-offset: 6px;
       }
+      #glass.pick {
+        cursor: pointer;
+      }
       #view {
         position: absolute;
         inset: 0;
@@ -277,23 +280,35 @@
         scale: 1.35;
         opacity: 0;
       }
-      /* 帘子：靛青布，金线刺子绣 */
+      /* 帘子：靛青布，金线刺子绣。平时卷在顶上，只露一道金边和一截流苏；凑近了往下探一点 */
+      #glass {
+        --pk: calc(var(--s, 1) * 6px);
+        --lf: 0px;
+      }
+      #glass.hem {
+        --pk: calc(var(--s, 1) * 30px);
+      }
+      #glass.shut:hover {
+        --lf: calc(var(--s, 1) * 9px);
+      }
       #shade {
         position: absolute;
         inset: 0;
         z-index: 5;
-        transform: translateY(calc(-101% + var(--b, 0) * 101%));
+        transform: translateY(calc((1 - var(--b, 0)) * (var(--pk) - 100%) - var(--b, 0) * var(--lf)));
         transition: transform 0.7s cubic-bezier(0.25, 1.15, 0.4, 1);
         background:
           repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.018) 0 1px, transparent 1px 3px),
           repeating-linear-gradient(0deg, rgba(0, 0, 0, 0.05) 0 1px, transparent 1px 3px),
           linear-gradient(#0f1a38, #15244a 86%, #0d1732);
-        box-shadow: 0 5px 16px rgba(5, 9, 24, 0.42);
+        box-shadow: 0 2px 9px rgba(5, 9, 24, 0.24);
+        cursor: grab;
+        touch-action: none;
       }
       #shade::before {
         content: '';
         position: absolute;
-        inset: 0 0 calc(var(--s, 1) * 5px);
+        inset: 0 0 calc(var(--s, 1) * 4px);
         background: linear-gradient(112deg, #9a7740, #c9a765 30%, #f3dca4 48%, #c09a58 66%, #8f6d38);
         -webkit-mask: url(art/stitch.webp) 50% 100% / calc(var(--s, 1) * 132px);
         mask: url(art/stitch.webp) 50% 100% / calc(var(--s, 1) * 132px);
@@ -304,56 +319,120 @@
         left: 0;
         right: 0;
         bottom: 0;
-        height: calc(var(--s, 1) * 5px);
-        background: linear-gradient(#d9b873, #7d5e2e);
+        height: calc(var(--s, 1) * 4px);
+        background: linear-gradient(#e6c987, #b48b49 55%, #7d5e2e);
+      }
+      /* 放下来以后，帘子上挂着一张签 */
+      #rest {
+        position: absolute;
+        z-index: 1;
+        left: 50%;
+        top: 50%;
+        translate: -50% -56%;
+        transform-origin: 50% calc(var(--s, 1) * -17px);
+        rotate: -1.6deg;
+        width: calc(var(--s, 1) * 37px);
+        padding: calc(var(--s, 1) * 15px) 0 calc(var(--s, 1) * 9px);
+        display: grid;
+        justify-items: center;
+        gap: calc(var(--s, 1) * 8px);
+        font: 400 calc(var(--s, 1) * 20px) / 1.22 var(--kai);
+        color: #221c1a;
+        background: linear-gradient(#f4e7c6, #efdfb8 55%, #e4cf9d);
+        clip-path: polygon(16% 0, 84% 0, 100% 3.6%, 100% 100%, 0 100%, 0 3.6%);
+      }
+      #rest::before {
+        content: '';
+        position: absolute;
+        inset: calc(var(--s, 1) * 3px);
+        border: 1px solid #a5803f;
+      }
+      #rest b {
+        font-weight: 400;
+        writing-mode: vertical-rl;
+        -webkit-text-stroke: 0.35px;
+        letter-spacing: 0.1em;
+        margin-bottom: -0.1em;
+      }
+      #rest i {
+        width: calc(var(--s, 1) * 17px);
+        height: calc(var(--s, 1) * 17px);
+        display: grid;
+        place-items: center;
+        font: 700 calc(var(--s, 1) * 12px) / 1 var(--song);
+        color: #fbf1e2;
+        background: #b8352a;
+        border-radius: 2px;
+      }
+      #hang {
+        position: absolute;
+        left: 50%;
+        top: 0;
+        bottom: calc(50% + var(--s, 1) * 65px);
+        width: 1.4px;
+        translate: -50% 0;
+        background: linear-gradient(transparent, #b8352a 30%);
+      }
+      #lift {
+        position: absolute;
+        z-index: 1;
+        left: 50%;
+        bottom: calc(var(--s, 1) * 43px);
+        translate: -50% 0;
+        padding: calc(var(--s, 1) * 9px) calc(var(--s, 1) * 44px);
+        white-space: nowrap;
+        font: 400 max(13px, calc(var(--s, 1) * 14.5px)) / 1.3 var(--kai);
+        letter-spacing: 0.12em;
+        color: #f0d8a2;
+        background: radial-gradient(closest-side, #14234a 55%, #14234a00);
       }
       #cord {
         position: absolute;
         z-index: 8;
         left: 50%;
-        top: calc(var(--b, 0) * 100%);
-        width: 44px;
-        height: calc(var(--s, 1) * 42px);
+        top: calc(var(--b, 0) * (100% - var(--lf)) + (1 - var(--b, 0)) * var(--pk) - 1px);
+        width: calc(var(--s, 1) * 44px);
+        height: calc(var(--s, 1) * 36px);
         translate: -50% 0;
+        display: grid;
+        justify-items: center;
         cursor: grab;
-        opacity: 0;
-        transition:
-          opacity 0.4s,
-          top 0.7s cubic-bezier(0.25, 1.15, 0.4, 1);
+        transition: top 0.7s cubic-bezier(0.25, 1.15, 0.4, 1);
         touch-action: none;
       }
-      #cord::before {
-        content: '';
-        position: absolute;
-        left: 50%;
-        top: 0;
-        width: 1px;
-        height: calc(100% - 12px);
-        background: rgba(241, 215, 156, 0.75);
+      #cord svg {
+        width: auto;
+        height: calc(var(--s, 1) * 30px);
+        overflow: visible;
+        filter: drop-shadow(0 1px 1.5px rgba(6, 10, 26, 0.45));
+        transform-origin: 50% 0;
+        animation: sway 4.6s ease-in-out infinite;
       }
-      #cord::after {
-        content: '';
-        position: absolute;
-        left: 50%;
-        bottom: 4px;
-        width: 8px;
-        height: 8px;
-        translate: -3.5px 0;
-        border: 1px solid rgba(241, 215, 156, 0.95);
-        border-radius: 50%;
-        box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
+      @keyframes sway {
+        0%,
+        100% {
+          transform: rotate(3deg);
+        }
+        50% {
+          transform: rotate(-2.4deg);
+        }
       }
-      .top #cord,
-      #cord:focus-visible,
-      .shut #cord {
-        opacity: 0.95;
+      .hem #shade,
+      .pull #shade,
+      .shut #shade {
+        box-shadow: 0 5px 16px rgba(5, 9, 24, 0.42);
       }
       .pull #shade,
       .pull #cord {
-        transition: opacity 0.4s;
+        transition: none;
+        cursor: grabbing;
       }
       .shut #cord {
-        top: calc(var(--b, 0) * 100% - var(--s, 1) * 42px);
+        top: calc(var(--b, 0) * (100% - var(--lf)) - var(--s, 1) * 36px);
+      }
+      .shut #cord svg {
+        animation: none;
+        transform: none;
       }
       /* 横卷：一整张纸，界栏分成题名、画心、题跋 */
       .side,
@@ -743,8 +822,32 @@
                 autocomplete="off"
               ></textarea
               ><i id="bead"></i>
-              <div id="shade" class="keep"></div>
-              <button id="cord" class="keep" aria-label="帘子：拉下后画面和声音都停下"></button
+              <div id="shade" class="keep">
+                <u id="hang"></u>
+                <div id="rest"><b>请勿打扰</b><i>歇</i></div>
+                <p id="lift">点一下，帘子收上去</p>
+              </div>
+              <button id="cord" class="keep" aria-label="帘子：放下来以后画面停住，铃声和通知都不响">
+                <svg viewBox="0 0 18 50" aria-hidden="true">
+                  <path d="M8.2 0V13M9.8 0V13" stroke="#e2c17c" stroke-width="1.1" />
+                  <path
+                    d="M5.4 21.4C4.6 31 4.1 39 3.5 47.6Q6.2 49.6 9 48.4Q11.8 49.8 14.5 47.6C13.9 39 13.4 31 12.6 21.4Z"
+                    fill="#b8352a"
+                  />
+                  <path
+                    d="M6.6 24Q5.8 36 5.5 47.9M8.1 24Q7.7 36 7.7 48.3M9.9 24Q10.3 36 10.3 48.3M11.4 24Q12.2 36 12.5 47.9"
+                    fill="none"
+                    stroke="#7c1f18"
+                    stroke-width=".7"
+                  />
+                  <path
+                    d="M5.7 23.6H12.3L12.9 18.6Q9 16.4 5.1 18.6Z"
+                    fill="#d9b873"
+                    stroke="#7d5e2e"
+                    stroke-width=".7"
+                  />
+                  <circle cx="9" cy="14" r="3.7" fill="#e6c987" stroke="#7d5e2e" stroke-width=".8" />
+                </svg></button
               ><button id="seal" class="keep" aria-label="展开横卷">行</button>
               <div id="slip"></div>
             </div>
@@ -846,13 +949,20 @@
         }
       </style>
       <nav id="ten" class="web" aria-label="试试窗外的变化"></nav>
-      <p id="cap" class="web" data-d="这是一趟演示列车。点一个词，看窗外怎么变；把鼠标凑近玻璃，看它在做什么。">
-        这是一趟演示列车。点一个词，看窗外怎么变；把鼠标凑近玻璃，看它在做什么。
+      <p
+        id="cap"
+        class="web"
+        data-d="这是一趟演示列车。点一个词，看窗外怎么变；鼠标凑近玻璃，看它在做什么；指到天上，换一趟车。"
+      >
+        这是一趟演示列车。点一个词，看窗外怎么变；鼠标凑近玻璃，看它在做什么；指到天上，换一趟车。
       </p>
       <section class="web intro">
         <div>
           <h1>E席</h1>
-          <p>每个Claude Code、Codex会话都是一趟车。它在做什么，窗外就是什么风景；它停下来等你，车就停在一座小站。</p>
+          <p>
+            每个Claude
+            Code、Codex、Antigravity会话都是一趟车。它在做什么，窗外就是什么风景；它停下来等你，车就停在一座小站。
+          </p>
         </div>
         <div class="go">
           <button id="install">装进这台Mac</button
@@ -1137,6 +1247,13 @@
             <dd>玻璃在手边起雾，雾里浮出字：它是谁，走了多久，正在做什么。移开就散。</dd>
           </div>
           <div>
+            <dt>指到天上</dt>
+            <dd>
+              远处的鹤衔着名签飞近，一只是一个会话，点哪只就换到哪一趟。签头一字是来历：克是Claude
+              Code，典是Codex，浮是Antigravity。要你处理的，签尾盖着朱印。
+            </dd>
+          </div>
+          <div>
             <dt>按住，写一句</dt>
             <dd>整面玻璃蒙上雾，直接打字，像用手指写在窗上。回车寄给那个会话，车接着开。</dd>
           </div>
@@ -1160,7 +1277,11 @@
           </div>
           <div>
             <dt>拉下帘子</dt>
-            <dd>勿扰。画面和声音一起停，拉上去再看。</dd>
+            <dd>顶上垂着一截流苏，往下一拽，帘子就放下来：画面停住，铃声和通知也不响。点一下，收上去再看。</dd>
+          </div>
+          <div>
+            <dt>挪个地方</dt>
+            <dd>装好以后，捏住窗边漏出来的光，拖到哪里都行。右键可以换大小、调声音。</dd>
           </div>
         </dl>
         <div class="time">
@@ -1177,7 +1298,7 @@
         ><span><b>远处的鹤是别的会话。</b>几只在飞，就是几个在跑。哪一只有事，会飞到窗边来。</span
         ><span
           ><b>只读，不外传。</b
-          >它读这台Mac上的~/.claude/projects和~/.codex/sessions，不改设置，不装hooks，画卷也只存在本机。</span
+          >它读这台Mac上的~/.claude/projects、~/.codex/sessions和~/.gemini/antigravity*，不改设置，不装hooks，画卷也只存在本机。</span
         >
       </footer>
     </main>

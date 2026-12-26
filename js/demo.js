@@ -22,7 +22,7 @@ export const TEN = [
   ['commit', '花火', '夏夜花火', '提交代码，夜里放一束花火，白天惊起一群鸟。'],
   ['meet', '来车', '暮野来车', '派出子agent，远处开过一列亮着灯的小车。'],
   ['fuji', '富士', '朝雪富士', '一口气跑满40分钟，山自己会出来。'],
-  ['crane', '叩窗', '孤鹤叩窗', '远处的鹤是别的会话。哪一只有事，就飞到窗边。'],
+  ['crane', '叩窗', '孤鹤叩窗', '远处的鹤是别的会话。哪一只有事，就衔着名签飞到窗边。'],
   ['arrive', '候人', '雪站候人', '跑完了，停在以它命名的小站，有人撑着伞等你。'],
   ['ask', '问路', '红灯问路', '有事要你定，车就停在一盏红灯笼前。'],
 ];
@@ -35,7 +35,7 @@ export class Demo {
         const s = new Session(i, kind, `/demo/${i}.jsonl`);
         s.apply('M', now - ago, cwd, 'cli');
         s.apply('N', 0, name, '');
-        s.apply('G', 0, kind === 'x' ? 'codex' : 'claude');
+        s.apply('G', 0, { c: 'claude', x: 'codex', g: 'gemini' }[kind]);
         s.apply('P', now - ago, p, '');
         return s;
       };
@@ -69,7 +69,7 @@ export class Demo {
     a.last = now;
     this.b = mk('demo-b', 'x', '审一遍改动', '/Users/me/shop-web', '审一下这次改动', 9 * MIN);
     this.d = mk('demo-c', 'c', '给接口补测试', '/Users/me/orders-api', '把订单接口的测试补齐', 21 * MIN);
-    this.e = mk('demo-d', 'c', '换一版图标', '/Users/me/design-kit', '按新规范重画图标', 5 * MIN);
+    this.e = mk('demo-d', 'g', '换一版图标', '/Users/me/design-kit', '按新规范重画图标', 5 * MIN);
     for (const s of [this.b, this.d, this.e]) s.last = now;
     this.d.apply('U', 0, '61000', '200000');
     this.list = [a, this.b, this.d, this.e];

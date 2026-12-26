@@ -79,7 +79,9 @@ export function say(s, now) {
   } else if (s.state === 'ask') L.push('停下来，有件事要问你');
   else if (s.state === 'err') {
     const m = (s.err || '').match(/resets?\s+(?:at\s+)?([^()]+?)(?:\s*\(|$)/i);
-    L.push(/limit/i.test(s.err || '') ? `额度用完了${m ? `，${m[1].trim()}再走` : ''}` : '前面红灯，请求没通');
+    L.push(
+      /limit|quota|exhaust/i.test(s.err || '') ? `额度用完了${m ? `，${m[1].trim()}再走` : ''}` : '前面红灯，请求没通',
+    );
   } else L.push('已经收车');
   return L;
 }
