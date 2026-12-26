@@ -433,7 +433,9 @@ export class Conductor {
         );
       if (call) W.set(call, { x: 0.775, y: 0.196, w: 0.19, sp: 0.8, near: 1, k: 1.16 * Math.min(k0, 1.2) });
     }
-    sc.slips.set([...W].filter(([, w]) => w.near).map(([s]) => s));
+    const held = [...W].filter(([, w]) => w.near).map(([s]) => s);
+    for (const b of this.birds.values()) if (b.slip && b.open > 0.02 && !held.includes(b.s)) held.push(b.s); // 正收起来的那几张也还留着
+    sc.slips.set(held);
     for (const [s, w] of W)
       if (!this.birds.has(s))
         this.birds.set(s, {

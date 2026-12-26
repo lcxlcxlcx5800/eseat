@@ -201,7 +201,8 @@ export class Pane {
       near = 1;
     if (!sc || !this.live() || this.gate || this.writing || c.back) return null;
     for (const b of c.birds.values()) {
-      const q = b.near && b.slip && b.a > 0.35 && b.s !== c.cur && sc.slips.at.get(b.s);
+      const q =
+        (c.muster || b.s === c.herald?.s) && b.near && b.slip && b.a > 0.35 && b.s !== c.cur && sc.slips.at.get(b.s);
       if (!q) continue;
       const [x, y] = sc.beak(b),
         top = 1 - (sc.yh + y) / sc.A,
