@@ -3,11 +3,10 @@
 import { Slips, CELL } from './slips.js';
 import { letter, clockCn, SEAL } from './words.js';
 import { hash } from './audio.js';
+import { TYPE } from './type.js';
 export const SIZE = { small: [170, 170], medium: [364, 170], large: [364, 382] };
 const K = 2,
-  Z = 1.24, // 签在屏幕上比画里略大，和名签架上一样
-  KAI = 'WenKai,"LXGW WenKai","Kaiti SC","STKaiti",serif',
-  SONG = '"Songti SC","STSong","Noto Serif SC","Noto Serif CJK SC",serif';
+  Z = 1.24; // 签在屏幕上比画里略大，和名签架上一样
 const need = (s) => s.state !== 'run';
 // 一趟车现在怎么样，用钟点说
 export const moment = (s, short) =>
@@ -28,7 +27,7 @@ export class Press {
     this.paint = new Slips();
   }
   // 窗外：裁出w×h的一块。撑伞的人、红灯笼要站在to那个位置，别被签挡住；moon是月亮可以待的那一段
-  view(s, w, h, to, moon) {
+  view(s, w, h, to, moon, say) {
     const { scene, con } = this,
       H = h * 1.15,
       // 主角在整幅画的几分之几，以及画要多宽，裁出来才既有它、又没有左边那块站牌
@@ -48,7 +47,9 @@ export class Press {
       scene.fade = 1;
     }
     scene.glass?.clear();
-    scene.mist = scene.mistT = 0;
+    scene.haze = scene.hazeT = 0;
+    scene.xia.wipe();
+    if (say) scene.xia.say(...say);
     for (let i = 0, t = Date.now(); i < 50; i++) {
       con.frame(1 / 30, t);
       scene.step(1 / 30);
@@ -88,63 +89,40 @@ export class Press {
       return { id: s.sid, x: b[0] / w, y: b[1] / h, w: b[2] / w, h: b[3] / h };
     }).filter(Boolean);
   }
-  // 画上题几行字，[话, x, y, 字号]。字底下先垫一层化开的雾，什么景上都看得清
-  write(g, L, o = {}) {
-    const night = this.scene.elev < -2,
-      m = night ? '12,22,52' : '246,243,234';
+  // 纸上写几行字，[话, x, y, 字号]
+  write(g, L, ink) {
     g.textBaseline = 'alphabetic';
     g.textAlign = 'left';
-    if (!o.ink)
-      for (const [t, x, y, px] of L) {
-        g.font = `400 ${px}px ${KAI}`;
-        const w = g.measureText(t).width,
-          G = g.createRadialGradient(0, 0, 0, 0, 0, 100);
-        g.save();
-        g.translate(x + w / 2, y - px * 0.34);
-        g.scale((w * 0.5 + px * 2.6) / 100, (px * 1.75) / 100);
-        G.addColorStop(0, `rgba(${m},.80)`);
-        G.addColorStop(0.62, `rgba(${m},.64)`);
-        G.addColorStop(0.84, `rgba(${m},.22)`);
-        G.addColorStop(1, `rgba(${m},0)`);
-        g.fillStyle = G;
-        g.fillRect(-100, -100, 200, 200);
-        g.restore();
-      }
-    g.fillStyle = g.strokeStyle = o.ink || (night ? '#f3deaa' : '#26211f');
+    g.fillStyle = g.strokeStyle = ink;
     for (const [t, x, y, px] of L) {
-      g.font = `400 ${px}px ${KAI}`;
-      g.lineWidth = px * 0.02;
+      g.font = `400 ${px}px ${TYPE}`;
+      g.lineWidth = 0.16;
       g.fillText(t, x, y);
       g.strokeText(t, x, y);
     }
   }
   small(s) {
     const [w, h] = SIZE.small,
-      [c, g] = sheet(SIZE.small);
-    g.drawImage(this.view(s, w, h, 117, [0.3, 0.7]), 0, 0, w, h);
-    if (!s) {
-      this.write(g, [[this.idle[0], 14, h - 14, 12.5]]);
-      return { c, spots: [] };
-    }
-    const spots = this.hang(g, [{ s }], [31], 0, w, h, 1.06);
-    this.write(g, [[moment(s, true), 14, h - 14, 12.5]]);
-    return { c, spots };
+      [c, g] = sheet(SIZE.small),
+      say = [[{ t: s ? moment(s, true) : this.idle[0], z: 12.5 }], { side: 'l', edge: 13, foot: 13, front: 1 }];
+    g.drawImage(this.view(s, w, h, 117, [0.3, 0.7], say), 0, 0, w, h);
+    return { c, spots: s ? this.hang(g, [{ s }], [31], 0, w, h, 1.06) : [] };
   }
   medium(s, list) {
     const [w, h] = SIZE.medium,
-      [c, g] = sheet(SIZE.medium);
-    const high = s?.state === 'wait'; // 到站的画，人站在下面，字题到天上去，月亮让一让
-    g.drawImage(this.view(s, w, h, 112, high ? [2, 1] : [0, 0.55]), 0, 0, w, h);
-    if (!s) {
-      this.write(
-        g,
-        this.idle.map((t, n) => [t, 17, h - 37 + n * 20, 13]),
-      );
-      return { c, spots: [] };
+      [c, g] = sheet(SIZE.medium),
+      high = s?.state === 'wait', // 到站的画，人站在下面，字题到天上去，月亮让一让
+      at = high ? { side: 'l', edge: 17, top: 14 } : { side: 'l', edge: 17, foot: 12, front: 1 };
+    let L = this.idle.map((t, n) => ({ t, z: n ? 12 : 14.5 }));
+    if (s) {
+      const room = w * 0.53 - 40; // 右边一半挂签
+      L = [
+        ...this.wrap(g, letter(s, Date.now()).body, room, 14, 2).map((t) => ({ t, z: 14 })),
+        { t: moment(s), z: 11.5, a: 0.86 },
+      ];
     }
-    const spots = this.row(g, s, list, w - 15, 0, w, h, w * 0.47);
-    this.words(g, s, 17, high ? 0 : h - 17, Math.min(...spots.map((q) => q.x)) * w - 24, high);
-    return { c, spots };
+    g.drawImage(this.view(s, w, h, 112, high ? [2, 1] : [0, 0.55], [L, at]), 0, 0, w, h);
+    return { c, spots: s ? this.row(g, s, list, w - 15, 0, w, h, w * 0.47) : [] };
   }
   // 签从右往左排：要你处理的线放得长，垂得低一点
   row(g, s, list, right, y, w, h, most) {
@@ -162,15 +140,6 @@ export class Press {
       x -= b + 8;
     }
     return this.hang(g, out, X, y, w, h, z);
-  }
-  words(g, s, x, y, wide, high) {
-    const px = 13.5,
-      R = this.wrap(g, letter(s, Date.now()).body, wide, px, 2);
-    if (high) y = 28 + R.length * 19;
-    this.write(g, [
-      ...R.map((t, n) => [t, x, y - (R.length - 1 - n) * 19, px]),
-      [moment(s), x, y - R.length * 19 - 2, 11.5],
-    ]);
   }
   // 大的那张就是一幅立轴：上面是画，下面一张纸写着它的话
   large(s, list) {
@@ -246,7 +215,7 @@ export class Press {
       this.write(
         g,
         this.idle.map((t, n) => [t, px + 15, y + 34 + n * 25, 16]),
-        { ink: '#221c1a' },
+        '#221c1a',
       );
       return { c, spots: [] };
     }
@@ -257,7 +226,7 @@ export class Press {
     g.clip();
     const spots = this.row(g, s, list, w - px - 13, top, w, h, pw * 0.62);
     g.restore();
-    this.write(g, [[moment(s), px + 15, y + 25, 12.5]], { ink: '#855f25' });
+    this.write(g, [[moment(s), px + 15, y + 25, 12.5]], '#855f25');
     const L = letter(s, Date.now()),
       fs = [...L.body].length > 52 ? 14 : 16,
       lh = fs * 1.5,
@@ -265,27 +234,29 @@ export class Press {
     this.write(
       g,
       rows.map((t, n) => [t, px + 15, y + 26 + lh * (n + 1), fs]),
-      { ink: '#221c1a' },
+      '#221c1a',
     );
     if (L.trail && rows.length < 3) {
       const t = this.wrap(g, L.trail, pw - 74, 12, 1)[0];
-      this.write(g, [[t, px + 15, y + sh - 15, 12]], { ink: '#7d6335' });
+      this.write(g, [[t, px + 15, y + sh - 15, 12]], '#7d6335');
     }
     const a = 25;
     g.fillStyle = '#b8352a';
     g.beginPath();
     g.roundRect(px + pw - a - 13, y + sh - a - 11, a, a, 3);
     g.fill();
-    g.fillStyle = '#fbf1e2';
-    g.font = `700 16.5px ${SONG}`;
+    g.fillStyle = g.strokeStyle = '#fbf1e2';
+    g.font = `400 19px ${TYPE}`;
+    g.lineWidth = 0.62;
     g.textAlign = 'center';
     g.textBaseline = 'middle';
-    g.fillText(SEAL[s.state] || '行', px + pw - a / 2 - 13, y + sh - a / 2 - 10.5);
+    g.fillText(SEAL[s.state] || '行', px + pw - a / 2 - 13, y + sh - a / 2 - 10.4);
+    g.strokeText(SEAL[s.state] || '行', px + pw - a / 2 - 13, y + sh - a / 2 - 10.4);
     g.textAlign = 'left';
     return { c, spots };
   }
   wrap(g, t, w, fs, n) {
-    g.font = `400 ${fs}px ${KAI}`;
+    g.font = `400 ${fs}px ${TYPE}`;
     const out = [''];
     // 西文按词走，汉字一个个走，标点不放在行首
     for (const x of String(t).match(/[A-Za-z0-9_\-./:@#%+=&?]+|\s+|[^]/gu) || []) {

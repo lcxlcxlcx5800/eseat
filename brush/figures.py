@@ -357,30 +357,19 @@ def crane(i, S=100):
     return a.save(f"crane{i}")
 
 
-SONG = next(
-    (
-        f
-        for f in (
-            ("/usr/share/fonts/opentype/noto/NotoSerifCJK-Bold.ttc", 2),
-            ("/System/Library/Fonts/Supplemental/Songti.ttc", 0),
-        )
-        if os.path.exists(f[0])
-    ),
-    None,
-)  # 灯笼上那个字用的宋体
+FONT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../font/Zhuque.woff2")  # 灯笼上的字和窗上的字是同一套
 
 
-def glyph(a, ch, x, y, size, k="L", sx=1.0):  # 把一个字印在某处：x,y是字心
+def glyph(a, ch, x, y, size, k="L", fat=0.025):  # 把一个字印在某处：x,y是字心，fat描粗多少（占字高的几分之几）
     from PIL import Image, ImageDraw, ImageFont
 
-    f = ImageFont.truetype(SONG[0], int(size * a.S), index=SONG[1])
+    N = 4  # 放大几倍写，再缩回去
+    f = ImageFont.truetype(FONT, int(size * a.S * N))
     X, Y = a.P((x, y))
-    im = Image.new("L", (a.w, a.h), 0)
-    d = ImageDraw.Draw(im)
-    d.text((X, Y), ch, font=f, fill=255, anchor="mm")
-    if sx != 1:
-        im = im.transform((a.w, a.h), Image.AFFINE, (1 / sx, 0, X - X / sx, 0, 1, 0), Image.BICUBIC)
-    m = np.array(im)
+    im = Image.new("L", (a.w * N, a.h * N), 0)
+    r = round(size * a.S * N * fat / 2)
+    ImageDraw.Draw(im).text((X * N, Y * N), ch, font=f, fill=255, anchor="mm", stroke_width=r, stroke_fill=255)
+    m = np.array(im.resize((a.w, a.h), Image.LANCZOS))
     b = np.frombuffer(a.f[k].get_data(), np.uint8).reshape(a.h, a.f[k].get_stride())
     b = b.copy()
     b[:, : a.w] = np.maximum(b[:, : a.w], m)
@@ -485,7 +474,7 @@ def lantern(name, snow, S=170):  # 红灯：真的是一盏红灯笼
         a.brush(curve([(-x, y), (0, y - 0.030 * (1 - 0.2 * v)), (x, y)], 18), LW * 0.55, LW * 0.55, LW * 0.40, ink=0.92)
     for u in (-0.80, 0.80):
         a.brush([(wx(v) * u, cy + hh * v - 0.018 * (1 - u * u)) for v in V], LW * 0.35, ink=0.45)
-    glyph(a, "候", 0, cy - 0.015, 0.50, sx=0.94)
+    glyph(a, "候", 0, cy - 0.015, 0.54)
     a.brush(L, LW * 0.9)
     a.brush(R, LW * 1.25)
     for y0, y1 in ((cy + hh - 0.012, cy + hh + 0.085), (cy - hh - 0.085, cy - hh + 0.012)):

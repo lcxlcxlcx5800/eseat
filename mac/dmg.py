@@ -1,4 +1,4 @@
-# 安装盘打开以后的样子：左边是E席，右边是“应用程序”，底下一条铁轨通过去
+# 安装盘打开以后的样子：左边是E席，右边是“应用程序”，中间一段路线图通过去
 files = ["build/E席.app"]
 symlinks = {"应用程序": "/Applications"}
 icon = "build/E席.app/Contents/Resources/AppIcon.icns"

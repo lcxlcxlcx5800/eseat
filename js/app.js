@@ -177,7 +177,10 @@ function fit() {
       sh = mode === 'web' ? clamp(w * 0.18, 200, 256) : Math.floor((h - edge * 2) / 1.3);
     hall.classList.toggle('slide', mode === 'web' && w < 900);
     hand.style.setProperty('--edge', edge + 'px');
-    hand.style.setProperty('--sh', sh + 'px');
+    if (hand.style.getPropertyValue('--sh') !== sh + 'px') {
+      hand.style.setProperty('--sh', sh + 'px');
+      scroll.lay();
+    }
   } else {
     s =
       mode === 'web'
@@ -245,7 +248,10 @@ function frame(t) {
   if (asleep) {
     const g = t - asleep;
     asleep = 0;
-    if (g > 15e3 && scene && !con.frozen && !con.busy) con.build(con.cur && con.cur.live ? con.cur : null);
+    if (g > 15e3 && scene && !con.frozen && !con.busy) {
+      con.build(con.cur && con.cur.live ? con.cur : null);
+      if (form === 'pane') pane.greet(300);
+    }
   }
   const rest = scene && scene.mode === 'stop' && !pane.on && !pane.writing;
   if (
@@ -283,13 +289,13 @@ function frame(t) {
     slow += gap;
     if (++n === 50) {
       const a = slow / n;
-      if (a > 52 && q > 0.45 && !hq) {
+      if (a > 52 && Math.min(devicePixelRatio || 1, 2) * q * 0.75 > 0.99 && !hq) {
         q *= 0.75;
         fit();
       }
       n = slow = 0;
     }
-  } // 机器吃力就降一点清晰度
+  } // 机器吃力就降一点清晰度，但不低于屏幕本来的，不然字会糊
 }
 
 // ── 声音 ──（车厢声只有凑近了才听得清）
@@ -345,9 +351,9 @@ con.notify = (s, kind, ev) => {
       s.sid,
     );
 };
-con.onshow = () => {
-  pane.anchor = null;
+con.onshow = (s) => {
   pane.tk = 0;
+  if (s && form === 'pane') pane.greet(con.once ? 700 : 1500); // 头一回等云散开了再说
 };
 
 // ── 画卷：每个会话留下的一幅 ──
@@ -382,7 +388,7 @@ const scroll = new Scroll({
     pane.close();
     pane.hush();
     shift = 0;
-    scene?.glass.clear();
+    scene?.xia.wipe();
     if (form === 'tags') {
       // 名签形式下，横卷从屏幕顶上展开
       root.classList.add('rolled');
@@ -490,7 +496,6 @@ const idle = () => {
 const pane = new Pane({
   el: glass,
   pen: $('#pen'),
-  bead: $('#bead'),
   scene: () => scene,
   con,
   live: () => form !== 'tags' && !scroll.on && !dnd() && !!scene && !!scene.ready,
@@ -750,6 +755,7 @@ async function setForm(f) {
   con.solo = f !== 'pane';
   if (scene) scene.lx = f === 'tags' ? ART.lantern : 0.435;
   pane.wide = f === 'desk';
+  pane.roof = f === 'desk' ? spot.mb : 0;
   if (f !== 'desk' && scene2) {
     clearTimeout(easel.t);
     scene2.gl.getExtension('WEBGL_lose_context')?.loseContext();
@@ -847,7 +853,7 @@ function stamp() {
   glass.setAttribute('aria-label', '车窗。' + (s && s.live ? say(s, Date.now()).join('，') : idle().join('，')));
 }
 
-// ── 遮光帘 ──（平时卷在顶上；鼠标碰到那截流苏，帘子往下探一点，雾里写明它是做什么的）
+// ── 遮光帘 ──（平时卷在顶上；鼠标碰到那截流苏，帘子往下探一点，云上写明它是做什么的）
 function peek(on) {
   if (on === !!pane.hem) return;
   pane.hem = on;
@@ -1375,7 +1381,7 @@ function web() {
 // 在网页上换一种放法看看：以浏览器当屏幕，再让一趟车有点事，签好垂下来
 const WEAR = {
   tags: '名签挂在这一页的顶边。停在签上，展开一幅立轴；点一下，就在纸上写回话。流苏往下拽，请勿打扰。',
-  desk: '整页都是窗外。鼠标停在哪里，哪里起雾显字；顶上垂下来的签，照样能点开。',
+  desk: '整页都是窗外。鼠标停下来，云就来题字；顶上垂下来的签，照样能点开。',
 };
 async function wear(f) {
   if (dnd()) draw(0);
@@ -1450,7 +1456,7 @@ async function pressroom() {
   root.classList.add('app');
   const pic = new Image();
   pic.src = 'art/stitch.webp';
-  await Promise.all([pic.decode(), document.fonts.load('40px WenKai', '行到问停'), scene?.loading]).catch(() => {});
+  await Promise.all([pic.decode(), document.fonts.load('40px Zhuque', '行到问停'), scene?.loading]).catch(() => {});
   const con3 = new Conductor({ scene, solo: true, once: true }),
     P = new Press({ scene, con: con3, stitch: pic }),
     dir = '~/Library/Application Support/eseat/widget',
@@ -1686,6 +1692,7 @@ async function perms() {
 function gate(lines, act) {
   if (lines && shade) draw(0);
   pane.gate = lines ? { lines, act, key: lines.join() } : null;
+  con.shy = !!lines; // 还没拿到许可，云先围着
   settle();
   pane.tk = 0;
   glass.classList.toggle('gate', !!lines);
@@ -1830,10 +1837,10 @@ PRESS || requestAnimationFrame(frame);
 addEventListener('resize', fit);
 new ResizeObserver(() => requestAnimationFrame(fit)).observe(glass);
 document.fonts
-  ?.load('40px WenKai', '行')
+  ?.load('40px Zhuque', '行')
   .then(() => {
     if (scene) {
-      scene.glass.key = '';
+      scene.xia.key = '';
       pane.tk = 0;
     }
     tags.repaint();

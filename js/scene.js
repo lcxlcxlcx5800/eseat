@@ -1,8 +1,10 @@
 // 窗外的世界。风景按种子和里程生成，前进后退看到的都是同一片地；发生过的事钉在各自的里程上。
 import MAP from './atlasmap.js';
 import { palette, flat } from './palette.js';
-import { VS_FULL, FS_BG, VS_SPR, FS_SPR, FS_STA, FS_FX, FS_WX, FS_POST } from './shaders.js';
+import { VS_FULL, FS_BG, VS_SPR, FS_SPR, FS_STA, FS_FX, FS_WX, FS_POST, FS_XIA, VS_ROW, FS_ROW } from './shaders.js';
 import { Glass, Drops } from './glass.js';
+import { Cloud } from './cloud.js';
+import { TYPE } from './type.js';
 import { Slips, CELL } from './slips.js';
 
 const P = 20480,
@@ -76,7 +78,7 @@ export class Scene {
     this.snowing = this.snowingT = 0;
     this.cover = this.coverT = 1;
     this.cloud = this.cloudT = 0.4;
-    this.mist = this.mistT = 0;
+    this.haze = this.hazeT = 0;
     this.ra = 0;
     this.gray = 0;
     this.moon = 0.5;
@@ -117,7 +119,7 @@ export class Scene {
     this.chunks = new Map();
     this.bx = null;
     this.trains = [];
-    this.mist = this.mistT = 0;
+    this.haze = this.hazeT = 0;
     this.rain = this.rainT = 0;
     this.fujiOn = false;
     this.fujiA = 0;
@@ -131,6 +133,7 @@ export class Scene {
     this.leave = 0;
     this.wait = 0;
     if (this.glass) this.glass.clear();
+    this.xia?.wipe();
     if (this.drops) this.drops.resize(this.drops.w, this.drops.h);
   }
   n1(x, s) {
@@ -357,6 +360,8 @@ export class Scene {
     this.pFX = this._prog(VS_FULL, FS_FX, '隧道');
     this.pWX = this._prog(VS_FULL, FS_WX, '天气');
     this.pPO = this._prog(VS_FULL, FS_POST, '玻璃');
+    this.pXI = this._prog(VS_FULL, FS_XIA, '霞');
+    this.pRO = this._prog(VS_ROW, FS_ROW, '题字');
     const q = gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, q);
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]), gl.STATIC_DRAW);
@@ -395,8 +400,8 @@ export class Scene {
     this.drops = new Drops();
     this.tD = this._tx();
     this.glass = new Glass();
-    this.tFm = this._tx();
-    this.tWr = this._tx();
+    this.xia = new Cloud();
+    this.tXi = this._tx();
     this.tRf = this._tx();
     this.cache = {};
   }
@@ -451,7 +456,8 @@ export class Scene {
     if (!ok) throw new Error('fbo');
     const dw = Math.min(660, Math.round(W * 0.62));
     this.drops.resize(dw, Math.round((dw * H) / W));
-    this.glass.resize(H / W, W);
+    this.glass.resize(H / W);
+    this.xia.size(w, h, dpr, this.XR, cut);
   }
   // 画面缩成十几个像素，给窗里漏出来的光上色。这一帧画完顺手缩一份，过几帧再来取，不让显卡停下来等
   tint() {
@@ -817,7 +823,7 @@ export class Scene {
     ap('snowing', 0.1);
     ap('cover', 0.04);
     ap('cloud', 0.05);
-    ap('mist', this.mistT > this.mist ? this.mistRate || 0.03 : 0.45);
+    ap('haze', this.hazeT > this.haze ? 0.03 : 0.7);
     if (!this.fujiHold && (this.fujiOn || this.fujiA > 0.003)) {
       this.fujiA = clamp(this.fujiA + (this.fujiOn ? dt / 7 : -dt / 9));
       this.fujiX += dt * (0.0045 + this.v * 0.00034);
@@ -838,7 +844,7 @@ export class Scene {
     this.fw = this.fw.filter((f) => this.t - f.t0 < 4.4);
     if (this.flock && this.t - this.flock.t0 > 9) this.flock = null;
     this.drops.step(dt, this.rain, this.v, tn || (this.sta && Math.abs(this.x - this.sta.s) < 0));
-    this.glass.step(dt, this.mist);
+    this.xia.step(dt);
   }
   _bio() {
     const c = Math.floor(this.x / STEP),
@@ -874,6 +880,7 @@ export class Scene {
     f('uT', this.t % 3600);
     f('uNight', this.night);
     f('uGd', this.gd);
+    f('uLeaf', this.lf);
     f('uPt', this.pt[0], this.pt[1], this.pt[2]);
     if (u.K) gl.uniform3fv(u.K, this.K);
     gl.activeTexture(gl.TEXTURE0);
@@ -952,8 +959,11 @@ export class Scene {
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     const L = this._collect(x),
       st = this.sta && Math.abs(x - this.sta.s) < 90 ? this.sta : null;
+    const T = this._tun(x);
     this._draw(L.filter((o) => o.z > 20));
     if (!this.plain) this._wires(x);
+    if (!T) this._xia(0);
+    this._mail();
     const on = st ? ss(0.1, 0.5, this.night + 0.25) : 0;
     const XR = this.XR,
       lh = this.lampI
@@ -992,7 +1002,8 @@ export class Scene {
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     }
     this._draw(L.filter((o) => o.z <= 20));
-    const T = this._tun(x);
+    if (!T) this._xia(1);
+    if (this.haze > 0.004) this._ring();
     if (!T) this._front();
     if (T) {
       gl.bindVertexArray(this.vF);
@@ -1002,6 +1013,14 @@ export class Scene {
       f('uTun', a0 < -60 ? -60 : a0, Math.min(T.b - x, 200), 1, a0 < -60 ? mod(-60 - a0, 2500) : 0);
       f('uSpd', Math.min(this.vv ?? this.v, 60) / 46);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      // 隧道里，云是黑漆上的金莳绘，不论外面几点
+      const K = this.K,
+        g = this.gd;
+      this.K = this.lac ||= flat(palette('winter', -20));
+      this.gd = 1;
+      this._xia();
+      this.K = K;
+      this.gd = g;
       this._front();
     }
     gl.disable(gl.SCISSOR_TEST);
@@ -1016,14 +1035,6 @@ export class Scene {
       this.drops.dirty = false;
     }
     const G = this.glass;
-    if (G.fd) {
-      this._put(this.tFm, G.fc);
-      G.fd = false;
-    }
-    if (G.wd) {
-      this._put(this.tWr, G.wc);
-      G.wd = false;
-    }
     if (G.rd) {
       this._put(this.tRf, G.rc);
       G.rd = false;
@@ -1032,18 +1043,167 @@ export class Scene {
     f = this._u(this.pPO);
     this._b(this.pPO, 'uS', this.tS, 1);
     this._b(this.pPO, 'uD', this.tD, 2);
-    this._b(this.pPO, 'uFm', this.tFm, 3);
-    this._b(this.pPO, 'uWr', this.tWr, 4);
-    this._b(this.pPO, 'uRf', this.tRf, 5);
+    this._b(this.pPO, 'uRf', this.tRf, 3);
     f('uDrop', this.drops.live ? 1 : 0);
-    f('uMist', this.mist);
     f('uFade', this.fade);
     f('uFlash', this.flash * 0.92);
     f('uRa', this.ra);
     f('uGy', this.gray);
-    f('uWa', G.wa, mix(0.9, 0.78, this.night), 0, 0);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     if (this.want) this._shrink();
+  }
+  // 霞和云上的字：遮住电线和远山，近处的树、灯、雪都从它前面过
+  _xia(front) {
+    // front：1只画最前面的，0只画后面的，不写就都画
+    const X = this.xia,
+      gl = this.gl;
+    if (X.reset || X.fresh.length) {
+      gl.bindTexture(gl.TEXTURE_2D, this.tXi);
+      if (X.reset) gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, X.c.width, X.tall, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+      for (const r of X.fresh) gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, r.slot * X.rh, gl.RGBA, gl.UNSIGNED_BYTE, r.im);
+      X.reset = false;
+      X.fresh = [];
+    }
+    for (const Y of [X.past, X]) {
+      if (!Y?.on || (front !== undefined && !!Y.front !== !!front)) continue;
+      const B = Y.bands;
+      if (!B.length) continue;
+      gl.bindVertexArray(this.vF);
+      let f = this._u(this.pXI);
+      this._bands(B);
+      f('uPx', this.A / this.H);
+      f('uE', ...Y.ends);
+      f('uSo', Y.solid ? 1 : 0);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      f = this._u(this.pRO);
+      this._b(this.pRO, 'uTx', this.tXi, 1);
+      f('uEm', 0, 0);
+      for (const r of Y.rows) {
+        const q = Y.quad(r);
+        f('uR', ...q.at);
+        f('uM', ...q.map);
+        f('uG', ...q.g);
+        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      }
+      const P = Y.nib;
+      if (P) {
+        f('uR', ...P.at);
+        f('uEm', P.a, P.t);
+        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      }
+    }
+  }
+  // 停站久了，云慢慢围上来，只留出中间等着的人，像古画里那样；车一开，云就散开
+  _ring() {
+    const B = this.xia.ring(this.haze, this.t);
+    if (!B.length) return;
+    const gl = this.gl;
+    gl.bindVertexArray(this.vF);
+    const f = this._u(this.pXI);
+    this._bands(B);
+    f('uPx', this.A / this.H);
+    f('uE', 0, 0.001, -9, 0.1);
+    f('uSo', 0);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  }
+  _bands(B) {
+    const gl = this.gl,
+      b = (this.xb ||= new Float32Array(96)),
+      c = (this.xc ||= new Float32Array(96)),
+      n = Math.min(24, B.length);
+    for (let i = 0; i < n; i++) {
+      b.set(B[i].slice(0, 4), i * 4);
+      c.set(B[i].slice(4), i * 4);
+    }
+    gl.uniform4fv(this.pXI.u.uB, b);
+    gl.uniform4fv(this.pXI.u.uC, c);
+    gl.uniform1i(this.pXI.u.uNb, n);
+  }
+  // 电线在画面这个横坐标上有多高；这一段没有电线就是null
+  wire(sx) {
+    const z = 21.5,
+      G = 48,
+      X = this.x + ((this.XR * 0.5 - sx) * z) / F,
+      k = Math.floor(X / G);
+    if (this.plain || this.bio(k * G).s >= 0.3 || this.bio((k + 1) * G).s >= 0.3) return null;
+    const sag = 1.05 + 0.25 * ((hash(k, 3, this.seed) % 100) / 100),
+      u = ((X - k * G) / G) * 2 - 1;
+    return this.yh + (F * (4.28 - sag * (1 - u * u))) / z;
+  }
+  // 寄信：字散成金粉，落到电线上，顺着电线走了
+  mail() {
+    const X = this.xia,
+      g = X.grains(460);
+    if (!g.length) return;
+    const m = Math.max(...X.bars.map((b) => b.x)) * X.px,
+      x = clamp(m - 0.02, 0.3, this.XR * 0.7);
+    for (const r of X.rows) r.out0 ||= X.t - 0.14;
+    // 每一粒：从哪儿起，第几个走，落在线上哪一处，飘多高，多大
+    this.letter = {
+      t0: this.t,
+      g: g.map(([a, b, q]) => [
+        a,
+        b,
+        q * 0.46 + Math.random() * 0.1,
+        x + Math.random() * 0.15,
+        Math.random(),
+        Math.random(),
+      ]),
+    };
+  }
+  _mail() {
+    const M = this.letter,
+      e = this.t - (M?.t0 ?? 0);
+    if (!M) return;
+    if (e > 3.4) {
+      this.letter = null;
+      return;
+    }
+    const I = this.inst,
+      z = 60,
+      q = z / F,
+      gd = this.gd > 0.5,
+      R = this.pal[22],
+      U = 1 / 620,
+      V = 0.66, // 在线上跑多快
+      up = (x) => this.wire(x) ?? this.yh + 0.17 + x * 0.12; // 没有电线的地方，就往天上去
+    let n = 0;
+    const put = (x, y, s, a) => {
+      if (n >= MAXI) return;
+      const i = n++ * STRIDE,
+        c = gd ? [1, 0.87, 0.58] : R;
+      I.fill(0, i, i + STRIDE);
+      I.set([-(x - this.XR * 0.5) * q, z, HC + (y - this.yh - s / 2) * q, s * q, s * q], i);
+      I[i + 10] = 3;
+      I.set([c[0], c[1], c[2], a, 1, 0, 0, gd ? 0.3 : 1], i + 12);
+    };
+    for (const [x0, y0, d, x1, h, r] of M.g) {
+      const T = 0.78 + h * 0.16,
+        u = (e - d) / T;
+      if (u < 0) continue;
+      let x,
+        y,
+        a = 1;
+      if (u < 1) {
+        // 先往上一扬，再顺着线的方向滑上去
+        const b = u * u * (3 - 2 * u),
+          k = u * u * u - u * u,
+          w = Math.sin(u * Math.PI);
+        x = x0 + (x1 - x0) * b + k * V * T + w * (r - 0.5) * 0.03;
+        y = y0 + (up(x1) - y0) * b + w * (0.02 + (h - 0.4) * 0.055) * (1 - u * 0.4);
+        a = ss(0, 0.14, u);
+      } else {
+        const g = (e - d - T) * V;
+        x = x1 + g;
+        y = up(x) + (h - 0.5) * 0.003 * (1 - ss(0, 0.25, g));
+        a = 1 - 0.35 * h;
+      }
+      if (x > this.XR + 0.02) continue;
+      const s = (1.25 + r ** 3 * 2.6) * U;
+      put(x, y, s, a);
+      if (r > 0.94) put(x, y, s * 4.2, a * (gd ? 0.34 : 0.1));
+    }
+    this._quads(n, 900, 0.3);
   }
   // 花叶的颜色：1主色 2配色 3草 5朱（伞、鹤顶）
   _acc() {
@@ -1719,7 +1879,7 @@ function paintSign(cv, { name = '', sub = '', prev = '', next = '' }) {
     W = cv.width,
     H = cv.height,
     BH = 470,
-    face = '"Songti SC","STSong","Noto Serif SC","Noto Serif CJK SC",serif',
+    face = TYPE,
     INK = '#ff2e00',
     LAC = '#002e00';
   g.clearRect(0, 0, W, H);
@@ -1779,13 +1939,13 @@ function paintSign(cv, { name = '', sub = '', prev = '', next = '' }) {
   g.textBaseline = 'middle';
   g.fillStyle = INK;
   do {
-    g.font = `700 ${fs}px ${face}`;
+    g.font = `400 ${fs}px ${face}`;
     g.letterSpacing = fs * 0.12 + 'px';
     fs -= 4;
   } while (g.measureText(name).width > W - 170 && fs > 58);
   g.fillText(cut(name, W - 130), W / 2 + fs * 0.06, 196);
   g.letterSpacing = '6px';
-  g.font = `500 36px ${face}`;
+  g.font = `400 36px ${face}`;
   g.fillText(cut(sub, W - 220), W / 2 + 3, 300);
   g.lineWidth = 2.6;
   g.beginPath();
@@ -1803,7 +1963,7 @@ function paintSign(cv, { name = '', sub = '', prev = '', next = '' }) {
   g.closePath();
   g.fill();
   g.letterSpacing = '3px';
-  g.font = `600 36px ${face}`;
+  g.font = `400 36px ${face}`;
   g.fillStyle = INK;
   g.textAlign = 'left';
   g.fillText(cut(prev, W * 0.4), 74, 394);

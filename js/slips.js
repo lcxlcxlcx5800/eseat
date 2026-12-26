@@ -2,12 +2,11 @@
 import { WHO } from './sessions.js';
 import { SEAL } from './words.js';
 import { hash } from './audio.js';
+import { TYPE } from './type.js';
 export const CELL = { w: 44, h: 132, n: 8 }; // 一格的大小（窗宽620时的像素），一共几格
 const S = 3,
   FS = 12.4,
-  COL = 78,
-  KAI = 'WenKai,"LXGW WenKai","Kaiti SC","STKaiti",serif',
-  SONG = '"Songti SC","STSong","Noto Serif SC","Noto Serif CJK SC",serif';
+  COL = 78;
 const cjk = (ch) => /[\u2e80-\u9fff\uf900-\ufaff\uff00-\uffef\u3000-\u303f]/.test(ch);
 
 // 西文顺着签身横过来写：先在旁边写正，再整片转过去。直接转着写的话，Safari的内核会让后面那个字也跟着歪
@@ -102,7 +101,7 @@ export class Slips {
     g.beginPath();
     g.rect(0, 0, CELL.w, CELL.h);
     g.clip();
-    g.font = `400 ${FS}px ${KAI}`;
+    g.font = `400 ${FS}px ${TYPE}`;
     const C = this._cols(s.title),
       two = C.length > 1,
       need = s.state !== 'run',
@@ -172,12 +171,12 @@ export class Slips {
     g.textAlign = 'center';
     g.textBaseline = 'middle';
     g.fillStyle = '#8b6428';
-    g.font = `700 8.2px ${SONG}`;
+    g.font = `400 8.6px ${TYPE}`;
     g.fillText(WHO[s.kind]?.[1] || '', cx, top + 11.2);
     // 名字
     g.fillStyle = g.strokeStyle = '#221c1a';
-    g.lineWidth = 0.34;
-    g.font = `400 ${FS}px ${KAI}`;
+    g.lineWidth = 0.2;
+    g.font = `400 ${FS}px ${TYPE}`;
     C.forEach((c, n) => {
       const X = two ? cx + (n ? -7.4 : 7.4) : cx;
       let y = top + 18;
@@ -197,9 +196,11 @@ export class Slips {
       g.beginPath();
       g.roundRect(cx - a / 2, y, a, a, 1.7);
       g.fill();
-      g.fillStyle = '#fbf1e2';
-      g.font = `700 8.8px ${SONG}`;
-      g.fillText(SEAL[s.state] || '', cx, y + a / 2 + 0.3);
+      g.fillStyle = g.strokeStyle = '#fbf1e2';
+      g.lineWidth = 0.32;
+      g.font = `400 9.7px ${TYPE}`;
+      g.fillText(SEAL[s.state] || '', cx, y + a / 2 + 0.35);
+      g.strokeText(SEAL[s.state] || '', cx, y + a / 2 + 0.35);
     }
     g.restore();
     return { w, h: top + h };

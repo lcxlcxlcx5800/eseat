@@ -84,7 +84,7 @@ export default async (E) => {
   await step('车窗', async () => {
     const f = main(await state()).frame;
     hand('move', f.x + f.width / 2, f.y + f.height * 0.62);
-    await soon('鼠标凑近，玻璃起雾', `return eseat.pane.on`);
+    await soon('鼠标凑近，云来题字', `return eseat.pane.on && eseat.scene.xia.want`);
     await look('02-凑近', 2200);
     await away();
     await soon('移开就散', `return !eseat.pane.on`);
@@ -238,7 +238,7 @@ export default async (E) => {
     await soon('窗口挪开，整幅都画', `return eseat.scene.box === null`, 'wall');
     await look('14-桌面', 1500);
     hand('move', 420, 420);
-    await soon('停在桌面上，窗外起雾显字', `return eseat.pane.on`, 'wall');
+    await soon('停在桌面上，云来题字', `return eseat.pane.on && eseat.scene.xia.want`, 'wall');
     await look('15-桌面，凑近', 2400);
     await away(300);
     if (await reach('docs-site')) {

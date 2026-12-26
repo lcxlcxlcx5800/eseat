@@ -2,6 +2,7 @@
 import { colophon, clockCn, note, dayCn, cn } from './words.js';
 import { hash } from './audio.js';
 import { lay } from './slips.js';
+import { TYPE } from './type.js';
 const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
 export class Scroll {
   constructor(o) {
@@ -161,8 +162,7 @@ export class Scroll {
     await this.before();
     this.el.classList.add('open');
     this.fit();
-    this._fill();
-    this._trim();
+    this.lay();
     this.fit();
     await this._show();
     await new Promise((r) => setTimeout(r, 40));
@@ -216,13 +216,19 @@ export class Scroll {
     this.slip.classList.remove('on');
     await this.con._fade(0, 260);
     this.i = n;
-    this._fill();
-    this._trim();
+    this.lay();
     this.fit();
     await this._show();
     this.el.classList.remove('turn');
     await this.con._fade(1, 620);
     this.busy = false;
+  }
+  // 题名多大、题跋断在哪儿，都看横卷有多高；高矮一变就重排
+  lay() {
+    if (!this.cur) return;
+    this._fill();
+    this._trim();
+    this._even();
   }
   say(t) {
     const h = this.el.querySelector('#hem i');
@@ -244,19 +250,24 @@ export class Scroll {
       while (w(x) > 15) x = x.slice(0, -1);
       if (x !== t.title) x = x.trimEnd() + '…';
       n.textContent = x;
-      const H = this.heart.clientHeight || 240;
-      n.style.fontSize = Math.min(29, H * 0.108, (H - H * 0.15 - 34) / w(x)).toFixed(1) + 'px';
+      n.style.setProperty('--nw', w(x).toFixed(2));
     }
     const s = q('.words');
     const line = (l, c = '') => {
       const p = Object.assign(document.createElement('p'), { className: c });
       const E = (t, k) => Object.assign(document.createElement(t), k);
-      for (const x of l.split(/([^，。、：；？！][，。、：；？！]+)/))
-        if (/[，。、：；？！]$/.test(x)) {
-          const b = E('b', {});
-          b.append(x[0], E('span', { textContent: x.slice(1) }));
-          p.append(b);
-        } else if (x) p.append(x);
+      // 标点跟着前一个字，一个英文词不拆成两列
+      for (const [, a, d] of l.matchAll(/([!-~]{2,22}(?![!-~])|[^])([，。、：；？！]*)/gu)) {
+        if (a.length < 2 && !d) {
+          p.append(a);
+          continue;
+        }
+        const b = E('b', {});
+        b.append(a);
+        if (d) b.append(E('span', { textContent: d }));
+        p.append(b);
+      }
+      p.normalize();
       return p;
     };
     s.replaceChildren(...colophon(t).map((l) => line(l)));
@@ -288,6 +299,39 @@ export class Scroll {
     for (let n = 44; over() && n >= 18; n -= 6)
       l.replaceChildren(...this.lw(l.textContent.slice(0, n).replace(/[，。、：；…]+$/, '') + '…').childNodes);
     if (over()) l.remove();
+  }
+  // 末一列只剩一两个字，看着孤单，从前一列匀几个过来；能断在标点后面最好
+  _even() {
+    const rg = document.createRange();
+    for (const p of this.el.querySelectorAll('.words p')) {
+      const C = [],
+        W = document.createTreeWalker(p, NodeFilter.SHOW_TEXT);
+      for (let n; (n = W.nextNode());)
+        for (let i = 0; i < n.length; i++) {
+          rg.setStart(n, i);
+          rg.setEnd(n, i + 1);
+          const r = rg.getClientRects()[0];
+          if (r) C.push({ n, i, x: r.left + r.width / 2, ch: n.data[i] });
+        }
+      const w = parseFloat(getComputedStyle(p).lineHeight) / 2,
+        z = C[C.length - 1],
+        dot = (c) => /[，。、：；？！…]/.test(c.ch),
+        last = C.filter((c) => Math.abs(c.x - z.x) < w),
+        prev = C.filter((c) => Math.abs(c.x - z.x - w * 2) < w);
+      if (last.filter((c) => !dot(c)).length > 2 || prev.length < 8) continue;
+      const at = [4, 5, 6, 7, 8, 9].map((k) => {
+        let n = 0,
+          i = C.length;
+        while (i > 0 && n < k) if (!dot(C[--i])) n++;
+        return i;
+      });
+      const c = C[at.find((i) => dot(C[i - 1])) ?? at[0]];
+      if (/[!-~]/.test(c.ch) || c.n.parentNode !== p) {
+        c.n.parentNode.before(document.createElement('br'));
+        continue;
+      }
+      p.insertBefore(document.createElement('br'), c.i ? c.n.splitText(c.i) : c.n);
+    }
   }
   _slip(e) {
     const b = this.heart.getBoundingClientRect(),
@@ -437,7 +481,7 @@ export class Scroll {
     g.roundRect(...a, 2.5);
     g.fill();
     g.fillStyle = '#fbf3e6';
-    g.font = `700 ${a[2] * 0.6}px "Songti SC","Noto Serif SC","Noto Serif CJK SC",serif`;
+    g.font = `400 ${a[2] * 0.66}px ${TYPE}`;
     g.textAlign = 'center';
     g.textBaseline = 'middle';
     g.fillText('E', a[0] + a[2] / 2, a[1] + a[3] * 0.3);

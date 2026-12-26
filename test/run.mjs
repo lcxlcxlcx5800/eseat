@@ -35,6 +35,7 @@ try {
   await run('召鹤换车，拉帘子', 'app.mjs', './cranes.mjs');
   fresh();
   await run('换放法：名签、立轴、再换回车窗', 'app.mjs', './forms.mjs');
+  await run('云上的字', 'cloud.mjs');
   await run('网页上当场试', 'page.mjs');
   await run('窗外连开五个小时', 'soak.mjs');
   console.log('\n全部通过');

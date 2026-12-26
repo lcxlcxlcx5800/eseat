@@ -1,6 +1,7 @@
 // 列车长：会话里发生什么，窗外就发生什么。
 import { hash } from './audio.js';
 import { sign, how, doing } from './words.js';
+import { TYPE } from './type.js';
 const MIN = 60e3,
   clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x)),
   ease = (k, dt) => 1 - Math.exp(-dt * k);
@@ -108,6 +109,7 @@ export class Conductor {
     if (from === null && !this.once) {
       this.once = true;
       this.build(s);
+      if (!this.solo) sc.haze = 1.5; // 开场：云散开，露出山来
       return;
     }
     this.busy = true;
@@ -172,7 +174,7 @@ export class Conductor {
     if (!fresh) {
       sc.settle();
       sc.wait = (now - s.since) / 1000;
-      sc.mist = clamp((now - s.since - 3 * MIN) / (22 * MIN)) * 0.8;
+      sc.haze = clamp((now - s.since - 3 * MIN) / (22 * MIN)) * 0.8;
     }
   }
   mark(e, x, z = 0) {
@@ -294,7 +296,7 @@ export class Conductor {
   _drive(s, sc, now) {
     if (!s || s.state === 'idle') {
       sc.vT = 9 * this.calm;
-      sc.mistT = 0;
+      sc.hazeT = this.shy ? 1.2 : 0;
       if (sc.mode !== 'run' && sc.mode !== 'brake') sc.depart();
       return;
     }
@@ -315,7 +317,7 @@ export class Conductor {
       if (sc.sea && now > this.webUntil) sc.coast(false);
       if (this.errAt && now - this.errAt > 15e3) this.rainAmt = clamp(this.rainAmt - 0.011);
       sc.rainT = this.rainAmt;
-      sc.mistT = 0;
+      sc.hazeT = 0;
       const T = s.turns[s.turns.length - 1],
         run = T ? now - T.t0 : 0,
         k = Math.floor(run / (40 * MIN));
@@ -325,7 +327,7 @@ export class Conductor {
       }
     } else {
       const w = now - s.since;
-      sc.mistT = clamp((w - 3 * MIN) / (22 * MIN)) * 0.8;
+      sc.hazeT = clamp((w - 3 * MIN) / (22 * MIN)) * 0.8;
       sc.rainT = 0;
       if (sc.mode === 'run' && !sc.sta && !sc.sig) s.state === 'wait' ? sc.arrive(sign(s)) : sc.halt();
     }
@@ -402,12 +404,18 @@ export class Conductor {
       g.setTransform(1, 0, 0, 1, 0, 0);
       g.textBaseline = 'alphabetic';
       g.textAlign = 'left';
-      g.fillStyle = 'rgba(244,216,158,.96)';
-      g.font = '400 127px Didot,"Bodoni 72","Bodoni Moda","Playfair Display","Songti SC",serif';
-      g.fillText(t, 80, H * 0.5 + 80);
-      g.fillStyle = 'rgba(244,216,158,.88)';
-      g.font = '400 32px WenKai,"LXGW WenKai","Kaiti SC",serif';
-      g.fillText(l.length > 17 ? l.slice(0, 16) + '…' : l, 87, H * 0.5 - 50);
+      const T = s.turns[s.turns.length - 1],
+        line = (t, y, px, a, sp) => {
+          g.font = `400 ${px}px ${TYPE}`;
+          g.letterSpacing = px * sp + 'px';
+          g.fillStyle = `rgba(244,216,158,${a})`;
+          g.fillText(t, 78, y);
+        },
+        fit = (t, n) => (t.length > n ? t.slice(0, n - 1) + '…' : t);
+      line(fit(l, 17), H * 0.5 - 56, 31, 0.92, 0.1);
+      line(t, H * 0.5 + 62, 124, 0.97, 0.01);
+      line(`${fit(s.title, 14)}${T ? `　走了${how(now - T.t0)}` : ''}`, H * 0.5 + 128, 22, 0.6, 0.09);
+      g.letterSpacing = '0px';
     });
   }
   // 远处一起飞的鹤，是别的会话；有事的那只会飞到窗边

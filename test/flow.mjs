@@ -311,6 +311,20 @@ export default async ({ p, st, fs, path, assert, TMP, HOME, calls, sleep, log, s
   log('存图', pic, st.log.filter((l) => l.startsWith('reveal')).pop());
   assert.equal(pic.length, 1);
   fs.copyFileSync(`${HOME}/Pictures/E席/${pic[0]}`, path.join(TMP, 'saved.png'));
+  // 题名是一长串英文，窗口又换了高矮，字也都在框里
+  await p.evaluate(() => {
+    eseat.scroll.cur.title = 'login-refactor';
+    eseat.scroll.lay();
+  });
+  for (const height of [415, 640]) {
+    await p.setViewportSize({ width: 1496, height });
+    await sleep(900);
+    const [over, fs] = await p.evaluate(() => {
+      const n = document.querySelector('.name');
+      return [n.scrollHeight - n.clientHeight, parseFloat(getComputedStyle(n).fontSize)];
+    });
+    assert(over < 2 && fs > 14, `题名伸出框外 ${height} ${over} ${fs}`);
+  }
   await p.keyboard.press('Escape');
   await sleep(3200);
   assert.equal(await p.evaluate('eseat.scroll.on'), false);

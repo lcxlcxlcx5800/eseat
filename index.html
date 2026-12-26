@@ -5,7 +5,7 @@
     <title>E席</title>
     <meta
       name="claude:search"
-      content="一扇放在桌面上的列车车窗，窗外是泥金和水墨画成的风景，由本机正在跑的Claude Code、Codex和Antigravity会话实时画出来。鼠标靠近玻璃起雾显字，可以在雾上写字回复会话，往回拖能看到它刚才做过的事，跑完展开成一幅横卷。可装成Mac App。别名：agent状态挂件、车窗小组件、列车窗外、泥金横卷、桌面风景。"
+      content="一扇放在桌面上的列车车窗，窗外是泥金和水墨画成的风景，由本机正在跑的Claude Code、Codex和Antigravity会话实时画出来。鼠标凑近，云从画边伸进来，把会话在做的事题在云上；直接打字就能在云上写回话，往回拖能看到它刚才做过的事，跑完展开成一幅横卷。可装成Mac App。别名：agent状态挂件、车窗小组件、列车窗外、泥金横卷、桌面风景。"
     />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <script type="application/json" id="claude-artifacts-manifest">
@@ -13,26 +13,17 @@
     </script>
     <script>
       {
-        // 装好的窗口一打开就是透明的；网页里才去取备用字体（Mac自带宋体和Didot，用不着）
-        let app = false;
+        // 装好的窗口一打开就是透明的
         try {
-          app = localStorage.getItem('eseat.app') === '1';
+          if (localStorage.getItem('eseat.app') === '1') document.documentElement.classList.add('app');
         } catch {}
-        if (app) document.documentElement.classList.add('app');
-        else
-          document.head.append(
-            Object.assign(document.createElement('link'), {
-              rel: 'stylesheet',
-              href: 'https://fonts.googleapis.com/css2?family=Bodoni+Moda:opsz,wght@28,400&family=Noto+Serif+SC:wght@500;700&display=swap',
-            }),
-          );
       }
     </script>
-    <link rel="preload" href="font/WenKai.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="font/Zhuque.woff2" as="font" type="font/woff2" crossorigin />
     <style>
       @font-face {
-        font-family: WenKai;
-        src: url(font/WenKai.woff2) format('woff2');
+        font-family: Zhuque;
+        src: url(font/Zhuque.woff2) format('woff2');
         font-display: swap;
       }
       @property --room {
@@ -75,8 +66,8 @@
           --hot 1.6s,
           --rim 1.6s;
         --zhu: #b23a2b;
-        --song: 'Songti SC', 'STSong', 'Noto Serif SC', 'Noto Serif CJK SC', serif;
-        --kai: WenKai, 'LXGW WenKai', 'Kaiti SC', STKaiti, 'Songti SC', serif;
+        --zi: Zhuque, 'Zhuque Fangsong', STFangsong, 'Songti SC', 'Noto Serif SC', 'Noto Serif CJK SC', serif;
+        font-synthesis: none; /* 只有一种粗细，要重就描一圈，不要假粗体 */
       }
       * {
         box-sizing: border-box;
@@ -90,10 +81,9 @@
       }
       body {
         margin: 0;
-        font: 18px/1.8 var(--kai);
+        font: 18px/1.8 var(--zi);
         color: var(--ink);
         background: var(--room);
-        -webkit-font-smoothing: antialiased;
         overflow-x: clip;
       }
       button {
@@ -203,41 +193,44 @@
         outline: none;
         color: transparent;
         caret-color: transparent;
-        font-family: var(--kai);
+        font-family: var(--zi);
         line-height: 1;
         overflow: hidden;
         opacity: 0.011;
         pointer-events: none;
         translate: -100% -50%;
       }
-      #bead {
-        position: absolute;
-        z-index: 3;
-        --z: 8px;
-        width: var(--z);
-        height: calc(var(--z) * 1.42);
-        translate: 0 -50%;
-        border-radius: 50% 50% 50% 50%/64% 64% 36% 36%;
-        background: radial-gradient(
-          circle at 34% 34%,
-          rgba(255, 255, 255, 0.95) 0 14%,
-          rgba(255, 255, 255, 0.32) 34%,
-          rgba(12, 24, 56, 0.42) 74%,
-          rgba(255, 255, 255, 0.4)
-        );
-        opacity: 0;
-        pointer-events: none;
-        animation: bead 1.15s infinite;
+      /* 标题写在一道云上，和窗里的题字一个样 */
+      .yun {
+        --e: 9px;
+        position: relative;
+        display: inline-block;
+        margin: 0;
+        padding: 0.62em calc(2.2em + 70px) 0.66em 0.8em;
+        font: 400 clamp(23px, 2.7vw, 30px)/1.3 var(--zi);
+        letter-spacing: 0.14em;
+        background:
+          radial-gradient(50% 50%, color-mix(in srgb, var(--rim) 85%, transparent), transparent) 64% 0/78% 2.6px
+            no-repeat,
+          radial-gradient(50% 50%, color-mix(in srgb, var(--rim) 70%, transparent), transparent) 72% 100%/52% 2.4px
+            no-repeat;
       }
-      @keyframes bead {
-        0%,
-        58% {
-          filter: none;
-        }
-        66%,
-        92% {
-          filter: opacity(0.12);
-        }
+      .yun::before,
+      .yun::after {
+        content: '';
+        position: absolute;
+        inset: var(--e) 70px var(--e) 0;
+        border: 1.2px solid var(--rim);
+        border-left: 0;
+        border-radius: 0 9em 9em 0;
+        -webkit-mask: linear-gradient(90deg, rgba(0, 0, 0, 0.12), #000 62%);
+        mask: linear-gradient(90deg, rgba(0, 0, 0, 0.12), #000 62%);
+        pointer-events: none;
+      }
+      .yun::after {
+        inset: calc(var(--e) + 5px) 75px calc(var(--e) + 5px) 0;
+        border-width: 0.8px;
+        opacity: 0.55;
       }
       .writing {
         cursor: text;
@@ -258,7 +251,8 @@
         height: max(21px, calc(var(--s, 1) * 22px));
         display: grid;
         place-items: center;
-        font: 700 max(13px, calc(var(--s, 1) * 14px))/1 var(--song);
+        font: 400 max(16px, calc(var(--s, 1) * 16.8px))/1 var(--zi);
+        -webkit-text-stroke: 0.033em;
         color: #fbeee0;
         background: var(--zhu);
         border-radius: 2.5px;
@@ -337,7 +331,7 @@
         display: grid;
         justify-items: center;
         gap: calc(var(--s, 1) * 8px);
-        font: 400 calc(var(--s, 1) * 20px) / 1.22 var(--kai);
+        font: 400 calc(var(--s, 1) * 20px) / 1.22 var(--zi);
         color: #221c1a;
         background: linear-gradient(#f4e7c6, #efdfb8 55%, #e4cf9d);
         clip-path: polygon(16% 0, 84% 0, 100% 3.6%, 100% 100%, 0 100%, 0 3.6%);
@@ -361,7 +355,8 @@
         height: calc(var(--s, 1) * 17px);
         display: grid;
         place-items: center;
-        font: 700 calc(var(--s, 1) * 12px) / 1 var(--song);
+        font: 400 calc(var(--s, 1) * 13px) / 1 var(--zi);
+        -webkit-text-stroke: 0.033em;
         color: #fbf1e2;
         background: #b8352a;
         border-radius: 2px;
@@ -383,7 +378,7 @@
         translate: -50% 0;
         padding: calc(var(--s, 1) * 9px) calc(var(--s, 1) * 44px);
         white-space: nowrap;
-        font: 400 max(13px, calc(var(--s, 1) * 14.5px)) / 1.3 var(--kai);
+        font: 400 max(13px, calc(var(--s, 1) * 14.5px)) / 1.3 var(--zi);
         letter-spacing: 0.12em;
         color: #f0d8a2;
         background: radial-gradient(closest-side, #14234a 55%, #14234a00);
@@ -594,7 +589,8 @@
       .name {
         margin: 0;
         white-space: nowrap;
-        font: 700 26px/1.3 var(--song);
+        font: 400 26px/1.3 var(--zi);
+        font-size: min(29px, var(--sh) * 0.108, (var(--sh) * 0.85 - 34px) / var(--nw, 5)); /* --nw：题名有几个字长 */
         letter-spacing: 0.16em;
         padding: 14px 5px 9px;
         border: 1px solid var(--pl);
@@ -621,7 +617,7 @@
       }
       .words p {
         margin: 0;
-        font: 400 calc(var(--cw) * 0.62)/var(--cw) var(--kai);
+        font: 400 calc(var(--cw) * 0.62)/var(--cw) var(--zi);
         letter-spacing: 0.05em;
       }
       .words b {
@@ -647,14 +643,15 @@
         height: 44px;
         background: var(--zhu);
         color: #fbf3e6;
-        font: 700 14.5px/1.34 var(--song);
+        font: 400 16.5px/1.22 var(--zi);
+        -webkit-text-stroke: 0.033em;
         border-radius: 2.5px;
         filter: url(#carve);
         writing-mode: horizontal-tb;
         text-align: center;
       }
       .no {
-        font: 400 13px/1.4 var(--kai);
+        font: 400 13px/1.4 var(--zi);
         opacity: 0.72;
         letter-spacing: 0.14em;
       }
@@ -668,7 +665,7 @@
         height: calc(var(--pad) - 11px);
         justify-content: center;
         align-items: center;
-        font: 400 15px/1 var(--kai);
+        font: 400 15px/1 var(--zi);
         letter-spacing: 0.12em;
         color: var(--hc);
       }
@@ -715,7 +712,7 @@
         box-shadow:
           0 0 0 1px rgba(222, 186, 116, 0.62),
           0 5px 14px rgba(5, 9, 24, 0.38);
-        font: 400 15.5px/1.4 var(--kai);
+        font: 400 15.5px/1.4 var(--zi);
         padding: 12px 5px;
         max-height: 90%;
         opacity: 0;
@@ -801,7 +798,8 @@
         translate: -50% 0;
         display: grid;
         place-items: center;
-        font: 700 calc(var(--k) * 12px) / 1 var(--song);
+        font: 400 calc(var(--k) * 13px) / 1 var(--zi);
+        -webkit-text-stroke: 0.033em;
         color: #fbf1e2;
         background: #b8352a;
         border-radius: 2px;
@@ -930,7 +928,7 @@
         overflow: hidden;
         text-overflow: ellipsis;
         white-space: nowrap;
-        font: 400 15px/29px var(--kai);
+        font: 400 15px/29px var(--zi);
         letter-spacing: 0.05em;
         color: #221c1a;
         background: linear-gradient(#f6ebcd, #e6d1a0);
@@ -970,7 +968,7 @@
         display: flex;
         flex-direction: column;
         color: #221c1a;
-        font-family: var(--kai);
+        font-family: var(--zi);
         background: linear-gradient(#f6ebcd, #efdfb8 60%, #e8d4a4);
       }
       #zhou .gold {
@@ -1040,7 +1038,7 @@
         resize: none;
         outline: none;
         background: none;
-        font: 400 18px/27px var(--kai);
+        font: 400 18px/27px var(--zi);
         color: #1a2850;
         caret-color: #b8352a;
         -webkit-text-stroke: 0.3px;
@@ -1066,7 +1064,8 @@
         border-radius: 3px;
         background: #b8352a;
         color: #fbf1e2;
-        font: 700 17px/1 var(--song);
+        font: 400 19.8px/1 var(--zi);
+        -webkit-text-stroke: 0.033em;
         filter: url(#carve);
         transition: scale 0.25s;
       }
@@ -1078,7 +1077,7 @@
         bottom: 11px;
         width: 34px;
         height: 34px;
-        font-size: 22px;
+        font-size: 26px;
         rotate: -9deg;
         opacity: 0;
         scale: 2;
@@ -1263,8 +1262,7 @@
                 aria-label="写给这个会话的话"
                 spellcheck="false"
                 autocomplete="off"
-              ></textarea
-              ><i id="bead"></i>
+              ></textarea>
               <div id="shade" class="keep">
                 <u id="hang"></u>
                 <div id="rest"><b>请勿打扰</b><i>歇</i></div>
@@ -1403,10 +1401,12 @@
           padding-top: clamp(46px, 9vh, 92px);
           padding-bottom: clamp(40px, 7vh, 72px);
         }
-        h1 {
-          margin: 0;
-          font: 700 clamp(42px, 6.4vw, 70px)/1.05 var(--song);
-          letter-spacing: 0.1em;
+        h1.yun {
+          --e: 11px;
+          padding: 0.42em calc(0.9em + 70px) 0.44em 0.5em;
+          font-size: clamp(42px, 6vw, 66px);
+          line-height: 1.1;
+          letter-spacing: 0.12em;
         }
         .intro p {
           margin: 20px 0 0;
@@ -1420,7 +1420,7 @@
           justify-items: start;
         }
         .go button {
-          font: 400 20px/1.2 var(--kai);
+          font: 400 20px/1.2 var(--zi);
           letter-spacing: 0.12em;
           color: #fbeee0;
           background: var(--zhu);
@@ -1432,7 +1432,7 @@
           background: #c4442f;
         }
         .go a {
-          font: 400 20px/1.2 var(--kai);
+          font: 400 20px/1.2 var(--zi);
           letter-spacing: 0.12em;
           text-decoration: none;
           color: #fbeee0;
@@ -1481,13 +1481,13 @@
       <p
         id="cap"
         class="web"
-        data-d="这是一趟演示列车。点一个词，看窗外怎么变；鼠标凑近玻璃，看它在做什么；指到天上，换一趟车。"
+        data-d="这是一趟演示列车。点一个词，看窗外怎么变；鼠标凑近，看它在做什么；指到天上，换一趟车。"
       >
-        这是一趟演示列车。点一个词，看窗外怎么变；鼠标凑近玻璃，看它在做什么；指到天上，换一趟车。
+        这是一趟演示列车。点一个词，看窗外怎么变；鼠标凑近，看它在做什么；指到天上，换一趟车。
       </p>
       <section class="web intro">
         <div>
-          <h1>E席</h1>
+          <h1 class="yun">E席</h1>
           <p>
             每个Claude
             Code、Codex、Antigravity会话都是一趟车。它在做什么，窗外就是什么风景；它停下来等你，车就停在一座小站。
@@ -1515,7 +1515,7 @@
           padding-bottom: clamp(30px, 5vh, 56px);
         }
         .lead {
-          margin: 12px 0 0;
+          margin: 16px 0 0;
           color: var(--soft);
           font-size: 17px;
           line-height: 1.7;
@@ -1539,7 +1539,7 @@
           content: '正放着';
           margin-left: 10px;
           padding: 1px 6px 2px;
-          font: 400 13px/1.3 var(--kai);
+          font: 400 13px/1.3 var(--zi);
           letter-spacing: 0.05em;
           color: #fbeee0;
           background: var(--zhu);
@@ -1562,7 +1562,7 @@
             0 10px 26px rgba(3, 6, 18, 0.45);
         }
         #where button {
-          font: 400 17px/1 var(--kai);
+          font: 400 17px/1 var(--zi);
           letter-spacing: 0.1em;
           padding: 11px 13px 12px;
           color: #a9b4d2;
@@ -1593,30 +1593,6 @@
             0 0 16px var(--room);
           color: var(--ink);
         }
-        .forms,
-        .views,
-        .hands,
-        .end {
-          position: relative;
-        }
-        .forms::before,
-        .views::before,
-        .hands::before,
-        .end::before {
-          content: '';
-          position: absolute;
-          top: 0;
-          left: max(5vw, 22px);
-          right: max(5vw, 22px);
-          height: 4px;
-          border-top: 1px solid var(--line);
-          border-bottom: 1px solid var(--line);
-        }
-        h2.t {
-          margin: 0;
-          font: 700 clamp(23px, 3vw, 32px)/1.3 var(--song);
-          letter-spacing: 0.12em;
-        }
         .papers {
           display: grid;
           grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -1633,7 +1609,7 @@
         }
         .papers b {
           display: block;
-          font: 400 20px/1.6 var(--kai);
+          font: 400 20px/1.6 var(--zi);
           color: var(--ink);
         }
         .prints {
@@ -1677,7 +1653,7 @@
           margin-top: 12px;
         }
         .prints b {
-          font: 400 21px/1.4 var(--kai);
+          font: 400 21px/1.4 var(--zi);
           letter-spacing: 0.1em;
         }
         .prints small {
@@ -1720,7 +1696,7 @@
         }
       </style>
       <section class="web forms">
-        <h2 class="t">放在哪儿</h2>
+        <h2 class="yun">放在哪儿</h2>
         <p class="lead">四种放法，随时换。点一张，这一页就换成那样。</p>
         <div class="prints" id="forms">
           <button data-f="pane" aria-pressed="true">
@@ -1760,14 +1736,14 @@
       </section>
 
       <section class="web views">
-        <h2 class="t">一扇窗，四种纸</h2>
+        <h2 class="yun">一扇窗，四种纸</h2>
         <ul class="papers">
           <li><b>夜里</b>磁青纸，泥金。金线会随你的手反光。</li>
           <li><b>破晓、入暮</b>金笺，墨线。一轮红日，一枚银月。</li>
           <li><b>白天</b>宣纸，水墨。春天点花，夏天青绿，秋天赭石。</li>
           <li><b>将明未明</b>黛紫。只有二十来分钟。</li>
         </ul>
-        <h2 class="t">沿途十景</h2>
+        <h2 class="yun">沿途十景</h2>
         <div class="prints" id="prints"></div>
       </section>
 
@@ -1906,11 +1882,11 @@
         }
       </style>
       <section class="web hands">
-        <h2 class="t">怎么用</h2>
+        <h2 class="yun">怎么用</h2>
         <dl>
           <div>
             <dt>凑近</dt>
-            <dd>玻璃在手边起雾，雾里浮出字：它是谁，走了多久，正在做什么。移开就散。</dd>
+            <dd>云从画边伸进来，字题在云上：它是谁，走了多久，正在做什么。移开，云就散。</dd>
           </div>
           <div>
             <dt>指到天上</dt>
@@ -1921,7 +1897,7 @@
           </div>
           <div>
             <dt>按住，写一句</dt>
-            <dd>整面玻璃蒙上雾，直接打字，像用手指写在窗上。回车寄给那个会话，车接着开。</dd>
+            <dd>直接打字，写到哪儿，云就长到哪儿。回车，字化成金屑，顺着窗外的电线寄给那个会话，车接着开。</dd>
           </div>
           <div>
             <dt>往回拖</dt>

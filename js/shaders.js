@@ -4,7 +4,7 @@ const HEAD = `#version 300 es
 precision highp float;
 precision highp int;
 precision highp sampler2D;
-uniform float uA, uYh, uF, uHc, uT, uNight, uXR, uGd;
+uniform float uA, uYh, uF, uHc, uT, uNight, uXR, uGd, uLeaf;
 uniform vec3 uPt; // uGd: 0墨 1金；uPt: 光照过来的地方和强弱
 #define XC (uXR * .5)
 uniform vec3 K[24];
@@ -56,6 +56,31 @@ vec3 pen(vec2 p) {
   vec3 ink = mix(K[17], K[18], smoothstep(.34, .70, n) * .8);
   return gd < .004 ? ink : mix(ink, aur(p, n, K[17], K[18]), gd);
 }
+float dust(vec2 p, float dens) { // 洒金：疏密随云走，每一片朝向不同，光扫到时亮一下
+  float a = 0.;
+  for (int k = 0; k < 3; k++) {
+    float s = k == 0 ? 74. : k == 1 ? 132. : 230.;
+    vec2 g = p * s;
+    ivec2 i = ivec2(floor(g)) + k * 131;
+    vec2 f = fract(g) - .5;
+    float r = h2(i);
+    float th = dens * (k == 0 ? .10 : k == 1 ? .20 : .30);
+    if (r > th) continue;
+    float r2 = h2(i + 77), r3 = h2(i + 191);
+    vec2 of = vec2(r2, r3) * .5 - .25;
+    f -= of;
+    float an = r2 * 6.28;
+    f = mat2(cos(an), -sin(an), sin(an), cos(an)) * f;
+    float R = (k == 0 ? .13 : k == 1 ? .14 : .17) * (.55 + .75 * r3);
+    float m = smoothstep(R, R * .55, max(abs(f.x), abs(f.y) * (1. + r2)));
+    vec2 d = p - uPt.xy;
+    float q = dot(d, vec2(.894, .447));
+    float gl = .42 + .58 * pow(.5 + .5 * cos(r3 * 40. + dot(p, vec2(9., 5.)) + uPt.x * 14. + uT * .25), 6.) +
+               uPt.z * 1.1 * exp(-q * q / .010);
+    a += m * gl * (k == 0 ? 1. : k == 1 ? .85 : .7);
+  }
+  return min(a, 1.4);
+}
 `;
 export const VS_FULL = `#version 300 es
 layout(location = 0) in vec2 q;
@@ -102,31 +127,6 @@ vec3 foil(vec2 p, vec3 c, float am) { // 金笺：一张张金箔接起来，接
     c *= 1. + k * am;
   }
   return c;
-}
-float dust(vec2 p, float dens) { // 洒金：疏密随云走，每一片朝向不同，光扫到时亮一下
-  float a = 0.;
-  for (int k = 0; k < 3; k++) {
-    float s = k == 0 ? 74. : k == 1 ? 132. : 230.;
-    vec2 g = p * s;
-    ivec2 i = ivec2(floor(g)) + k * 131;
-    vec2 f = fract(g) - .5;
-    float r = h2(i);
-    float th = dens * (k == 0 ? .10 : k == 1 ? .20 : .30);
-    if (r > th) continue;
-    float r2 = h2(i + 77), r3 = h2(i + 191);
-    vec2 of = vec2(r2, r3) * .5 - .25;
-    f -= of;
-    float an = r2 * 6.28;
-    f = mat2(cos(an), -sin(an), sin(an), cos(an)) * f;
-    float R = (k == 0 ? .13 : k == 1 ? .14 : .17) * (.55 + .75 * r3);
-    float m = smoothstep(R, R * .55, max(abs(f.x), abs(f.y) * (1. + r2)));
-    vec2 d = p - uPt.xy;
-    float q = dot(d, vec2(.894, .447));
-    float gl = .42 + .58 * pow(.5 + .5 * cos(r3 * 40. + dot(p, vec2(9., 5.)) + uPt.x * 14. + uT * .25), 6.) +
-               uPt.z * 1.1 * exp(-q * q / .010);
-    a += m * gl * (k == 0 ? 1. : k == 1 ? .85 : .7);
-  }
-  return min(a, 1.4);
 }
 vec3 sky(vec2 p) {
   float h = (p.y - uYh) / (uA - uYh),
@@ -682,15 +682,156 @@ void main() {
 }
 `;
 
-// ── 玻璃：雾、字、水珠、倒影 ──
+// ── 霞：从画边横进来的几道云，字写在云上 ──
+export const FS_XIA =
+  HEAD +
+  `
+in vec2 v;
+out vec4 o;
+uniform vec4 uB[24]; // 左端 右端 高低 半厚
+uniform vec4 uC[24]; // 浓淡 是不是一缕
+uniform vec4 uE; // 云根在画的哪一边(0左 1右)，云头伸到哪里，云脚从哪里开始散，散多长
+uniform int uNb;
+uniform float uPx; // 一个像素多大
+uniform float uSo; // 1：画实一点，免得电线杆、山尖从字底下透出来
+float cap(vec2 p, vec4 b) {
+  p.x -= clamp(p.x, min(b.x + b.w, b.y - b.w), b.y - b.w);
+  p.y -= b.z;
+  return length(p) - b.w;
+}
+float wisp(vec2 p, vec4 b) { // 一缕：两头尖
+  vec2 r = vec2((b.y - b.x) * .5, b.w);
+  p = vec2(p.x - (b.x + b.y) * .5, p.y - b.z);
+  float a = length(p / r), q = length(p / (r * r));
+  return a * (a - 1.) / max(q, 1e-4);
+}
+float smin(float a, float b, float k) {
+  float h = max(k - abs(a - b), 0.) / k;
+  return min(a, b) - h * h * k * .25;
+}
+float rule(float d, float w) {
+  return smoothstep(uPx * (w + .75), uPx * max(w - .55, .0), abs(d));
+}
+void main() {
+  o = vec4(0.);
+  float bend = (texture(uN, vec2(v.x * .22, .3)).r - .5) * .012; // 横着看有一点起伏，不抖
+  vec2 w = v + vec2(0., bend);
+  float d = 1e3, A = 0., e = 1e3;
+  for (int i = 0; i < uNb; i++) {
+    if (uC[i].x < .004) continue;
+    float q = uC[i].y > .5 ? wisp(w, uB[i]) : cap(w, uB[i]);
+    if (uC[i].y > .5) e = min(e, q);
+    else d = smin(d, q, .013);
+    A = max(A, uC[i].x);
+  }
+  float D = min(d, e);
+  if (D > .045) discard;
+  float n = texture(uN, v * vec2(1.6, 5.2) + .11).g, m = texture(uN, v * vec2(.7, 1.9) + .53).r;
+  float along = clamp(mix((v.x) / max(uE.y, .01), (uXR - v.x) / max(uXR - uE.y, .01), uE.x), 0., 1.); // 0云根 1云头
+  float foot = smoothstep(uE.z - uE.w, uE.z, w.y + (m - .5) * .016); // 云脚渐渐散开
+  float in_ = smoothstep(uPx * .7, -uPx * .7, d), ie = smoothstep(uPx * .7, -uPx * .7, e);
+  // 底色：夜里是更静的一片天，金笺上是更亮的箔，白天就是留白
+  vec3 lit = mix(mix(vec3(1.), cC, .35), mix(cC, vec3(1.), .16), uLeaf);
+  vec3 c = mix(lit, mix(cT, cM, .42 + .30 * (1. - along)), uGd);
+  c *= 1. + (n - .5) * mix(.022, .09, uGd);
+  float body = in_ * mix(mix(mix(.86, .80, uLeaf), .86, uGd), .965, uSo) * mix(.10, 1., foot);
+  // 由边往里晕一层
+  float rim = exp(min(d, 0.) / mix(.010, .0065, uGd));
+  c = mix(c, mix(K[17], K[18], .7), rim * .20 * uGd * (.3 + .7 * along));
+  c = mix(c, mix(cM, cH, .5) * .97, rim * .34 * (1. - uGd));
+  float a = max(body, ie * mix(.70, .34, uGd));
+  // 勾线：外面一道实，里面再跟两道虚的，像水纹
+  float br = smoothstep(.24, .62, n), l0 = rule(d + uPx * .6, .55) * (.45 + .55 * br),
+        l1 = rule(d + uPx * 7.5, .32) * .46 * br, l2 = rule(d + uPx * 14., .22) * .26 * smoothstep(.40, .70, m);
+  float ln = max(l0, max(l1, l2)) * mix(.16, 1., foot) * mix(.35, 1., smoothstep(.0, .75, along));
+  ln = max(ln, rule(e + uPx * .4, .40) * .7 * br);
+  // 金屑：顺着边洒，散到云外面去
+  float near = exp(-abs(d) / .0085), gl = 0.;
+  if (uGd > .01) gl = dust(v, (.16 + 1.25 * near * (.25 + .75 * along) + .9 * (1. - foot) * in_)) * uGd * smoothstep(.026, .0, D);
+  vec3 gc = mix(K[18], cS, .10);
+  o = vec4(c * a, a);
+  o = mix(o, vec4(gc, 1.), min(gl, 1.) * .78);
+  o.rgb += vec3(1., .90, .66) * max(gl - 1., 0.) * .8;
+  o = mix(o, vec4(pen(v), 1.), ln * mix(.62, .94, uGd));
+  o *= A;
+}
+`;
+// 云上的字：夜里是泥金，从一把金屑里聚起来；白天是墨，从一团湿里收干。散的时候反过来
+export const VS_ROW = `#version 300 es
+layout(location = 0) in vec2 q;
+uniform float uA, uXR;
+uniform vec4 uR, uM; // 画上的位置；图上的位置
+out vec2 v, t;
+void main() {
+  v = uR.xy + q * uR.zw;
+  t = vec2(uM.x + q.x * uM.z, uM.y + (1. - q.y) * uM.w);
+  gl_Position = vec4(v.x / uXR * 2. - 1., v.y / uA * 2. - 1., 0., 1.);
+}
+`;
+export const FS_ROW =
+  HEAD +
+  `
+in vec2 v, t;
+out vec4 o;
+uniform sampler2D uTx; // R笔画 G先后 B早就写好的
+uniform vec4 uR, uM, uG; // uG：写了几秒 散了多少 浓淡 字多大
+uniform vec2 uEm; // 笔尖上那一点：亮多少，第几秒
+float ink(vec2 q) { // 出了这一行就没有字
+  return texture(uTx, q).r * step(uM.y + .0008, q.y) * step(q.y, uM.y + uM.w - .0008) * step(0., q.x);
+}
+void main() {
+  if (uEm.x > 0.) {
+    vec2 d = (v - uR.xy - uR.zw * .5) / (uR.w * .5);
+    float r = length(d), be = .82 + .18 * sin(uEm.y * 5.);
+    float co = smoothstep(.17, .10, r), ha = exp(-r * r * 9.) * (1. - smoothstep(.7, 1., r));
+    vec3 c = mix(cR, vec3(1., .90, .62), uGd);
+    float a = max(co, ha * mix(.16, .42, uGd) * be) * uEm.x;
+    o = vec4(c * a, a * mix(1., .55, uGd));
+    return;
+  }
+  vec3 s = texture(uTx, t).rgb;
+  float p = max(step(.5, s.b), clamp((uG.x - s.g * 3.) / .52, 0., 1.));
+  float q = clamp(uG.y * 1.45 - (v.x - uR.x) / uR.z * .45, 0., 1.);
+  float a;
+  if (p > .999 && q < .001) a = ink(t);
+  else {
+    vec2 k = uM.zw / uR.zw * vec2(1., -1.);
+    float e = (1. - p) * (1. - p), z = q * q;
+    if (uGd > .5) {
+      vec2 f = (texture(uN, v * 7.3).rg - .5) * 1.5 + (texture(uN, v * 21. + .3).gr - .5);
+      vec2 dv = f * (e * .075 + z * .105) + vec2(-e * .012 - z * .055, z * .016 - e * .008);
+      float g = h2(ivec2(gl_FragCoord.xy / 1.6)), kp = min(p * 1.12, 1.) * (1. - q);
+      a = ink(t + dv * k) * smoothstep(g - .15, g + .15, kp * 1.3 - .15);
+    } else {
+      float R = (e * .016 + z * .020), ra = h2(ivec2(gl_FragCoord.xy)) * 6.28;
+      a = 0.;
+      for (int i = 0; i < 12; i++) {
+        float an = ra + float(i) * 2.4, rr = sqrt((float(i) + .5) / 12.) * R;
+        a += ink(t + (vec2(cos(an), sin(an)) * rr + vec2(-z * .02, 0.)) * k);
+      }
+      a = a / 12. * mix(1.5, 1., p) * smoothstep(0., .35, p) * (1. - q) * (1. - q);
+      a = min(a, 1.);
+    }
+  }
+  if (a < .004) discard;
+  float n = texture(uN, v * vec2(1.3, 1.9)).g, g = h2(ivec2(gl_FragCoord.xy));
+  vec2 d = v - uPt.xy;
+  float w = dot(d, vec2(.894, .447)), sw = exp(-w * w / .0060) * uPt.z;
+  vec3 hot = vec3(1., .95, .80) * (1. - p) * .5;
+  vec3 au = mix(K[17], K[18], clamp(.74 + (n - .5) * .62 + sw * .5, 0., 1.)) * (.97 + .07 * g) + vec3(.28, .22, .11) * sw * .6 + hot;
+  vec3 ik = mix(K[17], K[18], .06 + .26 * smoothstep(.40, .72, n));
+  o = vec4(mix(ik, au, uGd), 1.) * a * uG.z;
+}
+`;
+
+// ── 玻璃：水珠、倒影 ──
 export const FS_POST =
   HEAD +
   `
 in vec2 v;
 out vec4 o;
-uniform sampler2D uS, uD, uFm, uWr, uRf;
-uniform float uDrop, uMist, uFade, uFlash, uRa, uGy;
-uniform vec4 uWa;
+uniform sampler2D uS, uD, uRf;
+uniform float uDrop, uFade, uFlash, uRa, uGy;
 vec4 w4(float x) {
   float x2 = x * x, x3 = x2 * x;
   return vec4(-x3 + 3. * x2 - 3. * x + 1., 3. * x3 - 6. * x2 + 4., -3. * x3 + 3. * x2 + 3. * x + 1., x3) / 6.;
@@ -727,36 +868,6 @@ void main() {
   vec3 b3 = bic(uv, 3.), b5 = bic(uv, 5.);
   vec3 hot = max(b3 - vec3(.62, .60, .72), 0.) * uGd;
   c = scr(c, hot * .55 + max(b5 - .60, 0.) * .45 * uGd);
-  vec4 fm = texture(uFm, fu);
-  float n = sn(v * vec2(.62, .69)).g * .6 + texture(uN, v * vec2(1.7, 1.83)).g * .4;
-  float wr = texture(uWr, fu).r * uWa.x;
-  float dens = clamp(max(fm.r, uMist * (.84 + .62 * (n - .5))) * (1. - fm.g), 0., 1.);
-  if (dens > .003 || wr > .003) {
-    float ra = h2(ivec2(gl_FragCoord.xy)) * 6.2832;
-    vec3 fb = vec3(0.);
-    for (int i = 0; i < 10; i++) {
-      float an = ra + float(i) * .6283, rr = .010 + .0046 * float(i);
-      fb += textureLod(uS, clamp(uv + vec2(cos(an) / uXR, sin(an) / uA) * rr, .004, .996), 3.6).rgb;
-    }
-    fb = mix(bic(uv, 5.), fb / 10., .58);
-    fb += max(b5 - .34, 0.) * vec3(.40, .31, .18) * uGd;
-    vec3 veil = mix(mix(mix(cF, cH, .30), vec3(1.), .50), mix(cM, cF, .62), uGd);
-    vec3 fg = mix(fb, veil, (.24 + .40 * dens) * mix(1.18, 1.15, uGd));
-    float mg = h2(ivec2(gl_FragCoord.xy / 1.6) + 91);
-    fg *= .988 + .024 * mg;
-    fg = mix(fg, fg * 1.05, smoothstep(.45, .62, n) * .5);
-    c = mix(c, fb, smoothstep(.02, .46, dens));
-    c = mix(c, fg, smoothstep(.0, .70, dens));
-    float gx =
-              (texture(uWr, fu + vec2(.0012 / uXR, 0.)).r - texture(uWr, fu - vec2(.0012 / uXR, 0.)).r) * uWa.x,
-          gy = (texture(uWr, fu + vec2(0., .0022)).r - texture(uWr, fu - vec2(0., .0022)).r) * uWa.x;
-    vec3 cl = textureLod(uS, clamp(uv + vec2(gx, -gy) * vec2(.0045, .0080), .002, .998), 1.).rgb;
-    vec3 pk = pen(v);
-    cl = mix(mix(cl, K[17], uWa.y), pk * 1.06 + vec3(.05, .04, .02), smoothstep(.2, .8, uGd) * .97);
-    c = mix(c, cl, wr * smoothstep(.02, .26, dens));
-    c = mix(scr(c, vec3(1.) * clamp(gx + gy, 0., 1.) * .12 * dens * (1. - wr)),
-            c * (1. - .34 * clamp(gx + gy, 0., 1.) * dens * (1. - wr)), uGd);
-  }
   if (uRa > .004) {
     vec2 g0 = fu + vec2(-.0036, .0054);
     vec3 r = texture(uRf, fu).rgb +

@@ -1,6 +1,6 @@
 #!/bin/bash
 # 从零重画全部素材，两核大约三分钟。画完写进../art/和../js/atlasmap.js
-# 需要：gcc，python3，pip install cairocffi numpy scipy pillow；灯笼上的字用思源宋体或macOS自带的宋体
+# 需要：gcc，python3，pip install cairocffi numpy scipy pillow；灯笼上的字直接读font里那套，要pillow能认woff2（13可以）
 set -euo pipefail
 cd "$(dirname "$0")"
 mkdir -p out/g out/k

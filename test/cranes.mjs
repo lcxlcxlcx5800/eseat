@@ -33,7 +33,7 @@ export default async ({ p, st, fs, path, assert, HOME, calls, sleep, log, shot }
   let s = await until((s) => s.muster && s.birds.length === s.others.length, '鹤没召齐');
   log('召来', s.birds.map((b) => b[0]).join('、'));
   await shot('x_cranes');
-  // 指着一只，雾里说它在做什么；点它，就换过去
+  // 指着一只，低处的云上说它在做什么；点它，就换过去
   const want = s.birds.find((b) => b[0] !== s.cur);
   await at(want[1], 0.3);
   s = await until((s) => s.point === want[0] && s.mode.startsWith('sky'), '没认出指着哪一只');
@@ -77,9 +77,10 @@ AG(${JSON.stringify(HOME)}, ${JSON.stringify(id)}, ${JSON.stringify(cwd)}, D.dat
   w({ source: 'MODEL', type: 'PLANNER_RESPONSE', content: '写好了，要发吗？' });
   s = await until((s) => s.herald === '写一篇更新日志' && s.birds.length === 1, '到站了没来叫');
   await sleep(3000);
-  assert.equal((await S()).cur, want[0], '只来叫，不替你换');
+  s = await S();
+  assert.equal(s.cur, want[0], '只来叫，不替你换');
   await shot('x_call');
-  await p.mouse.click(g.x + g.width * s.birds[0][1], g.y + g.height * 0.45);
+  await p.mouse.click(g.x + g.width * (await S()).birds[0][1], g.y + g.height * 0.45); // 它一直在飞，点之前再看一眼在哪儿
   s = await until((s) => s.cur === '写一篇更新日志', '点来叫的鹤，没换过去');
   const i = await p.evaluate(() => {
     const s = eseat.con.cur;

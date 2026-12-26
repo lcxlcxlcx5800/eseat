@@ -66,7 +66,21 @@ export function doing(s, now) {
     }[n.k] || `正在用${n.label}`
   );
 }
-// 雾里要写的那几行
+// 云上的题字：先是最要紧的一句，再一行小字。话和话之间空一格，不用标点
+export function verse(s, now) {
+  const T = s.turns[s.turns.length - 1] || { t0: now },
+    d = now - s.since,
+    ago = d < 60e3 ? '刚刚' : how(d) + '前';
+  if (s.state === 'run') {
+    const r = now - T.t0;
+    return [s.title, `${r < 60e3 ? '刚出发' : `走了${how(r)}`}　${doing(s, now)}`];
+  }
+  if (s.state === 'wait') return [last(T.final, 30) || '跑完了，没有留话', d < 60e3 ? '刚到站' : `到了${how(d)}`];
+  if (s.state === 'ask') return [last(s.now?.q, 30) || '有件事要你定', `${s.title}　${ago}停下来问你`];
+  if (s.state === 'err') return [say(s, now)[1], `${s.title}　${ago}停在红灯前`];
+  return [s.title, '已经收车'];
+}
+// 念出来的那几句（读屏用）
 export function say(s, now) {
   const T = s.turns[s.turns.length - 1] || { t0: now },
     L = [s.title];
