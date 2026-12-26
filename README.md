@@ -1,4 +1,4 @@
-<p align="center"><img src="readme/window.webp" width="100%" alt="E席的车窗。雪夜里亮着灯的村子向后退去；鼠标移上来，玻璃起雾，浮出金字“重构登录页，走了四十七分钟，正在改LoginForm.tsx”；车进隧道，窗上映出计时、台灯和一只睡着的猫；出隧道天亮，富士山从泥金变成金笺，再变成水墨；鼠标指到天上，三只鹤衔着名签飞近，点一下“换一版图标”，就换到那趟车；入夜，车停在小站，有人撑着红伞在等；最后往下一拽流苏，靛青帘子落下来，挂着一张“请勿打扰”"></p>
+<p align="center"><img src="readme/window.webp" width="100%" alt="E席的车窗。雪夜里亮着灯的村子向后退去；鼠标移上来，云从画边伸进来，金屑聚成字“重构登录页，走了四十七分钟，正在改LoginForm.tsx”；车进隧道，窗上映出计时、台灯和一只睡着的猫；出隧道天亮，富士山从泥金变成金笺，再变成水墨；鼠标指到天上，三只鹤衔着名签飞近，点一下“换一版图标”，就换到那趟车；入夜，车停在小站，有人撑着红伞在等；在云上写一句“旧的也留着，放进old文件夹”，字化成金屑，落到电线上走了，车接着开；最后往下一拽流苏，靛青帘子落下来，挂着一张“请勿打扰”"></p>
 
 <h1><picture><source media="(prefers-color-scheme: dark)" srcset="readme/title-dark.svg"><img src="readme/title-light.svg" alt="E席"></picture></h1>
 
@@ -9,7 +9,6 @@ E席是Mac上的一扇车窗：放在桌面一角，挂在屏幕顶上，或者�
 [放在哪儿](#where)　[怎么用](#use)　[装到自己的Mac上](#install)　[仓库里有什么](#inside)
 
 <br>
-<picture><img src="readme/rule.svg" width="100%" height="6" alt=""></picture>
 <h3 id="papers"><picture><source media="(prefers-color-scheme: dark)" srcset="readme/papers-dark.svg"><img src="readme/papers-light.svg" alt="一扇窗，四种纸"></picture></h3>
 
 <img src="readme/screen.webp" width="100%" alt="一架四曲屏风，同一片雪野和富士山画在四种纸上：夜里磁青泥金，将明未明是黛紫，破晓金笺上一轮红日，白天水墨">
@@ -24,7 +23,6 @@ E席是Mac上的一扇车窗：放在桌面一角，挂在屏幕顶上，或者�
 </table>
 
 <br>
-<picture><img src="readme/rule.svg" width="100%" height="6" alt=""></picture>
 <h3 id="ten"><picture><source media="(prefers-color-scheme: dark)" srcset="readme/ten-dark.svg"><img src="readme/ten-light.svg" alt="沿途十景"></picture></h3>
 
 <table>
@@ -51,7 +49,6 @@ E席是Mac上的一扇车窗：放在桌面一角，挂在屏幕顶上，或者�
 </table>
 
 <br>
-<picture><img src="readme/rule.svg" width="100%" height="6" alt=""></picture>
 <h3 id="where"><picture><source media="(prefers-color-scheme: dark)" srcset="readme/where-dark.svg"><img src="readme/where-light.svg" alt="放在哪儿"></picture></h3>
 
 <table>
@@ -70,17 +67,16 @@ E席是Mac上的一扇车窗：放在桌面一角，挂在屏幕顶上，或者�
 ⌥⇧E在哪儿都管用：车窗收起或唤出，名签直接展开最该看的那一幅。
 
 <br>
-<picture><img src="readme/rule.svg" width="100%" height="6" alt=""></picture>
 <h3 id="use"><picture><source media="(prefers-color-scheme: dark)" srcset="readme/use-dark.svg"><img src="readme/use-light.svg" alt="怎么用"></picture></h3>
 
 <table>
 <tr>
-<td width="50%" valign="top"><img src="readme/hover.webp" alt="雪夜，玻璃上一团雾，浮出金字：重构登录页，走了四十七分钟，正在改LoginForm.tsx"><br><b>凑近</b><br>玻璃在手边起雾，雾里浮出字：它是谁，走了多久，正在做什么。移开就散。</td>
-<td width="50%" valign="top"><img src="readme/cranes.webp" alt="金笺天色里三只鹤排成一行，各衔一张名签：给接口补测试，审一遍改动，换一版图标。雾里写着：Antigravity，走了五分钟，正在改home.svg"><br><b>指到天上，换一趟车</b><br>别的会话是远处的鹤。鼠标指到天上，它们就衔着名签飞近；指住哪只，雾里写出它在做什么；点它，车窗就换过去。两指上下滑也行。<br>签头一个字是来历：克是Claude Code，典是Codex，浮是Antigravity。签尾盖了朱印的，在等你。</td>
+<td width="50%" valign="top"><img src="readme/hover.webp" alt="雪夜，一道金线勾的云从右边伸进来，上面题着：重构登录页，走了四十七分钟，正在改LoginForm.tsx"><br><b>凑近</b><br>云从画边伸进来，字题在云上：它是谁，走了多久，正在做什么。夜里是金屑聚成的，白天是墨。移开，云就散。换了一趟车，它会自己先报一声名字。</td>
+<td width="50%" valign="top"><img src="readme/cranes.webp" alt="金笺天色里三只鹤排成一行，各衔一张名签：给接口补测试，审一遍改动，换一版图标。低处的云上写着：Antigravity，走了五分钟，正在改home.svg"><br><b>指到天上，换一趟车</b><br>别的会话是远处的鹤。鼠标指到天上，它们就衔着名签飞近；指住哪只，低处的云上就写出它在做什么；点它，车窗就换过去。两指上下滑也行。<br>签头一个字是来历：克是Claude Code，典是Codex，浮是Antigravity。签尾盖了朱印的，在等你。</td>
 </tr>
 <tr>
-<td valign="top"><img src="readme/write.webp" alt="白天，整面玻璃蒙上雾，墨字写着：按文档那边改，改完跑一遍全部测试"><br><b>写一句</b><br>直接打字，像用手指写在窗上。回车寄给Orca里的那个会话，车接着开。认不准是哪个终端就不寄，把字抄到剪贴板。</td>
-<td valign="top"><img src="readme/back.webp" alt="夏天的青绿山水，往回拖到十点四十分，雾里写着：改了checkout.test.ts"><br><b>往回拖</b><br>两指横划，风景倒着走。改过的文件、跑过的命令、出过的错，按先后一处处回来。</td>
+<td valign="top"><img src="readme/write.webp" alt="白天，云上用墨写着：按文档那边改，改完跑一遍全部测试；笔尖是一点朱砂"><br><b>写一句</b><br>直接打字，写到哪儿，云就长到哪儿。回车，字化成金屑，落到窗外的电线上，寄给Orca里的那个会话，车接着开。认不准是哪个终端就不寄，把字抄到剪贴板。</td>
+<td valign="top"><img src="readme/back.webp" alt="夏天的青绿山水，往回拖到十点四十四分，云上写着：改了Sidebar.tsx"><br><b>往回拖</b><br>两指横划，风景倒着走。改过的文件、跑过的命令、出过的错，按先后一处处回来。</td>
 </tr>
 <tr>
 <td valign="top"><img src="readme/shade.webp" alt="秋天的田野，顶上的靛青帘子拉下来一截，金线绣着麻叶纹，底下垂着红流苏"><br><b>拉下帘子</b><br>勿扰。顶上垂着一截流苏，往下一拽，帘子就放下来：画面停住，铃声和通知也不响。</td>
@@ -98,11 +94,11 @@ E席是Mac上的一扇车窗：放在桌面一角，挂在屏幕顶上，或者�
 
 - **月亮是上下文**。满月是刚开始，越细剩得越少，压缩完又圆了。
 - **远处的鹤是别的会话**。几只在飞，就是几个在跑。
+- **停站久了，云会围上来**，只留出中间等着的那个人。你一回话，云就散开。
 - **朱印上的字是它的状态**：行、隧、到、问、停、闲。
 - **每个项目有自己的到站旋律**，听熟了不用抬头。
 
 <br>
-<picture><img src="readme/rule.svg" width="100%" height="6" alt=""></picture>
 <h3 id="install"><picture><source media="(prefers-color-scheme: dark)" srcset="readme/install-dark.svg"><img src="readme/install-light.svg" alt="装到自己的Mac上"></picture></h3>
 
 不需要Claude，也不用编译。三种装法，挑一种。
@@ -188,7 +184,6 @@ curl -fsSL https://raw.githubusercontent.com/lcxlcxlcx5800/eseat/main/install.sh
 **有一处看不出来。** 弹窗里等你批准的那一下，日志里不写，窗外会一直像在跑。
 
 <br>
-<picture><img src="readme/rule.svg" width="100%" height="6" alt=""></picture>
 <h3 id="inside"><picture><source media="(prefers-color-scheme: dark)" srcset="readme/inside-dark.svg"><img src="readme/inside-light.svg" alt="仓库里有什么"></picture></h3>
 
 没有框架，没有打包。山是C程序顺着坡一笔笔排出来的线，屋舍是用尺子画的界画，树、鹤和撑伞的人是Python画的，颜色和金光在着色器里现上。
@@ -198,7 +193,8 @@ curl -fsSL https://raw.githubusercontent.com/lcxlcxlcx5800/eseat/main/install.sh
 | `index.html` | 页面和样式。装好以后只剩窗、签和画 |
 | `js/scene.js` | 窗外的世界：村子、林子、海、车站、天气，按里程生成，往回拖还是原样 |
 | `js/shaders.js`、`js/palette.js` | 四种纸，泥金和水墨，四季的颜色 |
-| `js/glass.js`、`js/pane.js` | 哈气、手写的字、雨珠、隧道里的倒影，和玻璃上的全部手势 |
+| `js/cloud.js`、`js/type.js` | 云和云上的题字：怎么伸进来、怎么聚成字、怎么散、怎么寄走；全部的字用哪一套 |
+| `js/pane.js`、`js/glass.js` | 窗上的全部手势，和玻璃上的雨珠、隧道里的倒影 |
 | `js/halo.js` | 窗里漏到桌面上的那圈光 |
 | `js/conductor.js` | 列车长：会话里发生什么，窗外就发生什么 |
 | `js/slips.js`、`js/tags.js` | 名签：纸、红绳、竖写的名字、朱印，和挂在屏幕顶上的那一排 |
@@ -212,4 +208,4 @@ curl -fsSL https://raw.githubusercontent.com/lcxlcxlcx5800/eseat/main/install.sh
 | `brush/` | 画图的程序。`npm run brush`从零重画全部素材 |
 | `test/` | `npm install && npx playwright install chromium && npm test`，用假日志和模拟的Mac窗口跑完整流程；真机上的那一套在`mac/test/` |
 
-代码和画都是[MIT许可证](LICENSE)，可以随便用、随便改，留着许可证就行。窗上的字除外：用的是[霞鹜文楷](https://github.com/lxgw/LxgwWenKai)，SIL OFL 1.1，许可证在[font/OFL.txt](font/OFL.txt)。
+代码和画都是[MIT许可证](LICENSE)，可以随便用、随便改，留着许可证就行。字体除外：全部的字都是[朱雀仿宋](https://github.com/TrionesType/zhuque)，裁到了常用字，SIL OFL 1.1，许可证在[font/OFL.txt](font/OFL.txt)。
