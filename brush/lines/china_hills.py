@@ -1,46 +1,54 @@
+# 远山、近丘、主峰，都画在绢上：墨是墨，颜料是颜料，云是留出来的白
 from here import *
-from mural import *; import sys
+from china import *
 OUT = ART + 'china/'
-IW = 4608
-def far():
-    H = 640; W = Wall(IW, H, True, 5); r = np.random.default_rng(31)
-    def row(base, n, wl, wr, h, pigs, tr, ln, k, dens=1., fl=.12):
-        xs = [(i + .5) / n * IW + r.uniform(-.28, .28) * IW / n for i in range(n)]
-        for x in sorted(xs, key=lambda q: r.random()):
-            s = r.uniform(.62, 1.22); L, R = wl * s * r.uniform(.8, 1.3), wr * s * r.uniform(.8, 1.25); hh = h * s * r.uniform(.82, 1.12); f = r.random() < fl; wave(W, x - (R if f else L), x if not f else x - R + L, x + (L if f else R), base, hh, pigs[int(r.integers(len(pigs)))], r, k, ln, r.uniform(1.7, 2.5), tr if r.random() < .5 else 0, True, dens, f) if not f else wave(W, x - L, x, x + R, base, hh, pigs[int(r.integers(len(pigs)))], r, k, ln, r.uniform(1.7, 2.5), tr if r.random() < .5 else 0, True, dens, True)
-    row(H - 190, 17, 470, 150, 215, (BLUE, BLUE, OLIVE), 0, 3.0, 2, .9); row(H - 96, 10, 900, 260, 400, (GREEN, GREEN, GREEN, OLIVE), 1., 3.8, 4); row(H - 44, 13, 720, 210, 236, (GREEN, GREEN, BLUE, GREEN, OLIVE), 1., 3.6, 3); row(H + 6, 14, 640, 190, 150, (GREEN, OLIVE, GREEN), 1., 3.4, 3); W.save(OUT + 'far.webp')
-def near():
-    H = 300; W = Wall(IW, H, True, 6); r = np.random.default_rng(12)
-    for base, n, wl, wr, h, tr in ((H - 40, 9, 820, 260, 180, 1.1), (H + 10, 11, 760, 220, 120, 1.1)):
-        for x in sorted([(i + .5) / n * IW + r.uniform(-.25, .25) * IW / n for i in range(n)], key=lambda q: r.random()): s_ = r.uniform(.7, 1.2); wave(W, x - wl * s_, x, x + wr * s_, base, h * s_, (GREEN, GREEN, OLIVE)[int(r.integers(3))], r, 3, 3.6, 2.2, tr if r.random() < .5 else 0)
-    W.save(OUT + 'hill.webp')
-def horn():
-    # 莫高窟：山崖上一层层洞子，正中倚着一座红柱青瓦的高阁；身后是青绿山，云从腰上绕过去
-    import china as C; IW_, H = 2560, 930; W = Wall(IW_, H, False, 9); r = np.random.default_rng(5)
-    for xl, xp, xr, b, h, p in ((60, 760, 1180, H - 60, 560, GREEN), (900, 1960, 2380, H - 60, 640, GREEN), (620, 1330, 1720, H - 120, 700, BLUE)): wave(W, xl, xp, xr, b, h, p, r, 4, 4.2, 2.0, .62)
-    top = lambda x: H - 250 - 34 * math.sin(x * .0021 + .4) - 16 * math.sin(x * .0068) - 40 * math.exp(-((x - 1290) / 260) ** 2); X = np.linspace(150, 2430, 90); P = [(150, H + 6), (128, H - 120)] + [(x, top(x)) for x in X[4:-4]] + [(2452, H - 130), (2440, H + 6)]; m, x0, y0 = W.poly(P); hh, ww = m.shape; yy = (np.arange(hh) + y0)[:, None]; tp = np.interp(np.arange(ww) + x0, X, [top(x) for x in X])[None]; W.lay(m, x0, y0, RED, np.clip(.62 - (yy - tp) / 230, .10, .7) * (.8 + .4 * soft(hh, ww, 90, 40, 3, False))); W.ink(P[1:-1], 5, 1, .1)
-    for k in range(5):  # 崖上的层理
-        y1 = lambda x: top(x) + 34 + k * 46 + 8 * math.sin(x * .011 + k); a, b = 180 + r.uniform(0, 160), 2400 - r.uniform(0, 160); W.ink([(x, y1(x)) for x in np.linspace(a, b, 80)], 2.4, .55, .3, .6)
-    for row, (dy, w0) in enumerate(((60, 26), (116, 30), (176, 30))):
-        x = 230 + row * 17
-        while x < 2370:
-            w = w0 * r.uniform(.8, 1.3); h = w * r.uniform(1.25, 1.6); y = top(x) + dy + h * .5
-            if not 1070 < x < 1510 and r.random() > .14:
-                q = [(x - w / 2, y), (x - w / 2, y - h * .6)] + [(x + math.cos(a) * w / 2, y - h * .6 - math.sin(a) * h * .4) for a in np.linspace(math.pi, 0, 9)] + [(x + w / 2, y - h * .6), (x + w / 2, y)]
-                if r.random() < .6: f = [(x + (px - x) * 1.5, y + (py - y) * 1.22) for px, py in q]; W.fill(f, (WHITE, GREEN, BLUE, WHITE)[int(r.integers(4))], .6, 5, 2.2)
-                W.fill(q, LAMP, .95, 0, 2.2); W.ink([(x - w * .9, y + 2), (x + w * .9, y + 2)], 3, .9, .3)
-            x += w * r.uniform(1.5, 2.2)
-        W.ink([(q, top(q) + dy + w0 * .75) for q in np.linspace(190, 2400, 90)], 2.6, .8, .2)
-    # 阁：一层层收上去，红柱、白墙、绿窗棂，瓦是石绿的
-    cx, y = 1290, H - 4; tiers = [(400, 74), (360, 60), (326, 58), (294, 55), (264, 52), (236, 50), (208, 48), (182, 46), (156, 50)]
-    for i, (w, h) in enumerate(tiers):
-        b = h * .58; W.fill([(cx - w / 2, y), (cx + w / 2, y), (cx + w / 2, y - b), (cx - w / 2, y - b)], WHITE, .4, 6, 2.2); n = 9 - i // 2; xs = np.linspace(cx - w / 2 + 6, cx + w / 2 - 6, n)
-        for j in range(n - 1): a, c = xs[j] + 5, xs[j + 1] - 5; g = (j == (n - 1) // 2) or (j + i) % 3 == 0; W.fill([(a, y - 4), (c, y - 4), (c, y - b + 8), (a, y - b + 8)], LAMP if g else GREEN, .95 if g else .7, 0 if g else 4, 1.5); [W.ink([(q, y - 5), (q, y - b + 9)], 1.2, .7, .1) for q in np.linspace(a, c, 5)[1:-1]] if not g else None
-        for q in xs: W.fill([(q - 3.6, y), (q + 3.6, y), (q + 3.6, y - b), (q - 3.6, y - b)], RED, .95, 0, 1.3)
-        W.fill([(cx - w / 2 - 6, y - b), (cx + w / 2 + 6, y - b), (cx + w / 2 + 14, y - b - 9), (cx - w / 2 - 14, y - b - 9)], RED, .7, 0, 1.6); e = w / 2 + 40 - i * 1.6; yy_ = y - b - 8; tw = tiers[i + 1][0] / 2 + 4 if i < 8 else 40
-        L = spline([(cx - e, yy_ - 15), (cx - e * .80, yy_ - 2), (cx - e * .4, yy_ + 2), (cx, yy_ + 2), (cx + e * .4, yy_ + 2), (cx + e * .80, yy_ - 2), (cx + e, yy_ - 15)], 8); U = spline([(cx + e, yy_ - 15), (cx + e * .80, yy_ - 13), (cx + tw + 8, yy_ - 21), (cx + tw, yy_ - 32), (cx - tw, yy_ - 32), (cx - tw - 8, yy_ - 21), (cx - e * .80, yy_ - 13), (cx - e, yy_ - 15)], 6); W.fill(np.concatenate([L, U]), GREEN, .95, 12, 2.6); [W.ink([(cx + u * tw, yy_ - 31), (cx + u * e * .93, yy_ - 1 - 6 * abs(u) ** 6)], 1.2, .6, .1) for u in np.linspace(-1, 1, 25 - i)]; W.ink(L, 3.6, 1, .1); y -= h
-    W.fill(closed([(cx - 13, y + 14), (cx - 20, y - 4), (cx - 9, y - 22), (cx, y - 50), (cx + 9, y - 22), (cx + 20, y - 4), (cx + 13, y + 14)], 6), GOLD, .8, 5, 2.2)
-    for x, y, k, sd, c in ((520, H - 330, .62, 4, (BLUE, GREEN)), (1700, H - 420, .7, 9, (GREEN, BLUE)), (1010, H - 520, .5, 15, (RED, GREEN))): C.cloud(W, x, y, k, sd, c, 8, 1000)
-    for x, h_ in ((250, 150), (420, 190), (640, 160), (900, 180), (1660, 170), (1880, 200), (2120, 170), (2310, 140)): C.crown(W, x, H + 2, h_ * 1.05, r, (GREEN, OLIVE, GREEN)[int(r.integers(3))])
-    W.save(OUT + 'fuji.webp')
-if __name__ == '__main__': w = sys.argv[1:] or ['far', 'near', 'horn']; [globals()[k]() for k in w]
+def hero(J):
+    r = J.r; B = 1000
+    # 云外几根淡峰
+    for x, w, h, s, tl in ((250, 110, 400, 1, .8), (352, 150, 520, -1, .72), (470, 90, 330, 1, .86), (1790, 100, 430, 1, .8), (2330, 150, 500, 1, .74), (2440, 100, 330, -1, .8)): peak(J, x, B, w, h, s, .3, r.normal() * 8, tl, .94, r.uniform(0, .2), .32, 2.1, .30, .66, 0, 22, 6, 16, lines=.6, foot=.6)
+    # 右边：莲花峰，退在后头
+    q = peak(J, 2020, B, 170, 720, 1, .28, 14, .78, .94, .12, .56, 2.6, .46, .8, 0, 30, 6, 20, .3, foot=.5); pine(J, *on(q, 'top', .12), 78, r, -1, .62); peak(J, 2175, B, 180, 560, 1, .30, -16, .70, .93, .16, .62, 2.6, .46, .6, 0, 26, 7, 20, foot=.5, hue=.6); peak(J, 1905, B, 150, 540, -1, .30, 18, .76, .93, .14, .62, 2.6, .46, .6, 0, 26, 6, 20, foot=.5, hue=.7)
+    q = peak(J, 2080, B, 230, 480, 1, .25, -14, .58, .95, .24, .74, 2.9, .5, .55, 3, 34, 9, 24, foot=.55, hue=.35); pine(J, *on(q, 'side', .10), 88, r, 1, .8)
+    # 当中：天都峰。左边一面坡缓缓落下去，右边是绝壁
+    q = peak(J, 905, B, 190, 770, -1, .26, 30, .84, .94, .10, .56, 2.8, .46, .8, 0, 36, 7, 22, foot=.5); q = peak(J, 1392, B, 165, 650, 1, .32, -18, .80, .93, .1, .60, 2.8, .48, .75, 0, 34, 5, 22, foot=.5, hue=.8); pine(J, *on(q, 'top', .5), 84, r, 1, .66)
+    peak(J, 1010, B, 170, 880, -1, .30, 26, .88, .95, .05, .8, 3.2, .52, .9, 0, 40, 6, 24, .7, foot=.45)
+    q = peak(J, 1130, B, 330, 950, 1, .29, -8, .70, .955, .13, 1., 3.7, .60, .92, 4, 40, 10, 28, .30, lines=1.4, foot=.42); M = q; pine(J, *on(q, 'top', .30), 104, r, -1); pine(J, *on(q, 'side', .16), 150, r, 1); fall(J, [(1238, 330), (1240, 420), (1235, 520), (1240, 620), (1238, 730)], 15, r, .9)
+    q = peak(J, 1300, B, 150, 560, 1, .36, -10, .84, .92, .05, .92, 3.3, .60, .6, 2, 34, 5, 26, foot=.5, hue=.7); pine(J, *on(q, 'side', .22), 96, r, 1)
+    q = peak(J, 850, B, 330, 650, 1, .20, 22, .48, .95, .26, .95, 3.5, .56, .7, 4, 46, 12, 26, .82, foot=.5, hue=.75); pine(J, *on(q, 'top', .10), 116, r, -1)
+    q = peak(J, 1440, B, 230, 470, 1, .29, -26, .64, .95, .2, .92, 3.4, .56, .55, 3, 40, 8, 26, foot=.5, hue=.4); pine(J, *on(q, 'side', .06), 112, r, 1)
+    miao(J, 1000, 566, 66, r, .95); [bare(J, x, y, s, r, .9) for x, y, s in ((950, 600, 84), (1062, 548, 66))]
+    q = peak(J, 1050, B, 260, 490, 1, .25, -10, .66, .95, .20, 1., 3.6, .60, .5, 0, 44, 10, 28, foot=.5, hue=.35); stairs(J, [(948, 700), (958, 672), (972, 650), (984, 622), (1000, 600)], 7, r)
+    q = peak(J, 690, B, 280, 440, -1, .23, 34, .60, .95, .20, .92, 3.4, .56, .5, 3, 38, 9, 26, foot=.55, hue=.45); pine(J, *on(q, 'side', .10), 108, r, -1); q = peak(J, 1600, B, 280, 350, 1, .24, -40, .46, .95, .27, .92, 3.4, .56, .45, 3, 36, 12, 26, foot=.55, hue=.2); pine(J, *on(q, 'side', .05), 84, r, 1)
+    q = peak(J, 1235, B, 240, 330, 1, .27, -18, .60, .95, .22, 1., 3.6, .6, .45, 0, 40, 8, 28, foot=.5, hue=.25); ting(J, on(q, 'top', .74)[0], on(q, 'top', .74)[1] + 2, 46, .95); pine(J, *on(q, 'side', .1), 92, r, 1); q = peak(J, 880, B, 230, 330, -1, .26, 16, .62, .95, .2, 1., 3.6, .6, .45, 2, 36, 8, 28, foot=.55, hue=.3)
+    # 云：从谷里漫上来
+    yy, xx = np.mgrid[0:J.H, 0:J.W].astype(np.float32); f = cloudy(J.H, J.W, 210, 77, 5, 3.2); top = 812 - 60 * np.exp(-((xx - 1130) / 420) ** 2) + 26 * np.sin(xx / 260 + 1) ; m = ss(-95, 85, yy - top + (f - .5) * 330); J.veil(m, 0, 0); mist(J, 1420, 712, 640, 88, .8, 37); mist(J, 700, 742, 560, 80, .75, 41); mist(J, 1960, 760, 560, 110, .85, 43)
+def far(J):
+    r = J.r; W, H = J.W, J.H; B = H
+    yuan(J, B - 60, [(300, 300, 520, 420, 1.5), (900, 210, 380, 520, 1.5), (1500, 330, 420, 560, 1.4), (2300, 240, 520, 420, 1.6), (2900, 350, 560, 420, 1.45), (3500, 220, 420, 460, 1.6), (4120, 310, 480, 520, 1.5)], .10, .42, .95, 11, 120); bank(J, B - 175, .85, 5)
+    yuan(J, B - 30, [(80, 170, 420, 420, 1.4), (620, 235, 360, 420, 1.5), (1180, 150, 420, 320, 1.4), (1900, 250, 460, 420, 1.5), (2580, 190, 400, 420, 1.4), (3240, 245, 420, 380, 1.5), (3830, 180, 380, 420, 1.5), (4400, 220, 360, 360, 1.5)], .17, .5, .9, 12, 110); bank(J, B - 135, .85, 6)
+    # 几组峰，疏一处密一处，中间大片空着
+    SP = dict(a=((-128, 100, 400, 1, .80, .9), (126, 92, 386, 1, .84, .9), (0, 138, 505, 1, .70, 1.), (-222, 150, 288, -1, .52, .5), (196, 146, 272, 1, .54, .5), (62, 132, 236, 1, .60, .3), (-92, 120, 190, 1, .56, .3)), b=((-170, 88, 430, 1, .80, .95), (-66, 116, 330, 1, .60, .7), (124, 78, 312, 1, .84, .8), (214, 126, 190, 1, .46, .4), (20, 156, 176, 1, .50, .3)), c=((0, 104, 430, 1, .70, 1.), (100, 92, 246, 1, .60, .6), (-96, 118, 186, -1, .50, .3)), d=((0, 60, 350, 1, .88, .9), (-84, 96, 172, 1, .54, .4), (92, 74, 128, 1, .5, .3)))
+    def group(x, s, k, kind, fl=1, pines=()):
+        for i, (dx, w, h, sd, tl, hue) in enumerate(SP[kind]): q = peak(J, x + dx * s * fl + r.normal() * 5, B + 34, w * s * r.uniform(.9, 1.1), h * s * r.uniform(.94, 1.06), sd * fl, r.uniform(.24, .33), r.normal() * 12, tl, .94, r.uniform(.08, .22), k * (.72 + .32 * i / len(SP[kind])), 2.5, .50, .95, 0, 30, int(r.integers(3, 8)), 17, foot=.6, hue=hue); [pine(J, *on(q, e, t), z * s, r, fl * (1 if e == 'side' else -1), k) for j, e, t, z in pines if j == i]
+        if kind == 'd': pine(J, x - 4 * s * fl, B + 34 - 346 * s, 78 * s, r, fl, k, 3)
+    group(590, .80, .60, 'a', 1, ((2, 'side', .12, 84), (0, 'top', .3, 60), (4, 'side', .08, 66))); group(1470, .62, .46, 'c', -1, ((0, 'side', .15, 80),)); group(2420, .96, .66, 'b', 1, ((0, 'side', .2, 80), (1, 'side', .1, 74), (3, 'side', .05, 64))); group(2960, .60, .44, 'd', 1); group(3700, .84, .60, 'a', -1, ((2, 'side', .1, 90), (3, 'side', .06, 70))); group(4330, .54, .42, 'd', -1)
+    bank(J, B - 108, .97, 7, 220, 3.4, 170)
+    # 近一点的矮山
+    low = yuan(J, B + 4, [(240, 92, 420, 420, 1.3), (1010, 120, 460, 380, 1.3), (1720, 86, 380, 420, 1.3), (2240, 110, 360, 420, 1.3), (3060, 126, 460, 420, 1.3), (3900, 104, 420, 380, 1.3), (4460, 80, 300, 300, 1.3)], .24, .52, .62, 13, 90, 3); X = np.arange(0, W, 6); top = np.stack([X, B + 4 - low[X]], 1).astype(float)
+    for a in range(0, W - 420, 420): P = top[a // 6:(a + 420) // 6]; ticks(J, P, r, .5, 6, .5, True, .45); grove(J, P, r, int(r.integers(4, 9)), 20, .62, .05, .95, int(r.integers(2)))
+    bank(J, B - 24, .9, 8, 160, 3.4, 90)
+def near(J):
+    r = J.r; W, H = J.W, J.H; B = H
+    for x, w, h, k, hue in ((250, 900, 128, .52, .75), (1080, 1000, 150, .55, .8), (2010, 860, 118, .52, .75), (2860, 1040, 158, .56, .8), (3720, 900, 132, .54, .75), (4420, 800, 116, .52, .75)): T, X, Y = po(J, x - w * r.uniform(.42, .56), x + r.normal() * 30, x + w * r.uniform(.42, .56), B - 24, h, r, k, hue, 0, .75, 2.6); [shu(J, X[i], Y[i] + 3, r.uniform(22, 34), r, k, .5, .4) for i in r.integers(int(len(X) * .15), int(len(X) * .85), int(r.integers(3, 7)))]
+    bank(J, B - 58, .9, 21, 130, 3.2, 90)
+    for i, (x, w, h, tea) in enumerate(((620, 1050, 104, 5), (1560, 980, 92, 0), (2440, 1080, 110, 6), (3330, 960, 96, 0), (4130, 1080, 108, 5))):
+        T, X, Y = po(J, x - w * r.uniform(.44, .56), x + r.normal() * 40, x + w * r.uniform(.44, .56), B + 6, h, r, .86, .42, tea, .85)
+        for c in r.uniform(.14, .86, 3):
+            j = int(c * len(X))
+            for q in range(int(r.integers(3, 7))): t = int(np.clip(j + r.normal() * 46, 5, len(X) - 6)); shu(J, X[t], Y[t] + r.uniform(2, 12), r.uniform(34, 58), r, .9, .45, .5)
+        if not tea: t = int(len(X) * r.uniform(.3, .6)); zhu(J, X[t], Y[t] + 16, 66, 22, r, .85)
+    yy = np.arange(H)[:, None]; J.veil((ss(H - 42, H + 2, yy + (J.m - .5) * 34) * np.ones((1, W), np.float32)).astype(np.float32), 0, 0)
+if __name__ == '__main__':
+    J = Juan(4608, 640, True, 9); far(J); J.save(OUT + 'far.webp', 88)
+    J = Juan(4608, 300, True, 12); near(J); J.save(OUT + 'hill.webp', 88)
+    J = Juan(2560, 1000, False, 4); hero(J); J.save(OUT + 'fuji.webp', 90)

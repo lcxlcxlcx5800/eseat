@@ -8,6 +8,7 @@ def bleed(o, keep):  # 没盖住的地方填上旁边的值，缩小了看边上
         if k != keep: r[..., k] = np.where(m, o[..., k], o[..., k][i[0], i[1]] if False else 0)
     return r
 def pack(B, out, js, W=4096, pad=6, lossless=True, q=92, fmt=None):
+    kw = dict(lossless=True, quality=80, method=4, exact=True) if lossless else dict(quality=q, method=6, exact=True, alpha_quality=95)
     L = []
     for n, (pl, x0, y1, S) in B.items():
         o, x = pl.out() if hasattr(pl, 'out') else pl; m = np.maximum(o[..., 3], x[..., 3]) > 6; ys, xs = np.where(m.any(1))[0], np.where(m.any(0))[0]; t, b, l, r = ys[0], ys[-1] + 1, xs[0], xs[-1] + 1; L.append((n, o[t:b, l:r], x[t:b, l:r], S, x0 + l / S, y1 - b / S))
@@ -21,6 +22,5 @@ def pack(B, out, js, W=4096, pad=6, lossless=True, q=92, fmt=None):
         h, w = o.shape[:2]; f = lambda v: v.astype(np.float32) / 255; U = np.maximum(o[..., 3], x[..., 3]); q = o.copy(); q[..., 3] = U; A[Y:Y + h, X:X + w] = q
         Z[Y:Y + h, X:X + w] = np.stack([x[..., 0], x[..., 1], x[..., 2], np.full((h, w), 255, np.uint8)], -1); Z[Y + H:Y + H + h, X:X + w] = np.stack([x[..., 3], o[..., 3], x[..., 3] * 0, np.full((h, w), 255, np.uint8)], -1)
         M[n] = [round(v, 5) for v in (X / W, Y / H, w / W, h / H, w / S, h / S, x0 + w / S / 2, y0)]
-    kw = dict(lossless=True, quality=80, method=4, exact=True) if lossless else dict(quality=q, method=6, exact=True, alpha_quality=95)
     for n, a in (('atlas', A), ('aux', Z)): Image.fromarray(a if n == 'atlas' or not lossless else a[..., :3]).save(f'{out}{n}.webp', 'WEBP', **kw); print(n, a.shape, os.path.getsize(f'{out}{n}.webp') // 1024, 'KB')
     open(js, 'w').write('// 由brush画出来的图集：[u,v,宽,高(图集比例), 宽,高(米), 中心x, 底y]\nexport default ' + json.dumps(M, separators=(',', ':')) + ';\n')

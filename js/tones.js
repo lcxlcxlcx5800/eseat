@@ -84,22 +84,76 @@ const reed = (c, out, t, f, g, { sec, rise, fall, cut, det = [0], type = 'sawtoo
     s.stop(t + sec + fall + 0.05);
   }
 };
+// 竹笛：起音带一口气，稳住以后微微地颤；笛膜把高处的几个泛音打毛一点
+const flute = (c, out, t, f, g, sec, long) => {
+  const o = seat(c, out, f),
+    v = c.createGain(),
+    lfo = c.createOscillator(),
+    dep = c.createGain(),
+    T = t + sec;
+  v.gain.setValueAtTime(0, t);
+  v.gain.linearRampToValueAtTime(g, t + 0.055);
+  v.gain.linearRampToValueAtTime(g * 0.82, t + 0.16);
+  v.gain.setValueAtTime(g * 0.82, Math.max(t + 0.17, T));
+  v.gain.linearRampToValueAtTime(0, T + (long ? 0.6 : 0.14));
+  v.connect(o);
+  lfo.frequency.value = 5.2;
+  dep.gain.setValueAtTime(0, t);
+  dep.gain.linearRampToValueAtTime(long ? 11 : 3, t + 0.4);
+  lfo.connect(dep);
+  for (const [m, a] of [
+    [1, 1],
+    [2, 0.34],
+    [3, 0.17],
+    [4, 0.05],
+    [5, 0.035],
+  ]) {
+    if (f * m > c.sampleRate * 0.45) continue;
+    const s = c.createOscillator(),
+      q = c.createGain();
+    s.frequency.setValueAtTime(f * m * 0.985, t);
+    s.frequency.linearRampToValueAtTime(f * m, t + 0.06);
+    q.gain.value = a;
+    dep.connect(s.detune);
+    s.connect(q).connect(v);
+    s.start(t);
+    s.stop(T + 0.7);
+  }
+  lfo.start(t);
+  lfo.stop(T + 0.7);
+  // 气声
+  const n = Math.floor(c.sampleRate * (sec + 0.2)),
+    b = c.createBuffer(1, n, c.sampleRate),
+    d = b.getChannelData(0),
+    s = c.createBufferSource(),
+    bp = c.createBiquadFilter(),
+    w = c.createGain();
+  for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
+  bp.type = 'bandpass';
+  bp.frequency.value = f * 2.1;
+  bp.Q.value = 1.4;
+  w.gain.setValueAtTime(g * 0.3, t);
+  w.gain.exponentialRampToValueAtTime(g * 0.06, t + 0.1);
+  w.gain.linearRampToValueAtTime(0.0001, T + 0.12);
+  s.buffer = b;
+  s.connect(bp).connect(w).connect(o);
+  s.start(t);
+};
 export const TONES = {
-  // 中国：箜篌和琵琶，五声；末了一声磬
+  // 中国：牧童的竹笛，五声；底下几点古琴的泛音，末了一声磬
   china: {
     scale: [0, 2, 4, 4, 7, 9, 9],
-    down: 5,
+    down: 0,
+    slow: 1.25,
     note(c, o, t, f, g, soft, end) {
-      if (soft) return pluck(c, o, t, f, g * 0.62, { sec: 2.4, soft: 0.7, damp: 0.998 });
-      if (end) {
-        for (let i = 0; i < 6; i++) pluck(c, o, t + i * 0.062, f, g * (0.5 - i * 0.045), { sec: 1.6, soft: 0.42 });
-        return bars(c, o, t + 0.36, f * 2, 0.2, [
-          [1, 0.5, 2.4],
-          [2.72, 0.16, 1.3],
-          [5.1, 0.05, 0.5],
+      if (soft) return pluck(c, o, t, f, g * 0.6, { sec: 2.4, soft: 0.6, damp: 0.9945, pick: 0.5 });
+      flute(c, o, t, f, g * 0.3, end ? 1.2 : 0.28, end);
+      if (end)
+        bars(c, o, t + 0.5, f * 2, 0.16, [
+          [1, 0.5, 2.8],
+          [2.72, 0.16, 1.5],
+          [5.1, 0.05, 0.6],
         ]);
-      }
-      pluck(c, o, t, f, g * 0.62, { sec: 1.6, soft: 0.42, pick: 0.12 });
     },
   },
   // 瑞士：阿尔卑斯长号，底下几声牛铃

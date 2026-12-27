@@ -169,12 +169,12 @@ export const FS_SPR = (
   look = LOOK,
   coat = '',
   pre = '',
-  { sign = ['kU0', 'kB1', 'kA1', 'kD0', 'kP0'], dot = 0.62 } = {},
+  { sign = ['kU0', 'kB1', 'kA1', 'kD0', 'kP0'], dot = 0.62, grit = 0.5 } = {},
 ) =>
   PRINT +
   `
 ${pre}
-float wet(float X, float Z) { ${wet} }
+float wet(float X, float Z, float q) { ${wet} }
 in vec2 t, uv0, P0;
 in float wy;
 flat in vec4 vR, vC, vK;
@@ -225,7 +225,7 @@ void main() {
   if (k > 4.5 && k < 5.5) {
     float y = uv0.y, x = abs(uv0.x - .5) * 2., hw = mix(1., .16, y);
     float a = smoothstep(hw, hw * .10, x) * pow(y, 1.3) * smoothstep(0., .10, y) * vC.a * 2.2;
-    a = ink(clamp(a, 0., 1.), n3) * .55;
+    a = ${dot < 0.1 ? 'clamp(a, 0., 1.) * .30' : 'ink(clamp(a, 0., 1.), n3) * .55'};
     o = vec4(cL * a, a * .8);
     return;
   }
@@ -263,14 +263,14 @@ void main() {
   // 远了就淡进天边的颜色里，也是一粒粒的
   f = max(f, uFg.z * smoothstep(7., 0., wy) * smoothstep(50., 300., z));
   f *= 1. - vK.w;
-  c = mix(c, cF, mix(f, ink(f, n3), .5));
+  c = mix(c, cF, mix(f, ink(f, n3), ${fl(grit)}));
   c *= 1. + mot(fq) * .05;
   ${coat}
   float a = vK.y;
   if (k > 5.5) {
     vec2 fp = gl_FragCoord.xy / uRz;
     float d = max(uYh - fp.y * uA, 1e-4), Zg = uHc * uF / d;
-    float w = vK.z > 8.5 ? 1. : wet(uCam + (.5 - fp.x) * uXR * Zg / uF, Zg);
+    float w = vK.z > 8.5 ? 1. : wet(uCam + (.5 - fp.x) * uXR * Zg / uF, Zg, vK.z);
     float ro = step(.34, fract(fp.y * 74. + .35 * sin(fp.x * 90.))); // 倒影被水纹切成一条条
     a *= w * .62 * smoothstep(.95, .15, uv0.y) * ro;
     if (a < .004) discard;
@@ -279,8 +279,10 @@ void main() {
   o = vec4(c, 1.) * A * a;
 }
 `;
+// 里程走满一圈，画也得正好转过整数圈，不然接头的地方会跳一下
+const turns = (d, [, w]) => Math.max(1, Math.round(d / w));
 // ── 天、山、地、水 ── o：sky ground 两段各线自己写；far hill fuji是三层山各占多高、多宽
-export const FS_BG = ({ sun = 1, far, near, fuji, ...o }) =>
+export const FS_BG = ({ sun = 1, far, near, fuji, veil = 0, ...o }) =>
   PRINT +
   `
 in vec2 v;
@@ -336,7 +338,7 @@ ${o.hill}
 vec3 back(vec2 p) {
   vec2 r = vec2((p.x - XC) / uMt + XC, (p.y - uYh) / uMt);
   float y = r.y, fj = uFu.y, q = (y + .004) / ${fl(far[0])};
-  vec4 s = tx(uFarT, uScr.x * ${fl((1.905 / far[1]).toFixed(4))} - r.x / ${fl(far[1])}, q, 1. / (${fl(far[1])} * uMt), 1. / (${fl(far[0])} * uMt));
+  vec4 s = tx(uFarT, uScr.x * ${fl(turns(1.905, far))} - r.x / ${fl(far[1])}, q, 1. / (${fl(far[1])} * uMt), 1. / (${fl(far[0])} * uMt));
   float hid = s.a;
   vec4 f = vec4(0.);
   float qq = 0.;
@@ -347,12 +349,14 @@ vec3 back(vec2 p) {
     hid = max(hid, f.a * fj);
   }
   vec3 c = sky(p, hid);
-  if (s.a > .003) c = mix(peak(c, s, p, q, floor(FC + vec2(uScr.x * 1.905 / uPix.x, 0.))), mix(c, mix(cH, cM, .45), s.a * .85), fj); // 主角一来，身后的山退成淡淡一片
+  if (s.a > .003) c = mix(peak(c, s, p, q, floor(FC + vec2(uScr.x * ${fl((turns(1.905, far) * far[1]).toFixed(4))} / uPix.x, 0.))), mix(c, mix(cH, cM, .45), s.a * .85), fj); // 主角一来，身后的山退成淡淡一片
+  ${veil ? 'c = veil(c, p, 0);' : ''}
   if (f.a > .003) c = mix(c, land(c, f, p, qq, FC), fj);
+  ${veil ? 'if (fj > .003) c = mix(c, veil(c, p, 1), fj);' : ''}
   q = (y + .008) / ${fl(near[0])};
-  s = tx(uHillT, uScr.y * ${fl((1.744 / near[1]).toFixed(4))} - r.x / ${fl(near[1])}, q, 1. / (${fl(near[1])} * uMt), 1. / (${fl(near[0])} * uMt));
-  if (s.a > .003) c = slope(c, s, p, q, floor(FC + vec2(uScr.y * 1.744 / uPix.x, 0.)));
-  return c;
+  s = tx(uHillT, uScr.y * ${fl(turns(1.744, near))} - r.x / ${fl(near[1])}, q, 1. / (${fl(near[1])} * uMt), 1. / (${fl(near[0])} * uMt));
+  if (s.a > .003) c = slope(c, s, p, q, floor(FC + vec2(uScr.y * ${fl((turns(1.744, near) * near[1]).toFixed(4))} / uPix.x, 0.)));
+  return ${veil ? 'veil(c, p, 2)' : 'c'};
 }
 ${o.ground}
 void main() {
@@ -523,7 +527,12 @@ void main() {
 `;
 export const FS_ROW = FS_ROW_();
 // ── 雪、雨、花瓣 ── 平涂的圆点、斜线
-export const FS_WX_ = (rain = 'mix(kP1, kP2, .25)') =>
+// cloud：横卷上那一阵雨头顶的云，D是该有多浓；默认是一粒粒的墨点
+export const FS_WX_ = (
+  rain = 'mix(kP1, kP2, .25)',
+  heavy = 0.8,
+  cloud = ['ink(D * .75, gn(gl_FragCoord.xy + 81.)) * .7', 'kK0'],
+) =>
   PRINT +
   `
 in vec2 v;
@@ -544,8 +553,11 @@ void main() {
       if (r > am * .74) continue;
       vec2 f = p - vec2(b) - vec2(.2 + .6 * h1(b.x * 31 + b.y * 17 + i), .2 + .6 * h1(b.x * 11 + b.y * 71 + i * 3));
       float R = (i == 0 ? .016 : .020) + .020 * fract(r * 17.3), L = min(uStr * (i == 0 ? 1. : i == 1 ? .72 : i == 2 ? .46 : .22) / s * .030, .02);
-      f.x = max(abs(f.x) - L * .5, 0.);
-      if (uPetal > .01) f.y *= 1.9;
+      if (uPetal > .01) { // 花瓣一边落一边翻身
+        float an = r * 97. + uT * (.25 + .7 * fract(r * 31.));
+        f = mat2(cos(an), -sin(an), sin(an), cos(an)) * f;
+        f.y *= 1.45 + 1.1 * abs(sin(an * .7 + r * 40.));
+      } else f.x = max(abs(f.x) - L * .5, 0.);
       float w = uPix.x / s;
       a = max(a, smoothstep(R + w, R - w, length(f)) * (i > 2 ? .85 : 1.));
     }
@@ -567,12 +579,12 @@ void main() {
       rn = max(rn, step(abs(f.x), max(fwidth(p.x) * .8, .035)) * step(abs(f.y), .16 + .2 * fract(r * 37.)));
     }
   vec3 col = uPetal > .01 ? uPc : cS;
-  float A = max(a, rn * .8);
+  float A = max(a, rn * ${fl(heavy)});
   if (A < .004 && uSh.x < -8.) discard;
   o = vec4(mix(${rain}, col, step(rn, a)) * A, A);
   if (uSh.x > -8.) {
-    float dk = ink(sh * smoothstep(uYh + .055, uA * .98, v.y) * .75, gn(gl_FragCoord.xy + 81.)) * .7;
-    o += vec4(kK0 * dk, dk) * (1. - A);
+    float D = sh * smoothstep(uYh + .055, uA * .98, v.y), dk = ${cloud[0]};
+    o += vec4(${cloud[1]} * dk, dk) * (1. - A);
   }
 }
 `;

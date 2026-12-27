@@ -30,10 +30,10 @@ export function lay(g, t, x, y, k, stroke) {
 }
 
 export class Slips {
-  constructor(k = S, n = CELL.n, read) {
-    this.k = k; // 画得多细；read：画完要存成图片
+  constructor(k = S, n = CELL.n) {
+    this.k = k; // 画得多细
     this.c = Object.assign(document.createElement('canvas'), { width: CELL.w * n * k, height: CELL.h * k });
-    this.g = this.c.getContext('2d', read && { willReadFrequently: true });
+    this.g = this.c.getContext('2d', { willReadFrequently: true }); // 要当贴图，也要存成图片
     this.at = new Map(); // 会话 → { i, k, w, h }
     this.dirty = false;
   }
@@ -113,13 +113,14 @@ export class Slips {
       h = Q.head + len + Q.foot[+need],
       x = (CELL.w - w) / 2,
       cx = CELL.w / 2;
-    Q.paper(g, { x, w, h, cx, top, two, need, k: this.k, R: dice(s.id + s.title) });
+    const from = s.mark || WHO[s.kind]?.[1] || '';
+    Q.paper(g, { x, w, h, cx, top, two, need, from, k: this.k, R: dice(s.id + s.title) });
     // 来历
     g.textAlign = 'center';
     g.textBaseline = 'middle';
     g.fillStyle = Q.from;
     g.font = `400 8.6px ${TYPE}`;
-    g.fillText(s.mark || WHO[s.kind]?.[1] || '', cx, top + Q.mark);
+    g.fillText(from, cx, top + Q.mark);
     // 名字
     g.fillStyle = g.strokeStyle = Q.ink;
     g.lineWidth = 0.2;

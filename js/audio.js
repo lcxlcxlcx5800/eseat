@@ -380,7 +380,9 @@ export class Cabin {
   static async wav(name, ask, tone, rate = 44100, sec = 4.6) {
     const c = new OfflineAudioContext(2, rate * sec, rate),
       m = c.createGain();
-    m.gain.value = 0.5;
+    m.gain.setValueAtTime(0.5, 0);
+    m.gain.setValueAtTime(0.5, sec - 0.45); // 存成文件的，末尾收干净，不要咔的一下
+    m.gain.linearRampToValueAtTime(0, sec - 0.02);
     m.connect(c.destination);
     const w = c.createConvolver();
     w.buffer = reverb(c, 2.4, 0.25);

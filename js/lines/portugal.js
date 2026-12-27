@@ -437,6 +437,23 @@ export default {
       });
     return true;
   },
+  // 横卷上的提交：一小片纸灯停在半空
+  hold: (px, s) =>
+    [...Array(9)].map((_, i) => {
+      const h = (n) => (((Math.sin((i * 7 + n) * 127.1 + s) * 43758.5453) % 1) + 1) % 1;
+      return {
+        t0: 0,
+        hold: 1.6 + h(1) * 6.2,
+        px: px + (h(2) - 0.5) * 0.12,
+        y: h(3) * 0.03,
+        s: s + i,
+        up: 0.046,
+        w: 1.3 + h(4),
+        life: 12,
+        bal: 'bal' + (1 + (i % 3)),
+        c: [1, 0.76, 0.36],
+      };
+    }),
   shaders: {
     FS_BG: FS_BG({ sky, hill, ground, far: [0.2557, 1.9], near: [0.092, 1.7], fuji: [0.3516, 1.1] }),
     FS_SPR: FS_SPR(

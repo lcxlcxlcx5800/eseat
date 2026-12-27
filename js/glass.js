@@ -1,9 +1,10 @@
 // 玻璃这一层：隧道里的倒影，雨天的水珠。
+// 画布都要交给显卡当贴图：画在内存里，有的系统上放在显卡里的画布交不出来（macOS 27）
 const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
 export class Glass {
   constructor() {
     this.rc = document.createElement('canvas');
-    this.rg = this.rc.getContext('2d', { alpha: false });
+    this.rg = this.rc.getContext('2d', { alpha: false, willReadFrequently: true });
     this.resize(0.52);
   }
   resize(A) {
@@ -31,7 +32,7 @@ export class Glass {
     const H = this.rc.height;
     if (this.cb && this.cb.height === H) return this.cb;
     const c = (this.cb = Object.assign(document.createElement('canvas'), { width: 1024, height: H })),
-      g = c.getContext('2d'),
+      g = c.getContext('2d', { willReadFrequently: true }),
       A = H / 1024,
       U = 1 / 1024;
     g.fillStyle = '#000';
@@ -436,9 +437,9 @@ export class Glass {
 export class Drops {
   constructor() {
     this.c = document.createElement('canvas');
-    this.g = this.c.getContext('2d');
+    this.g = this.c.getContext('2d', { willReadFrequently: true });
     this.s = document.createElement('canvas');
-    this.sg = this.s.getContext('2d');
+    this.sg = this.s.getContext('2d', { willReadFrequently: true });
     this.big = [];
     this.live = false;
     this.dirty = false;
@@ -448,7 +449,7 @@ export class Drops {
     const D = 64,
       t = document.createElement('canvas');
     t.width = t.height = D;
-    const g = t.getContext('2d'),
+    const g = t.getContext('2d', { willReadFrequently: true }),
       im = g.createImageData(D, D);
     for (let y = 0; y < D; y++)
       for (let x = 0; x < D; x++) {

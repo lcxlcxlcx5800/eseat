@@ -126,7 +126,9 @@ export class Scroll {
     const er = A.filter((e) => e.k === 'err');
     sc.showers = er.slice(0, 4).map((e) => clamp(wx(e.t), 0.12, 0.95));
     const cm = A.filter((e) => e.k === 'commit').slice(0, 5);
-    const lit = sc.night > 0.35;
+    const lit = sc.night > 0.35,
+      hold = lit && sc.line?.hold; // 有的线路夜里不放花火，放别的
+    sc.fw = hold ? cm.slice(0, 4).flatMap((e, i) => hold(clamp(wx(e.t), 0.2, 0.92), hash(e.l + i) % 1000)) : [];
     sc.fly = lit
       ? []
       : cm.map((e, i) => ({
@@ -136,19 +138,20 @@ export class Scroll {
           ph: (hash(e.l + i) % 100) / 100,
           a: 1,
         }));
-    sc.still = !lit
-      ? null
-      : cm.map((e, i) => ({
-          px: clamp(wx(e.t), 0.2, 0.92),
-          y: 0.205 + (i % 2) * 0.04,
-          r: 0.062 + (hash(e.l + i) % 20) / 1000,
-          c: [
-            [1, 0.78, 0.46],
-            [1, 0.55, 0.52],
-            [0.66, 0.82, 1],
-          ][i % 3],
-          s: hash(e.l + i),
-        }));
+    sc.still =
+      !lit || hold
+        ? null
+        : cm.map((e, i) => ({
+            px: clamp(wx(e.t), 0.2, 0.92),
+            y: 0.205 + (i % 2) * 0.04,
+            r: 0.062 + (hash(e.l + i) % 20) / 1000,
+            c: [
+              [1, 0.78, 0.46],
+              [1, 0.55, 0.52],
+              [0.66, 0.82, 1],
+            ][i % 3],
+            s: hash(e.l + i),
+          }));
     if (t.long >= 40 * 60e3) {
       sc.fujiHold = true;
       sc.fujiA = 1;
@@ -204,6 +207,7 @@ export class Scroll {
     if (sc) {
       sc.showers = sc.still = null;
       sc.fly = [];
+      sc.fw = [];
       sc.fade = 0;
     }
     await this.after();
@@ -454,11 +458,11 @@ export class Scroll {
         g.save();
         g.globalAlpha = +s.opacity || 1;
         g.font = `${s.fontWeight} ${fs}px ${s.fontFamily}`;
-        g.fillStyle = pc;
+        g.fillStyle = s.color || pc;
         g.textBaseline = 'middle';
         g.textAlign = 'center';
         for (let nd; (nd = W.nextNode());)
-          for (let i = 0; i < nd.length; i++) {
+          for (let i = 0; i < nd.length && nd.parentNode.tagName !== 'I'; i++) {
             const ch = nd.data[i];
             if (!ch.trim()) continue;
             rg.setStart(nd, i);
@@ -480,7 +484,18 @@ export class Scroll {
           }
         g.restore();
       };
-    for (const e of E.querySelectorAll('.name,.words p,.no')) text(e);
+    for (const e of E.querySelectorAll('.name,.words p,.no,.ti.on')) text(e);
+    const yin = $('.ti.on i');
+    if (yin) {
+      const [x, y, w] = R(yin),
+        K = kit();
+      K.seal(g, x, y, w);
+      g.fillStyle = K.sealInk;
+      g.font = `400 ${w * (K.sealFont || 0.76)}px ${TYPE}`;
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      g.fillText(yin.textContent, x + w / 2, y + w / 2);
+    }
     const a = R('.chop'),
       T = kit();
     if (T.id) {

@@ -277,6 +277,7 @@ export default {
     S.burstAt = S.t;
     return true;
   },
+  hold: () => [], // 横卷上的提交就是极光，不再另放花火
   uniforms: (f, S) =>
     f(
       'uAu',

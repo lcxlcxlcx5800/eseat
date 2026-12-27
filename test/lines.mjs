@@ -100,6 +100,9 @@ for (const l of LINES) {
   await p.waitForFunction(() => window.eseat.hang.o > 0.99, null, { timeout: 20e3 });
   const mo = await p.evaluate(() => getComputedStyle(document.querySelector('#zhou .mo')).backgroundImage);
   if (l.id !== 'fuji') assert.match(mo, new RegExp(`art/${l.id}/cloth`), `${l.id}的立轴没换裱布`);
+  // 天上题的诗：只有中国那条线有
+  const ti = (q) => p.evaluate((q) => document.querySelector(q).textContent, q);
+  assert.match(await ti('#zhou .ti'), l.id === 'china' ? /席$/ : /^$/, `${l.id}立轴上的诗`);
   await p.evaluate(() => {
     const e = window.eseat;
     e.hang.close();
@@ -112,6 +115,9 @@ for (const l of LINES) {
   await p.waitForFunction(() => document.querySelector('#hand.wide .words p'), null, { timeout: 20e3 });
   const words = await p.evaluate(() => document.querySelector('.words').textContent);
   if (l.id !== 'fuji') assert.ok(!/富士|鹤/.test(words), `${l.id}的题跋还在说富士`);
+  if (l.id === 'china')
+    await p.waitForFunction(() => /(万重山|云起时)席$/.test(document.querySelector('#ti').textContent));
+  else assert.equal(await ti('#ti'), '');
   const miss = await p.evaluate(() => Object.keys(window.miss));
   console.log(l.name, `${km.toFixed(0)}公里`, words.slice(0, 60));
   assert.deepEqual(miss, [], `${l.id}缺这些画`);
@@ -156,14 +162,8 @@ if (!only) {
 
   // 有的机器画不出某一条：换不过去就留在原来那条，说一声；一打开就画不出来，先走日本那条，不空着窗
   const q = await b.newPage({ viewport: { width: 1100, height: 760 } });
-  await q.addInitScript(() => {
-    const G = CanvasRenderingContext2D.prototype,
-      get = G.getImageData;
-    G.getImageData = function (...a) {
-      if (!window.fine && a[2] === a[3] * 2) throw new DOMException('读不回来', 'InvalidStateError'); // 敦煌墙上的日月
-      return get.apply(this, a);
-    };
-  });
+  let fine = false; // 中国的素材先读不到，后来又好了
+  await q.route('**/art/china/atlas.webp', (r) => (fine ? r.continue() : r.abort()));
   const ride = () => q.waitForFunction(() => window.eseat?.scene?.ready && window.eseat.demo, null, { timeout: 60e3 });
   await q.goto(URL_ + '?line=swiss');
   await ride();
@@ -182,13 +182,14 @@ if (!only) {
     ]),
     ['swiss', 'swiss', 1, false],
   );
+  fine = true;
   await q.evaluate(() => {
-    window.fine = true;
     window.eseat.act('line', 'china');
   });
   await q.waitForFunction(() => window.eseat.here === 'china' && !document.querySelector('.bore'), null, {
     timeout: 60e3,
   });
+  fine = false;
   await q.goto(URL_ + '?line=china');
   await ride();
   assert.deepEqual(

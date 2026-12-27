@@ -1,6 +1,6 @@
 {
   "name": "eseat",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "description": "一扇放在Mac桌面上的列车车窗。你的Claude Code、Codex和Antigravity会话，就是窗外的风景。",
   "private": true,
   "license": "MIT",

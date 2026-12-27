@@ -1,6 +1,7 @@
 // 立轴：从屏幕顶上垂下来的一幅。上面是这趟车的窗外，下面一张纸，写着它的话，也写你的回话。
 import { letter, SEAL } from './words.js';
 import { kit, dice } from './kits/index.js';
+import { inscribe } from './poem.js';
 const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x)),
   T = () => performance.now(),
   soft = (k) => 1 - (1 - k) ** 3;
@@ -23,6 +24,7 @@ export class Hang {
     this.s = null;
     this.art = $('.hua');
     this.pen = $('.pen');
+    this.ti = $('.ti');
     this.mo = $('.mo');
     this.p = { name: $('.qian'), when: $('.when'), body: $('.body'), trail: $('.trail'), seal: $('.yin') };
     this._bind();
@@ -134,6 +136,7 @@ export class Hang {
     this.el.classList.remove('sent', 'fail');
     await this.ready(s); // 窗口先长到够大，画先铺好
     if (this.id !== id) return;
+    inscribe(this.ti, ''); // 画展开了再题
     this._text(true);
     this.el.classList.add('on');
     this.el.inert = false;
@@ -219,6 +222,7 @@ export class Hang {
     P.trail.textContent = m || L.trail;
     P.seal.textContent = SEAL[s.state] || '行';
     this.el.dataset.s = here ? 'back' : s.state;
+    inscribe(this.ti, here ? '' : s.state);
     this.pen.placeholder =
       can === true ? (s.state === 'run' ? '写一句给它，回车寄出' : '写一句回它，回车寄出') : can || '';
     this.pen.disabled = can !== true;

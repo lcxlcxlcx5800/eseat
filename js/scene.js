@@ -377,7 +377,7 @@ export class Scene {
         c = document.createElement('canvas');
       c.width = mx;
       c.height = Math.round((src.naturalHeight || src.height) * k);
-      c.getContext('2d').drawImage(src, 0, 0, c.width, c.height);
+      c.getContext('2d', { willReadFrequently: true }).drawImage(src, 0, 0, c.width, c.height);
       src = c;
     }
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, !!pm);
@@ -732,7 +732,15 @@ export class Scene {
     const { z = 188, y = 1.6, n = 3 } = this.line?.meet || {},
       hw = this.hw(z);
     for (let i = 0; i < n; i++)
-      this.trains.push(this._it('car', this.cam + hw + 16 + i * 19.2, z, { y, vx: -13, nf: 0.2, li: 1.15 }));
+      this.trains.push(
+        this._it(this.map.nose && (!i || i === n - 1) ? 'nose' : 'car', this.cam + hw + 16 + i * 19.2, z, {
+          y,
+          vx: -13,
+          nf: 0.2,
+          li: 1.15,
+          fl: i > 0 && i === n - 1,
+        }),
+      );
   }
   bloom() {
     if (this.line?.bloom?.(this)) return;
@@ -790,7 +798,7 @@ export class Scene {
     S('lamp', 0.055, 14.5, { ac: 4 });
     S('lamp', 1.62, 11.2, { ac: 4 });
     S('bench', 0.47, 16.5, { ac: 4 });
-    this.man = S(this.winter ? 'personc' : 'person', 0.665, 12.6, { ac: 5 });
+    this.man = S(this.winter && this.map.personc ? 'personc' : 'person', 0.665, 12.6, { ac: 5 });
     this.man2 = this.winter && !this.line ? S('person', 0.665, 12.59, { a: 0, ac: 5 }) : null;
     this.signI = {
       name: '#sign',
@@ -825,7 +833,7 @@ export class Scene {
       return i;
     };
     this.lampI = S('lamp', px + 0.04, 10.4, { ac: 4 });
-    this.man = S(this.winter ? 'personc' : 'person', px - 0.026, 9.8, { ac: 5 });
+    this.man = S(this.winter && this.map.personc ? 'personc' : 'person', px - 0.026, 9.8, { ac: 5 });
     this.man2 = this.winter && !this.line ? S('person', px - 0.026, 9.79, { a: 0, ac: 5 }) : null;
     this.leave = 0;
     this.wait = 70;
@@ -935,7 +943,7 @@ export class Scene {
     this.flash = Math.max(0, this.flash - dt * 0.85 * (0.35 + this.flash));
     for (const o of this.trains) o.x += o.vx * dt;
     this.trains = this.trains.filter((o) => o.x > this.cam - 170);
-    this.fw = this.fw.filter((f) => this.t - f.t0 < (f.life || 4.4));
+    this.fw = this.fw.filter((f) => f.hold || this.t - f.t0 < (f.life || 4.4));
     if (this.flock && this.t - this.flock.t0 > 9) this.flock = null;
     this.drops.step(dt, this.rain, this.v, tn || (this.sta && Math.abs(this.x - this.sta.s) < 0));
     this.xia.step(dt);
@@ -1091,7 +1099,7 @@ export class Scene {
       {
         const A = this._acc()[1],
           v = this.season === 'autumn' ? 2 : 1;
-        f('uPc', mix(A[v * 3], 1, 0.15), mix(A[v * 3 + 1], 1, 0.15), mix(A[v * 3 + 2], 1, 0.15));
+        f('uPc', ...(this.line?.petal?.(this) || [0, 1, 2].map((i) => mix(A[v * 3 + i], 1, 0.15))));
       }
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     }
@@ -1457,7 +1465,8 @@ export class Scene {
           0,
           0,
         );
-      if (o.sea || (!o.st && o.z > 60 && o.z < 240))
+      if (o.sea || (!o.st && o.z > 60 && o.z < 240)) {
+        const b = !o.sea && this.line?.shore && this.bio(o.x);
         put(
           dx - cx + ox,
           o.z + 0.2,
@@ -1474,9 +1483,10 @@ export class Scene {
           li * 1.15,
           al,
           0,
-          o.sea ? 9 : o.ac,
+          o.sea ? 9 : b ? Math.max(b.t, b.f * 0.8) : o.ac,
           o.nf,
         );
+      }
       put(dx - cx + ox, o.z, y, o.w, o.h, o.m, o.fl, 0, o.sd, tc[0], tc[1], tc[2], li, al, rot, o.ac, o.nf);
       if (o.hs === 2 && N < 0.8 && o.z < 260) {
         const c = this.pal[3],
@@ -1604,7 +1614,35 @@ export class Scene {
         );
         put(dx - cx + lx, o.z - 0.1, o.y - 2.6, 1.6, 3.2, null, 0, 3, 0, 1, 0.74, 0.42, 0.3 * N * al, 1, 0, 0, 0);
       }
-      if (o.name === 'car')
+      const G = N > 0.15 && this.line?.glows?.[o.name];
+      if (G)
+        for (const [gx, gy, w, a] of G) {
+          const s = o.sc,
+            x = dx - (o.fl ? -gx : gx) * s,
+            q = a * N * al * (0.94 + 0.06 * Math.sin(this.t * 2.3 + gx * 3 + o.x));
+          put(x, o.z - 0.1, o.y + (gy - w / 2) * s, w * s, w * s, null, 0, 3, 0, 1, 0.66, 0.3, q, 1, 0, 0, 0);
+          if (o.sea || o.z > 60)
+            put(
+              x,
+              o.z - 0.1,
+              o.y - gy * s * 1.5,
+              w * 0.5 * s,
+              gy * s * 1.2,
+              null,
+              0,
+              3,
+              0,
+              1,
+              0.62,
+              0.28,
+              q * 0.5,
+              1,
+              0,
+              0,
+              0,
+            );
+        }
+      if (o.name === 'car' || o.name === 'nose')
         put(dx - cx, o.z - 0.1, -3.4, o.w * 1.25, 8.5, null, 0, 3, 0, 1, 0.8, 0.52, 0.3 * N, 1, 0, 0, 0);
       if (this.xmas && o.name === 'ced3' && o.z < 210 && N > 0.2) {
         const R = rng((o.sd * 1e6 + o.x) | 0),
@@ -1660,7 +1698,7 @@ export class Scene {
     f('uV', this.vv ?? this.v);
     f('uCam', mod(this.x, P));
     f('uRz', this.W, this.H);
-    f('uWin', this.winter ? 1 : 0.08);
+    f('uWin', this.line?.leaf ? this.line.leaf(this) : this.winter ? 1 : 0.08);
     f('uFg', 40, haze, low);
     if (this.pSP.u.aS) gl.uniform3fv(this.pSP.u.aS, A[0]);
     if (this.pSP.u.aL) gl.uniform3fv(this.pSP.u.aL, A[1]);
@@ -1795,8 +1833,15 @@ export class Scene {
       m = (dark && this.map['flk' + i]) || this.map['crane' + i],
       z = 60,
       q = z / F,
-      s = (w * q) / 3.0;
+      s = (w * q) / 3.0,
+      g = this.line?.lit && !dark ? this.night : 0,
+      L = this.pal[20];
     if (!m) return;
+    if (g > 0.05) {
+      const X = -(px - 0.5) * this.XR * q,
+        Y = HC + py * q;
+      put(X + 0.25 * s, z + 0.1, Y - 1.9 * s, 3.8 * s, 3.8 * s, m, 0, 3, 0, 1, 0.56, 0.24, 0.5 * g * al, 1, 0, 0, 0);
+    }
     put(
       -(px - 0.5) * this.XR * q - m[6] * s,
       z,
@@ -1807,10 +1852,10 @@ export class Scene {
       0,
       0,
       0,
-      1,
-      1,
-      1,
-      0,
+      g ? L[0] * 1.04 : 1,
+      g ? L[1] * 1.02 : 1,
+      g ? L[2] : 1,
+      g,
       al,
       0,
       dark ? 3 : 5,
@@ -1819,6 +1864,7 @@ export class Scene {
   }
   // 从一处散开的花：先撒出去，再转着慢慢落
   _burst(put, f, q, X, Y) {
+    if (f.fn) return f.fn(put, f, q, X, Y, this);
     const R = rng(f.s),
       hi = 1 - Math.exp(-q * 2.1),
       life = f.life || 4.4,
@@ -1906,9 +1952,9 @@ export class Scene {
       }
     for (const f of this.fw) {
       // 升空的花火：先是一粒金点往上走，再一根根放开，从心里往外烧，梢头最亮，最后往下坠
-      const q = t - f.t0;
+      const q = f.hold ?? t - f.t0;
       if (q < 0) continue;
-      if (f.sp) {
+      if (f.sp || f.fn) {
         this._burst(put, f, q, X, Y);
         continue;
       }
@@ -2074,7 +2120,7 @@ function board(g, W, H, { ink: INK, base }) {
 }
 // at：站名、小字、横线、前后站各在多高，左右让出多少，中间那个小记号怎么画
 function paintSign(cv, { name = '', sub = '', prev = '', next = '' }, line, season) {
-  const g = cv.getContext('2d'),
+  const g = cv.getContext('2d', { willReadFrequently: true }),
     W = cv.width,
     H = cv.height,
     face = TYPE,

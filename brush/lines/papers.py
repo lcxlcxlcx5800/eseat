@@ -29,25 +29,26 @@ def france(m, c, lo, hi): # 油画布：刮刀抹过，一笔压一笔
                 for j in range(5): z = .90 + .20 * ((j * 37 + int(k * 97)) % 10) / 10; g.move_to(-l / 2 + (j * 13 % 5), (j - 2) * w / 5); g.line_to(l / 2 - (j * 7 % 6), (j - 2) * w / 5); g.set_line_width(w / 4); g.set_source_rgba(*(min(1, v * z) for v in col), .8); g.stroke()
                 g.restore()
     a = b.arr()[..., :3].astype(np.float32); q = np.pad(a.mean(2), 4, mode='wrap'); gy = cv2.Sobel(q, cv2.CV_32F, 0, 1)[4:-4, 4:-4]; Y, X = np.mgrid[0:N, 0:N]; cv = np.sin(X * np.pi / 2.) * np.sin(Y * np.pi / 2.); return a * .42 + base(c) * .58 + np.clip(gy, -40, 40)[..., None] * .16 + cv[..., None] * 1.4
-def china(m, c, lo, hi): # 泥墙：抹过的泥，麦草，细裂纹，掉色
-    b, d, n = fbm(3, 41), fbm(6, 51), fbm(40, 61, 2); a = base(c); a = mixc(a, lo, np.clip((b - .48) * 2.6, 0, .55) * .6 + .16 * np.clip((n - .55) * 4, 0, 1)); a = mixc(a, hi, np.clip((d - .60) * 6, 0, 1) * np.clip((n - .35) * 3, 0, 1) * .30); r = random.Random(6); q = Bolt(N, N, None); g = q.g
+def china(m, c, lo, hi): # 宣纸：竹帘抄出来的一道道纹，檀皮的长丝，薄处透光；夜里那张染了靛，洒几片金
+    Y, X = np.mgrid[0:N, 0:N].astype(np.float32); b, d = fbm(3, 41), fbm(9, 51, 3); r = np.random.default_rng(6); v = .5 + .5 * np.cos(X / 8 * 2 * np.pi + .5 * np.sin(Y * 2 * np.pi / N * 3 + X * .01)); u = np.clip(1 - np.abs((X + 1.2 * np.sin(Y * 2 * np.pi / N * 5)) % 112 - 56) / 1.1, 0, 1); a = base(c); a = mixc(a, lo, np.clip((b - .46) * 2.2, 0, .6) * .34); a = mixc(a, hi, np.clip((d - .52) * 3, 0, 1) * .22); a = mixc(a, lo, v ** 3 * .055 + u * .09); q = Bolt(N, N, None); g = q.g; k = random.Random(6)
     def one(g):
-        r.seed(6)
-        for i in range(150): x, y, t, l = r.random() * N, r.random() * N, r.random() * 3.14, r.uniform(6, 20); g.move_to(x, y); g.rel_line_to(math.cos(t) * l, math.sin(t) * l); g.set_line_width(r.uniform(.7, 1.6)); g.set_source_rgba(*hx(hi if i % 3 else lo, .42)); g.stroke()
-        for i in range(9):
-            x, y, t = r.random() * N, r.random() * N, r.random() * 6.28; g.move_to(x, y)
-            for j in range(r.randint(8, 20)): t += r.uniform(-.7, .7); x += math.cos(t) * 9; y += math.sin(t) * 9; g.line_to(x, y)
-            g.set_line_width(.9); g.set_source_rgba(*hx(lo, .8)); g.stroke()
+        k.seed(6)
+        for i in range(120):
+            x, y, t, l = k.random() * N, k.random() * N, k.random() * 6.28, k.uniform(14, 52); g.move_to(x, y); e = k.uniform(-.9, .9); g.rel_curve_to(math.cos(t) * l * .33, math.sin(t) * l * .33, math.cos(t + e) * l * .66, math.sin(t + e) * l * .66, math.cos(t + e * .6) * l, math.sin(t + e * .6) * l); g.set_line_width(k.uniform(.5, 1.3)); g.set_source_rgba(*hx(hi if i % 4 else lo, k.uniform(.16, .5))); g.stroke()
+        if m == 'night':
+            for i in range(26):
+                x, y, s, t = k.random() * N, k.random() * N, k.uniform(1.4, 4.6), k.random() * 6.28; g.move_to(x + math.cos(t) * s, y + math.sin(t) * s); [g.line_to(x + math.cos(t + j * 1.256) * s * k.uniform(.5, 1.1), y + math.sin(t + j * 1.256) * s * k.uniform(.4, 1.)) for j in range(1, 5)]; g.close_path(); g.set_source_rgba(*hx('#d9b878', k.uniform(.35, .8))); g.fill()
     q.rep(one); z = q.arr().astype(np.float32); al = z[..., 3:] / 255; return a * (1 - al) + z[..., :3]
 def portugal(m, c, lo, hi): # 瓷砖：四块一列，釉色深深浅浅，冰裂
     T = 140; Y, X = np.mgrid[0:N, 0:N]; r = np.random.default_rng(3).random((4, 4))[Y // T, X // T].astype(np.float32); u, v = X % T, Y % T; e = np.minimum(np.minimum(u, T - 1 - u), np.minimum(v, T - 1 - v)).astype(np.float32); a = base(c); a = mixc(a, lo, .10 * r + .08 * fbm(5, 71)); a = mixc(a, hi, np.clip(1 - np.hypot(u - 30, v - 26) / 60, 0, 1) * .22); r2 = np.random.default_rng(9); p = r2.random((210, 2)).astype(np.float32) * N; d1 = np.full((N, N), 1e6, np.float32); d2 = d1.copy()
     for x, y in p:
         dx = np.abs(X - x); dy = np.abs(Y - y); d = np.minimum(dx, N - dx) ** 2 + np.minimum(dy, N - dy) ** 2; nd1 = np.minimum(d1, d); d2 = np.minimum(d2, np.maximum(d1, d)); d1 = nd1
     a = mixc(a, lo, np.clip(1.2 - (np.sqrt(d2) - np.sqrt(d1)), 0, 1) * .16); a = mixc(a, hi, np.clip(1 - np.abs(e - 4) / 2, 0, 1) * .5); return mixc(a, lo, np.clip(2.2 - e, 0, 1) * .8)
-P = {'swiss': (swiss, ('#17306a', '#0b1a44', '#3f68ab'), ('#f6dba6', '#e2946a', '#fff3d4'), ('#f8f0dc', '#9fc0d6', '#fffdf4')), 'norway': (norway, ('#1c2f4a', '#0d1828', '#3d5f80'), ('#e3aa78', '#9c5230', '#f6d3a4'), ('#ead9b8', '#b58d5c', '#faf0d8')), 'usa': (usa, ('#1c3a58', '#0f2338', '#3b6b86'), ('#efbf6c', '#d98436', '#fbe3ac'), ('#f1e4c3', '#d9b987', '#fffaf0')), 'france': (france, ('#26387c', '#152050', '#5577c4'), ('#ecbf55', '#d98a2c', '#fae79c'), ('#ece7cf', '#b9c9c4', '#fffbe8')), 'china': (china, ('#22426b', '#13263f', '#4f7fa8'), ('#b8623c', '#7d3423', '#e0a070'), ('#d3b083', '#a57a4e', '#f1dcb4')), 'portugal': (portugal, ('#234a9e', '#122a68', '#6f97dd'), ('#f7e4ac', '#d69a2c', '#fffbe6'), ('#f5f4ee', '#7f9fd0', '#ffffff'))}
+P = {'swiss': (swiss, ('#17306a', '#0b1a44', '#3f68ab'), ('#f6dba6', '#e2946a', '#fff3d4'), ('#f8f0dc', '#9fc0d6', '#fffdf4')), 'norway': (norway, ('#1c2f4a', '#0d1828', '#3d5f80'), ('#e3aa78', '#9c5230', '#f6d3a4'), ('#ead9b8', '#b58d5c', '#faf0d8')), 'usa': (usa, ('#1c3a58', '#0f2338', '#3b6b86'), ('#efbf6c', '#d98436', '#fbe3ac'), ('#f1e4c3', '#d9b987', '#fffaf0')), 'france': (france, ('#26387c', '#152050', '#5577c4'), ('#ecbf55', '#d98a2c', '#fae79c'), ('#ece7cf', '#b9c9c4', '#fffbe8')), 'china': (china, ('#1d333f', '#10212b', '#4a6b78'), ('#eddcbc', '#c9a67c', '#fbf0d8'), ('#f3eee1', '#cfc8b4', '#fffdf6')), 'portugal': (portugal, ('#234a9e', '#122a68', '#6f97dd'), ('#f7e4ac', '#d69a2c', '#fffbe6'), ('#f5f4ee', '#7f9fd0', '#ffffff'))}
 if __name__ == '__main__':
     R = []
     for k, (f, *cs) in P.items():
+        if sys.argv[1:] and k not in sys.argv[1:]: continue
         row = []
         for m, c in zip(('night', 'gold', 'day'), cs): a = f(m, *c); out(a, k, m); row.append(np.clip(a, 0, 255).astype(np.uint8)[:300, :440])
         R.append(np.hstack(row))

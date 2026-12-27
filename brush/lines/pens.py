@@ -1,4 +1,4 @@
-# 一支笔四种画法：同一个形状，石版/丝网平涂，木刻留刀痕，瓷砖勾边，油彩一笔笔堆，壁画退晕
+# 一支笔四种画法：同一个形状，石版/丝网平涂，木刻留刀痕，瓷砖勾边，油彩一笔笔堆
 import numpy as np, math
 from plates import *; from kit import *
 from oil import Po

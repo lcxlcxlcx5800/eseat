@@ -2,6 +2,7 @@
 import { Scene } from './scene.js';
 import { LINES, lineAt, lineOf, today as turn } from './lines/index.js';
 import { dress, kit } from './kits/index.js';
+import { inscribe } from './poem.js';
 import { Slips } from './slips.js';
 import { Cabin, hash } from './audio.js';
 import { ROOM, room, css } from './palette.js';
@@ -117,8 +118,9 @@ function air(sc, hard, at) {
   const d = at || new Date(+clock() + shift),
     w = weather(at || clock()),
     was = sc.season;
-  if (line?.kit.mild) Object.assign(w, { cover: 0, snow: 0, petal: Math.max(w.petal, 0.34) });
   sc.setClock(d);
+  const q = line?.kit.mild; // 不下雪的线：花瓣落多密，可以按季节写
+  if (q) Object.assign(w, { cover: 0, snow: 0, petal: q[sc.season] ?? Math.max(w.petal, 0.34) });
   if (hard || was !== sc.season) {
     sc.cover = sc.coverT = w.cover;
     sc.snowing = sc.snowingT = w.snow;
@@ -136,6 +138,7 @@ function lamp() {
   dark = e;
   room(scene.elev, line?.kit.room).forEach((c, i) => root.style.setProperty('--' + ROOM[i], css(c)));
   hand.dataset.mood = scene.elev < -2 ? 'night' : scene.elev < 11 ? 'gold' : 'day';
+  root.style.setProperty('--tc', scene.elev < 0.4 ? '#e9eee6' : '#22292c'); // 题在天上的字：天暗了就换成粉写的
 } // 屋里的颜色跟着窗外的纸走
 
 // ── 窗外 ──
@@ -145,28 +148,36 @@ function build() {
   } catch (e) {
     scene = con.scene = null;
     console.warn('窗外画不出来', e);
-    if (!line) return false;
-    // 这条线在这台机器上画不出来，先走日本那条，别空着一扇窗。日本那条也不行，就是这台机器不会画，行头照旧
-    const was = [line, here];
-    [line, here] = [null, 'fuji'];
-    if (!rebuild()) {
-      [line, here] = was;
-      return false;
-    }
-    sick.add(was[1]);
-    setTimeout(sorry, 2500, was[1]);
-    attire();
-    label();
-    return true;
+    return line ? detour() : false;
   }
   con.scene = scene;
   watch();
   sky(true);
   fit();
-  (scene.loading || Promise.resolve()).then(() => {
+  const sc = scene;
+  (sc.loading || Promise.resolve()).then(() => {
+    if (scene === sc && sc.lost && line) {
+      detour(); // 素材没取到
+      sc.gl.getExtension('WEBGL_lose_context')?.loseContext();
+      return;
+    }
     view.classList.add('on');
     last = 0;
   });
+  return true;
+}
+// 这条线在这台机器上画不出来，先走日本那条，别空着一扇窗。日本那条也不行，就是这台机器不会画，行头照旧
+function detour() {
+  const was = [line, here];
+  [line, here] = [null, 'fuji'];
+  if (!rebuild()) {
+    [line, here] = was;
+    return false;
+  }
+  sick.add(was[1]);
+  setTimeout(sorry, 2500, was[1]);
+  attire();
+  label();
   return true;
 }
 // 显卡把画弄丢了，过一会儿重画
@@ -307,7 +318,7 @@ function label() {
 // 帘子上挂的那张“请勿打扰”，就是这条线自己的名签
 function rest() {
   if (!line) return;
-  const p = new Slips(8, 1, true);
+  const p = new Slips(8, 1);
   p._paint(0, { id: '帘子', title: '请勿打扰', kind: '', state: 'nap' });
   root.style.setProperty('--rest', `url(${p.c.toDataURL()})`);
 }
@@ -1472,12 +1483,38 @@ function refresh() {
   N?.bar(bar());
   N?.bus({ state: state() });
 }
+// 车一停，画就算画完了：在天上空着的地方题两句，躲开月亮。鼠标凑近，云从这边进来的时候先让一让
+function poem() {
+  const el = $('#ti'),
+    s = con.cur;
+  let k = '';
+  if (!kit().words?.poem || !scene) k = '';
+  else if (scroll.on) k = scroll.cur?.tl?.some((e) => e[1] === 'err') ? 'err' : 'juan';
+  else if (
+    form !== 'tags' &&
+    s?.live &&
+    s.state !== 'run' &&
+    scene.mode === 'stop' &&
+    scene.wait > 1.4 &&
+    scene.haze < 0.12 &&
+    !con.back &&
+    !pane.writing &&
+    !dnd()
+  )
+    k = s.state;
+  if (k && !scroll.on) {
+    if (!el.classList.contains('on')) el.classList.toggle('r', scene.mx < 0.5);
+    if (pane.mode && pane.side === (el.classList.contains('r') ? 'r' : 'l')) k = '';
+  }
+  inscribe(el, k);
+}
 function tick() {
   if (PRESS) return;
   const t = Date.now();
   if (demo && !con.frozen) demo.tick();
   con.tick(t);
   stamp();
+  poem();
   if (form !== 'pane') {
     if (con2 && hang.up) con2.tick(t);
     tags.sync(t);
@@ -1517,7 +1554,7 @@ function dial() {
   $('#hh').textContent = `${cn(d.getHours())}点${d.getMinutes() ? cn(d.getMinutes()) + '分' : '整'}`;
   for (const b of document.querySelectorAll('#seasons button')) b.setAttribute('aria-pressed', +b.dataset.m === g);
 }
-// 十个词跟着线路换：日本是归帆、花火，敦煌是莲池、散花
+// 十个词跟着线路换：日本是归帆、花火，中国是江渡、鱼灯
 const scenic = () => TEN.map((x) => (kit().words?.ten?.[x[0]] ? [x[0], ...kit().words.ten[x[0]]] : x));
 function caption(k) {
   const t = scenic().find((x) => x[0] === k),

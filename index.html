@@ -175,6 +175,81 @@
       .view.on {
         opacity: 1;
       }
+      /* 题画诗：竖写在天上空着的地方，一个字一个字写上去，末了盖一方小印 */
+      .ti {
+        position: absolute;
+        z-index: 1;
+        margin: 0;
+        pointer-events: none;
+        writing-mode: vertical-rl;
+        font: 400 var(--tf, 13.5px)/1.72 var(--zi);
+        letter-spacing: 0.13em;
+        color: var(--tc, #22292c);
+        opacity: 0;
+        transition: opacity 0.8s;
+      }
+      .ti.on {
+        opacity: 0.88;
+      }
+      .ti b {
+        display: inline-block;
+        font-weight: 400;
+        animation: ti 0.75s calc(var(--i) * 95ms + 0.55s) ease-out both;
+      }
+      .ti i {
+        display: inline-grid;
+        place-items: center;
+        margin-top: 0.42em;
+        width: 1.22em;
+        height: 1.22em;
+        writing-mode: horizontal-tb;
+        font: 400 0.82em/1 var(--zi);
+        letter-spacing: 0;
+        color: var(--yinzi, #fbeee0);
+        background: var(--chop, var(--zhu)) 50% 50%/100% 100% no-repeat;
+        animation: ti-yin 0.34s calc(var(--i) * 95ms + 0.55s) cubic-bezier(0.3, 0, 0.6, 1) both;
+      }
+      @keyframes ti {
+        from {
+          opacity: 0;
+          filter: blur(0.24em);
+        }
+      }
+      @keyframes ti-yin {
+        from {
+          opacity: 0;
+          scale: 1.9;
+        }
+      }
+      #ti {
+        --tf: calc(var(--s, 1) * 13px);
+        top: calc(var(--s, 1) * 27px);
+        left: calc(var(--s, 1) * 26px);
+      }
+      #ti.r {
+        left: auto;
+        right: calc(var(--s, 1) * 26px);
+      }
+      html[data-form='desk'] #hand:not(.open) #ti {
+        --tf: clamp(19px, 2.6vh, 38px);
+        top: 14vh;
+        left: 5.6vw;
+      }
+      html[data-form='desk'] #hand:not(.open) #ti.r {
+        left: auto;
+        right: 10.5vw;
+      }
+      #hand.open #ti {
+        --tf: calc(var(--cw) * 0.6);
+        top: calc(var(--cw) * 0.62);
+        left: auto;
+        right: calc(var(--cw) * 0.62);
+      }
+      #zhou .ti {
+        --tf: 12.6px;
+        top: 13px;
+        right: 11px;
+      }
       /* 换线的时候，窗外先黑一下 */
       #glass::before,
       #zhou .hua::before {
@@ -1311,14 +1386,19 @@
           rgba(0, 0, 0, 0.18)
         );
         background:
-          var(--zhe),
+          var(--fold, var(--zhe)),
           var(--cloth) 50% 100% / calc(var(--s, 1) * var(--cw1, 132px));
+      }
+      /* 有的帘子夜里要暗一点：kit里写了fold-n才算数 */
+      html[data-line] #hand[data-mood='night'] #shade {
+        --fold: var(--fold-n);
+        --fold2: var(--fold2-n);
       }
       html[data-line] #shade::before {
         inset: auto 0 calc(var(--s, 1) * var(--hemh, 4px));
         height: calc(var(--s, 1) * var(--bh1, 0px));
         background:
-          var(--zhe),
+          var(--fold2, var(--zhe)),
           var(--band) 50% 0 / auto 100%;
         -webkit-mask: none;
         mask: none;
@@ -1456,6 +1536,7 @@
       }
       html[data-line] #zhou footer {
         position: relative;
+        height: var(--foot, 36px);
       }
       html[data-line] #zhou footer::before {
         inset: auto 0 var(--bb, 0px);
@@ -1525,7 +1606,9 @@
           <div id="pane">
             <canvas id="glow" width="62" height="34" aria-hidden="true"></canvas>
             <div id="glass" role="application" aria-label="车窗" tabindex="0">
-              <canvas id="view"></canvas><i id="grip"></i
+              <canvas id="view"></canvas>
+              <p id="ti" class="ti" aria-hidden="true"></p>
+              <i id="grip"></i
               ><textarea
                 id="pen"
                 wrap="off"
@@ -1594,7 +1677,9 @@
                   <h2 class="qian"></h2>
                 </header>
                 <div class="xin">
-                  <div class="hua" role="button" tabindex="0" aria-label="跳到它的窗口"></div>
+                  <div class="hua" role="button" tabindex="0" aria-label="跳到它的窗口">
+                    <p class="ti" aria-hidden="true"></p>
+                  </div>
                   <div class="shi">
                     <canvas class="gold" aria-hidden="true"></canvas>
                     <p class="when"></p>
@@ -2239,7 +2324,7 @@
         <span><b>月亮是上下文。</b>满月是刚开始，越细剩得越少，压缩完又圆了。</span
         ><span
           ><b>天上飞的是别的会话。</b
-          >日本是鹤，瑞士是热气球，敦煌是飞天。几只在飞，就是几个在跑；哪一只有事，会飞到窗边来。</span
+          >日本是鹤，瑞士是热气球，中国是鱼灯。几只在飞，就是几个在跑；哪一只有事，会飞到窗边来。</span
         ><span
           ><b>只读，不外传。</b
           >它读这台Mac上的~/.claude/projects、~/.codex/sessions和~/.gemini/antigravity*，不改设置，不装hooks，画卷也只存在本机。</span
