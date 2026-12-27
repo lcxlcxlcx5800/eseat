@@ -1,6 +1,6 @@
 // 着色器。先铺纸，再上底色，最后勾线；夜里的线是泥金，会反光。
 // 单位：画高=.52（铺满整块屏幕时按屏幕大小另算）；窗外=米。列车向左开，风景向右走。
-const HEAD = `#version 300 es
+export const HEAD = `#version 300 es
 precision highp float;
 precision highp int;
 precision highp sampler2D;

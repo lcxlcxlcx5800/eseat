@@ -3,6 +3,7 @@
 import { Slips, CELL } from './slips.js';
 import { letter, clockCn, SEAL } from './words.js';
 import { hash } from './audio.js';
+import { kit, dice } from './kits/index.js';
 import { TYPE } from './type.js';
 export const SIZE = { small: [170, 170], medium: [364, 170], large: [364, 382] };
 const K = 2,
@@ -15,19 +16,19 @@ export const moment = (s, short) =>
     : `${clockCn(s.since)}${{ wait: '到站', ask: short ? '在问你' : '停下来问你', err: '红灯停车' }[s.state] || '收车'}`;
 const sheet = ([w, h]) => {
   const c = Object.assign(document.createElement('canvas'), { width: w * K, height: h * K }),
-    g = c.getContext('2d', { alpha: false });
+    g = c.getContext('2d', { alpha: false, willReadFrequently: true }); // 要存成图片，画在内存里
   g.scale(K, K);
   g.imageSmoothingQuality = 'high';
   return [c, g];
 };
 
 export class Press {
-  constructor({ scene, con, stitch }) {
-    Object.assign(this, { scene, con, stitch, idle: ['线上没有车'] });
-    this.paint = new Slips();
+  constructor({ scene, con, stitch, cloth }) {
+    Object.assign(this, { scene, con, stitch, cloth, idle: ['线上没有车'] });
+    this.paint = new Slips(undefined, undefined, true);
   }
   // 窗外：裁出w×h的一块。撑伞的人、红灯笼要站在to那个位置，别被签挡住；moon是月亮可以待的那一段
-  view(s, w, h, to, moon, say) {
+  view(s, w, h, to, moon, say, hz) {
     const { scene, con } = this,
       H = h * 1.15,
       // 主角在整幅画的几分之几，以及画要多宽，裁出来才既有它、又没有左边那块站牌
@@ -35,9 +36,13 @@ export class Press {
       W = Math.max(min, (w - to) / (1 - px), to / px) + 4,
       x = px === 0.5 ? (W - w) / 2 : px * W - to,
       cut = { x: x / W, y: 0.11, w: w / W, h: h / H };
+    // 别的线地平线低，小张的底下又横着一朵云：把地抬高一点，人才露得出来；月亮不动
+    const up = scene.line && hz ? hz - scene.view.hz : 0;
+    if (scene.line) [scene.hz, scene.W] = [scene.view.hz + up, 0];
     scene.resize(W, H, K, cut);
     scene.lens = { x: cut.x + cut.w * moon[0], w: cut.w * moon[1] };
     scene._sky();
+    scene.my -= up * 0.6;
     if (s) {
       con.turn(s);
       scene.settle(); // 刚到站的，不画它进站的路上
@@ -55,7 +60,7 @@ export class Press {
       scene.step(1 / 30);
     }
     scene.render();
-    return scene.cv;
+    return scene.photo();
   }
   // 挂一排签，x是每张签的中线；返回各张占了哪里
   hang(g, L, x, y, w, h, z = Z) {
@@ -67,7 +72,7 @@ export class Press {
       g.save();
       g.translate(x[i], y);
       g.rotate(a);
-      g.strokeStyle = '#b5382a';
+      g.strokeStyle = kit().cord;
       g.lineWidth = 1.2;
       g.beginPath();
       g.moveTo(0, -30);
@@ -105,7 +110,7 @@ export class Press {
     const [w, h] = SIZE.small,
       [c, g] = sheet(SIZE.small),
       say = [[{ t: s ? moment(s, true) : this.idle[0], z: 12.5 }], { side: 'l', edge: 13, foot: 13, front: 1 }];
-    g.drawImage(this.view(s, w, h, 117, [0.3, 0.7], say), 0, 0, w, h);
+    g.drawImage(this.view(s, w, h, 117, [0.3, 0.7], say, 0.37), 0, 0, w, h);
     return { c, spots: s ? this.hang(g, [{ s }], [31], 0, w, h, 1.06) : [] };
   }
   medium(s, list) {
@@ -149,42 +154,18 @@ export class Press {
       top = 15,
       ph = 206,
       sh = 124;
+    const T = kit(),
+      M = T.mount;
     // 裱布
-    const B = g.createLinearGradient(0, 0, 0, h);
-    B.addColorStop(0, '#17264d');
-    B.addColorStop(0.45, '#101b3b');
-    B.addColorStop(1, '#14214a');
-    g.fillStyle = B;
-    g.fillRect(0, 0, w, h);
-    if (this.stitch) {
-      const t = Object.assign(document.createElement('canvas'), { width: w * K, height: h * K }),
-        q = t.getContext('2d'),
-        G = q.createLinearGradient(0, 0, w * K, h * K);
-      for (const [a, b] of [
-        [0, '#9a7740'],
-        [0.3, '#c9a765'],
-        [0.48, '#f3dca4'],
-        [0.66, '#c09a58'],
-        [1, '#8f6d38'],
-      ])
-        G.addColorStop(a, b);
-      const n = 60 * K,
-        r = this.stitch.height / this.stitch.width;
-      for (let y = 0; y < h * K; y += n * r)
-        for (let x = -((n * 3 - (w * K) / 2) % n); x < w * K; x += n) q.drawImage(this.stitch, x, y, n, n * r);
-      q.globalCompositeOperation = 'source-in';
-      q.fillStyle = G;
-      q.fillRect(0, 0, w * K, h * K);
-      g.globalAlpha = 0.6;
-      g.drawImage(t, 0, 0, w, h);
-      g.globalAlpha = 1;
-    }
+    if (M) this._bolt(g, w, h, M.tile);
+    else this._indigo(g, w, h);
     const frame = (x, y, W, H) => {
-      g.fillStyle = '#a5803f';
+      const [a, b, c] = M?.frame || ['#a5803f', '#0f1a39', '#c7a25e'];
+      g.fillStyle = a;
       g.fillRect(x - 6, y - 6, W + 12, H + 12);
-      g.fillStyle = '#0f1a39';
+      g.fillStyle = b;
       g.fillRect(x - 5, y - 5, W + 10, H + 10);
-      g.fillStyle = '#c7a25e';
+      g.fillStyle = c;
       g.fillRect(x - 1, y - 1, W + 2, H + 2);
     };
     const pw = w - px * 2;
@@ -192,30 +173,24 @@ export class Press {
     g.drawImage(this.view(s, pw, ph, 92, [0, 0.55]), px, top, pw, ph);
     const y = top + ph + 11;
     frame(px, y, pw, sh);
-    const P = g.createLinearGradient(0, y, 0, y + sh);
-    P.addColorStop(0, '#f6ebcd');
-    P.addColorStop(0.6, '#efdfb8');
-    P.addColorStop(1, '#e8d4a4');
+    const P = g.createLinearGradient(0, y, 0, y + sh),
+      Q = T.sheet;
+    Q.bg.forEach((c, i) => P.addColorStop([0, 0.6, 1][i], c));
     g.fillStyle = P;
     g.fillRect(px, y, pw, sh);
-    let r = hash('立轴');
-    const R = () => (r = (Math.imul(r, 1664525) + 1013904223) >>> 0) / 4294967296;
     g.save();
     g.beginPath();
     g.rect(px, y, pw, sh);
     g.clip();
-    for (let n = 0; n < 150; n++) {
-      const v = R(),
-        z = 0.5 + R() * R() * 2.6;
-      g.fillStyle = `rgba(${186 + R() * 30},${142 + R() * 26},${66 + R() * 20},${0.14 + R() * 0.36})`;
-      g.fillRect(px + R() * pw, y + sh * (v < 0.7 ? 1 - v * v * 0.5 : (1 - v) * 0.4), z, z * (0.5 + R() * 0.7));
-    }
+    g.translate(px, y);
+    g.scale(0.5, 0.5);
+    Q.fleck?.(g, pw * 2, sh * 2, dice('立轴'));
     g.restore();
     if (!s) {
       this.write(
         g,
         this.idle.map((t, n) => [t, px + 15, y + 34 + n * 25, 16]),
-        '#221c1a',
+        Q.ink,
       );
       return { c, spots: [] };
     }
@@ -226,7 +201,7 @@ export class Press {
     g.clip();
     const spots = this.row(g, s, list, w - px - 13, top, w, h, pw * 0.62);
     g.restore();
-    this.write(g, [[moment(s), px + 15, y + 25, 12.5]], '#855f25');
+    this.write(g, [[moment(s), px + 15, y + 25, 12.5]], Q.when);
     const L = letter(s, Date.now()),
       fs = [...L.body].length > 52 ? 14 : 16,
       lh = fs * 1.5,
@@ -234,26 +209,74 @@ export class Press {
     this.write(
       g,
       rows.map((t, n) => [t, px + 15, y + 26 + lh * (n + 1), fs]),
-      '#221c1a',
+      Q.ink,
     );
     if (L.trail && rows.length < 3) {
       const t = this.wrap(g, L.trail, pw - 74, 12, 1)[0];
-      this.write(g, [[t, px + 15, y + sh - 15, 12]], '#7d6335');
+      this.write(g, [[t, px + 15, y + sh - 15, 12]], Q.trail);
     }
-    const a = 25;
-    g.fillStyle = '#b8352a';
-    g.beginPath();
-    g.roundRect(px + pw - a - 13, y + sh - a - 11, a, a, 3);
-    g.fill();
-    g.fillStyle = g.strokeStyle = '#fbf1e2';
-    g.font = `400 19px ${TYPE}`;
+    const a = 25,
+      zi = SEAL[s.state] || '行',
+      zx = px + pw - a / 2 - 13,
+      zy = y + sh - a / 2 - 10.4 + a * (T.sealDrop || 0);
+    T.seal(g, px + pw - a - 13, y + sh - a - 11, a);
+    g.fillStyle = g.strokeStyle = T.sealInk;
+    g.font = `400 ${a * (T.sealFont || 0.76)}px ${TYPE}`;
     g.lineWidth = 0.62;
     g.textAlign = 'center';
     g.textBaseline = 'middle';
-    g.fillText(SEAL[s.state] || '行', px + pw - a / 2 - 13, y + sh - a / 2 - 10.4);
-    g.strokeText(SEAL[s.state] || '行', px + pw - a / 2 - 13, y + sh - a / 2 - 10.4);
+    g.fillText(zi, zx, zy);
+    g.strokeText(zi, zx, zy);
     g.textAlign = 'left';
     return { c, spots };
+  }
+  // 别的线：用那条线的帘子布来裱
+  _bolt(g, w, h, tile) {
+    if (this.cloth) {
+      const p = g.createPattern(this.cloth, 'repeat'),
+        k = tile / this.cloth.width;
+      p.setTransform(new DOMMatrix().translate(w / 2 - tile / 2, 0).scale(k));
+      g.fillStyle = p;
+      g.fillRect(0, 0, w, h);
+    }
+    const G = g.createLinearGradient(0, 0, w, 0);
+    G.addColorStop(0, 'rgba(0,0,0,.24)');
+    G.addColorStop(0.07, 'rgba(0,0,0,0)');
+    G.addColorStop(0.93, 'rgba(0,0,0,0)');
+    G.addColorStop(1, 'rgba(0,0,0,.24)');
+    g.fillStyle = G;
+    g.fillRect(0, 0, w, h);
+  }
+  // 靛青布上金线绣：日本那条线的裱布
+  _indigo(g, w, h) {
+    const B = g.createLinearGradient(0, 0, 0, h);
+    B.addColorStop(0, '#17264d');
+    B.addColorStop(0.45, '#101b3b');
+    B.addColorStop(1, '#14214a');
+    g.fillStyle = B;
+    g.fillRect(0, 0, w, h);
+    if (!this.stitch) return;
+    const t = Object.assign(document.createElement('canvas'), { width: w * K, height: h * K }),
+      q = t.getContext('2d', { willReadFrequently: true }),
+      G = q.createLinearGradient(0, 0, w * K, h * K);
+    for (const [a, b] of [
+      [0, '#9a7740'],
+      [0.3, '#c9a765'],
+      [0.48, '#f3dca4'],
+      [0.66, '#c09a58'],
+      [1, '#8f6d38'],
+    ])
+      G.addColorStop(a, b);
+    const n = 60 * K,
+      r = this.stitch.height / this.stitch.width;
+    for (let y = 0; y < h * K; y += n * r)
+      for (let x = -((n * 3 - (w * K) / 2) % n); x < w * K; x += n) q.drawImage(this.stitch, x, y, n, n * r);
+    q.globalCompositeOperation = 'source-in';
+    q.fillStyle = G;
+    q.fillRect(0, 0, w * K, h * K);
+    g.globalAlpha = 0.6;
+    g.drawImage(t, 0, 0, w, h);
+    g.globalAlpha = 1;
   }
   wrap(g, t, w, fs, n) {
     g.font = `400 ${fs}px ${TYPE}`;

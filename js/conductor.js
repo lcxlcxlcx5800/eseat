@@ -380,7 +380,12 @@ export class Conductor {
     sc.moon += (ph - sc.moon) * ease(0.7, dt);
     const tn = sc.inTunnel && sc.off === 0;
     sc.ra += ((tn ? (this.muster ? 0.3 : 0.95) : 0) - sc.ra) * ease(tn && !this.muster ? 1.6 : 7, dt);
-    if (tn && s) {
+    if (this.via && !tn && this.via.seen) this.via = null;
+    if (tn && this.via) {
+      // 换线的时候，倒影里写的是下一站
+      if (!this.via.seen) this._sign((this.via.seen = this.via));
+      this._ms = 0;
+    } else if (tn && s) {
       const sec = Math.floor(now / 1000);
       if (sec !== this._ms) {
         this._ms = sec;
@@ -389,32 +394,36 @@ export class Conductor {
     }
     this._flock(dt, now, p / 1000);
   }
-  // 隧道里，玻璃成了镜子
+  // 隧道里，玻璃成了镜子：上面一行小字，当中一行大字，底下一行更小的
   _mirror(s, now) {
     const L = s.longest(now),
       ms = L ? L.ms : now - s.last,
       m = Math.floor(ms / 60000),
       sec = String(Math.floor(ms / 1000) % 60).padStart(2, '0'),
       t = m >= 60 ? `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}:${sec}` : `${m}:${sec}`,
-      A = this.scene.H / this.scene.W;
+      T = s.turns[s.turns.length - 1],
+      fit = (t, n) => (t.length > n ? t.slice(0, n - 1) + '…' : t);
+    this._sign({
+      top: fit(L ? L.label : doing(s, now), 17),
+      big: t,
+      foot: `${fit(s.title, 14)}${T ? `　走了${how(now - T.t0)}` : ''}`,
+    });
+  }
+  _sign({ top, big, foot, gap = 0.01, dim = 0.6 }) {
+    const H = (1024 * this.scene.H) / this.scene.W;
     this.scene.glass.mirror((g) => {
-      const W = 1024,
-        H = W * A,
-        l = L ? L.label : doing(s, now);
       g.setTransform(1, 0, 0, 1, 0, 0);
       g.textBaseline = 'alphabetic';
       g.textAlign = 'left';
-      const T = s.turns[s.turns.length - 1],
-        line = (t, y, px, a, sp) => {
-          g.font = `400 ${px}px ${TYPE}`;
-          g.letterSpacing = px * sp + 'px';
-          g.fillStyle = `rgba(244,216,158,${a})`;
-          g.fillText(t, 78, y);
-        },
-        fit = (t, n) => (t.length > n ? t.slice(0, n - 1) + '…' : t);
-      line(fit(l, 17), H * 0.5 - 56, 31, 0.92, 0.1);
-      line(t, H * 0.5 + 62, 124, 0.97, 0.01);
-      line(`${fit(s.title, 14)}${T ? `　走了${how(now - T.t0)}` : ''}`, H * 0.5 + 128, 22, 0.6, 0.09);
+      const line = (t, y, px, a, sp) => {
+        g.font = `400 ${px}px ${TYPE}`;
+        g.letterSpacing = px * sp + 'px';
+        g.fillStyle = `rgba(244,216,158,${a})`;
+        g.fillText(t, 78, y);
+      };
+      line(top, H * 0.5 - 56, 31, 0.92, 0.1);
+      line(big, H * 0.5 + 62, 124, 0.97, gap);
+      line(foot, H * 0.5 + 128, 22, dim, 0.09);
       g.letterSpacing = '0px';
     });
   }

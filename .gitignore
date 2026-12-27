@@ -3,3 +3,4 @@ build/
 brush/out/
 __pycache__/
 .DS_Store
+brush/lines/out/

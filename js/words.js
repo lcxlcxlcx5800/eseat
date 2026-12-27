@@ -101,7 +101,7 @@ export function say(s, now) {
   } else L.push('已经收车');
   return L;
 }
-export const SEAL = { run: '行', wait: '到', ask: '问', err: '停', idle: '闲' };
+export const SEAL = { run: '行', wait: '到', ask: '问', err: '停', idle: '闲', nap: '歇', go: '行' };
 export function sign(s) {
   const t = s.turns[s.turns.length - 1] || {},
     d = (t.t1 || 0) - (t.t0 || 0);
@@ -208,23 +208,37 @@ export const dayCn = (t) => {
   return `${cn(d.getMonth() + 1)}月${q > 20 && q < 30 ? '廿' + D[q - 20] : cn(q)}`;
 };
 // 题跋：一趟车的统计，写成画后面的几行字
-export function colophon(t) {
+export function colophon(t, w) {
   const d = new Date(t.t0),
     m = d.getMonth(),
     night = d.getHours() >= 18 || d.getHours() < 6,
-    sea = m < 2 || m === 11 ? '雪中' : m < 5 ? '花下' : m < 8 ? '蝉声里的' : '红叶深处的',
+    // 走的是哪条线，沿途看见的就不一样
+    {
+      peak,
+      sea,
+      day,
+      night: dark,
+      stop,
+    } = w || {
+      peak: '富士',
+      sea: '望海',
+      day: ['见鹤', '只'],
+      night: ['放花火', '束'],
+      stop: ['雪中', '花下', '蝉声里的', '红叶深处的'],
+    },
+    [act, unit] = night ? dark : day,
     c = (k) => (t.tl || []).filter((e) => e[1] === k).length,
     A = [],
     tun = c('bash');
   if (t.files) A.push(night ? `添灯${cn(t.files)}盏` : `起炊烟${cn(t.files)}缕`);
   if (tun) A.push(`过隧${cn(tun)}处`);
   if (t.errs) A.push(`遇雨${cn(t.errs)}回`);
-  if (t.webs) A.push(`望海${cn(t.webs)}次`);
-  if (t.commits) A.push(night ? `放花火${cn(t.commits)}束` : `见鹤${cn(t.commits)}只`);
+  if (t.webs) A.push(`${sea}${cn(t.webs)}次`);
+  if (t.commits) A.push(`${act}${cn(t.commits)}${unit}`);
   if (t.agents) A.push(`对岸过车${cn(t.agents)}列`);
   const L = [`${dayCn(t.t0)}${HOUR(d.getHours())}，自${t.project}启程，行${how(t.run)}。`];
   if (A.length) L.push(A.join('，') + '。');
-  if (t.long >= 40 * 60e3) L.push('途中望见富士。');
-  L.push(`止于${sea}小站。`);
+  if (t.long >= 40 * 60e3) L.push(`途中望见${peak}。`);
+  L.push(`止于${stop[m < 2 || m === 11 ? 0 : m < 5 ? 1 : m < 8 ? 2 : 3]}小站。`);
   return L;
 }

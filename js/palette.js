@@ -123,8 +123,11 @@ export const ROOM = ['room', 'ink', 'soft', 'line', 'hot', 'rim'],
     gold: ['#ecdcb4', '#33251a', '#745d44', '#c3a878', '#a93220', '#a57c3a'],
     day: ['#efece3', '#23272c', '#5f666a', '#c6c3b8', '#b03626', '#8d938f'],
   };
-for (const t in R) R[t] = R[t].map(rgb);
-export const room = (e) => blend(span(R, e));
+const own = new Map(); // 别的线自己的屋子
+export const room = (e, r = R) => {
+  if (!own.has(r)) own.set(r, Object.fromEntries(Object.entries(r).map(([t, c]) => [t, c.map(rgb)])));
+  return blend(span(own.get(r), e));
+};
 export const flat = (p) => {
   const o = new Float32Array(p.length * 3);
   p.forEach((c, i) => o.set(c, i * 3));

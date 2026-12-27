@@ -543,11 +543,12 @@ export class Desk {
 }
 
 // 菜单栏：一小块玻璃，里面一轮月；有人等你时，月下多一把伞。三个样子各画一次就够
-const trays = {};
+const trays = {},
+  READ = { willReadFrequently: true }; // 画完要读回来的，都画在内存里：macOS 27上从显卡读，时常读不回来
 export const trayIcon = (state) => (trays[state] ??= paintTray(state));
 function paintTray(state) {
   const c = Object.assign(document.createElement('canvas'), { width: 44, height: 44 }),
-    g = c.getContext('2d');
+    g = c.getContext('2d', READ);
   g.lineWidth = 3;
   g.strokeStyle = g.fillStyle = '#000';
   g.beginPath();
@@ -585,7 +586,7 @@ export async function dockIcon(img) {
   // 程序坞：从实时画面里截一格当图标
   const S = 256,
     c = Object.assign(document.createElement('canvas'), { width: S, height: S }),
-    g = c.getContext('2d');
+    g = c.getContext('2d', READ);
   g.beginPath();
   g.roundRect(20, 20, 216, 216, 50);
   g.save();

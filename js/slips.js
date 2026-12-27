@@ -1,12 +1,12 @@
-// 鹤衔的名签：一条泥金纸，竖着写会话名。签头一个字是它的来历，要你处理的，签尾盖一枚朱印。
+// 名签：竖着写会话名。签头一个字是它的来历，要你处理的，签尾盖一方印。用什么料子做，看走的是哪条线（js/kits/）。
 import { WHO } from './sessions.js';
 import { SEAL } from './words.js';
-import { hash } from './audio.js';
+import { kit, dice } from './kits/index.js';
 import { TYPE } from './type.js';
 export const CELL = { w: 44, h: 132, n: 8 }; // 一格的大小（窗宽620时的像素），一共几格
 const S = 3,
   FS = 12.4,
-  COL = 78;
+  LONG = 78; // 一列最长写到哪儿
 const cjk = (ch) => /[\u2e80-\u9fff\uf900-\ufaff\uff00-\uffef\u3000-\u303f]/.test(ch);
 
 // 西文顺着签身横过来写：先在旁边写正，再整片转过去。直接转着写的话，Safari的内核会让后面那个字也跟着歪
@@ -14,7 +14,7 @@ const aside = document.createElement('canvas');
 export function lay(g, t, x, y, k, stroke) {
   const w = g.measureText(t).width + 8,
     h = parseFloat(g.font.match(/([\d.]+)px/)[1]) * 2,
-    q = aside.getContext('2d');
+    q = aside.getContext('2d', { willReadFrequently: true });
   aside.width = Math.ceil(w * k);
   aside.height = Math.ceil(h * k);
   q.scale(k, k);
@@ -30,9 +30,10 @@ export function lay(g, t, x, y, k, stroke) {
 }
 
 export class Slips {
-  constructor() {
-    this.c = Object.assign(document.createElement('canvas'), { width: CELL.w * CELL.n * S, height: CELL.h * S });
-    this.g = this.c.getContext('2d');
+  constructor(k = S, n = CELL.n, read) {
+    this.k = k; // 画得多细；read：画完要存成图片
+    this.c = Object.assign(document.createElement('canvas'), { width: CELL.w * n * k, height: CELL.h * k });
+    this.g = this.c.getContext('2d', read && { willReadFrequently: true });
     this.at = new Map(); // 会话 → { i, k, w, h }
     this.dirty = false;
   }
@@ -58,7 +59,7 @@ export class Slips {
     }
   }
   // 把名字拆成一列或两列：汉字正着，西文顺着签身横过来
-  _cols(t) {
+  _cols(t, COL) {
     const g = this.g,
       out = [[]],
       parts = [];
@@ -93,114 +94,57 @@ export class Slips {
     }
     return out;
   }
-  _paint(i, s) {
+  _paint(i, s, K = kit()) {
     const g = this.g;
     g.save();
-    g.setTransform(S, 0, 0, S, i * CELL.w * S, 0);
+    g.setTransform(this.k, 0, 0, this.k, i * CELL.w * this.k, 0);
     g.clearRect(0, 0, CELL.w, CELL.h);
     g.beginPath();
     g.rect(0, 0, CELL.w, CELL.h);
     g.clip();
     g.font = `400 ${FS}px ${TYPE}`;
-    const C = this._cols(s.title),
+    const Q = K.slip,
+      C = this._cols(s.title, Q.long || LONG),
       two = C.length > 1,
       need = s.state !== 'run',
       len = Math.max(...C.map((c) => c.reduce((a, p) => a + p.l, 0))),
-      w = two ? 36 : 22,
+      w = Q.w[+two],
       top = 7,
-      h = 19 + len + (need ? 19 : 8),
+      h = Q.head + len + Q.foot[+need],
       x = (CELL.w - w) / 2,
-      cx = CELL.w / 2,
-      cut = 3.5,
-      edge = (d) => {
-        g.beginPath();
-        g.moveTo(x + cut + d * 0.4, top + d);
-        g.lineTo(x + w - cut - d * 0.4, top + d);
-        g.lineTo(x + w - d, top + cut + d * 0.4);
-        g.lineTo(x + w - d, top + h - d);
-        g.lineTo(x + d, top + h - d);
-        g.lineTo(x + d, top + cut + d * 0.4);
-        g.closePath();
-      };
-    // 纸
-    g.shadowColor = 'rgba(10,14,34,.5)';
-    g.shadowBlur = 3.4 * S;
-    g.shadowOffsetY = 1.2 * S;
-    const P = g.createLinearGradient(0, top, 0, top + h);
-    P.addColorStop(0, '#f4e7c6');
-    P.addColorStop(0.55, '#efdfb8');
-    P.addColorStop(1, '#e6d1a0');
-    g.fillStyle = P;
-    edge(0);
-    g.fill();
-    g.shadowColor = 'transparent';
-    // 洒金
-    let r = hash(s.id + s.title);
-    const R = () => (r = (Math.imul(r, 1664525) + 1013904223) >>> 0) / 4294967296;
-    g.save();
-    edge(0);
-    g.clip();
-    for (let n = 0; n < 46; n++) {
-      const v = R(),
-        y = top + h * (v < 0.62 ? 1 - v * v * 0.62 : (1 - v) * 0.4),
-        z = 0.5 + R() * R() * 2.1;
-      g.fillStyle = `rgba(${186 + R() * 30},${142 + R() * 26},${66 + R() * 20},${0.3 + R() * 0.5})`;
-      g.save();
-      g.translate(x + R() * w, y);
-      g.rotate(R() * 3);
-      g.fillRect(-z / 2, -z / 2, z, z * (0.5 + R() * 0.7));
-      g.restore();
-    }
-    g.restore();
-    g.strokeStyle = '#a5803f';
-    g.lineWidth = 0.7;
-    edge(1.9);
-    g.stroke();
-    // 结绳
-    g.strokeStyle = '#b5382a';
-    g.lineWidth = 1.1;
-    g.beginPath();
-    g.moveTo(cx, 0);
-    g.lineTo(cx, top + 3);
-    g.stroke();
-    g.fillStyle = '#b5382a';
-    g.beginPath();
-    g.arc(cx, top + 3.2, 1.7, 0, 7);
-    g.fill();
+      cx = CELL.w / 2;
+    Q.paper(g, { x, w, h, cx, top, two, need, k: this.k, R: dice(s.id + s.title) });
     // 来历
     g.textAlign = 'center';
     g.textBaseline = 'middle';
-    g.fillStyle = '#8b6428';
+    g.fillStyle = Q.from;
     g.font = `400 8.6px ${TYPE}`;
-    g.fillText(WHO[s.kind]?.[1] || '', cx, top + 11.2);
+    g.fillText(s.mark || WHO[s.kind]?.[1] || '', cx, top + Q.mark);
     // 名字
-    g.fillStyle = g.strokeStyle = '#221c1a';
+    g.fillStyle = g.strokeStyle = Q.ink;
     g.lineWidth = 0.2;
     g.font = `400 ${FS}px ${TYPE}`;
     C.forEach((c, n) => {
       const X = two ? cx + (n ? -7.4 : 7.4) : cx;
-      let y = top + 18;
+      let y = top + Q.head;
       for (const p of c) {
         if (p.up) {
           g.fillText(p.t, X, y + p.l / 2 + 0.3);
           g.strokeText(p.t, X, y + p.l / 2 + 0.3);
-        } else if (p.t !== ' ') lay(g, p.t, X - 0.2, y + p.l / 2, S, true);
+        } else if (p.t !== ' ') lay(g, p.t, X - 0.2, y + p.l / 2, this.k, true);
         y += p.l;
       }
     });
-    // 朱印
+    // 印
     if (need) {
-      const a = 12.4,
-        y = top + h - a - 3.8;
-      g.fillStyle = '#b8352a';
-      g.beginPath();
-      g.roundRect(cx - a / 2, y, a, a, 1.7);
-      g.fill();
-      g.fillStyle = g.strokeStyle = '#fbf1e2';
+      const a = Q.seal,
+        y = top + h - a - (Q.lift ?? 3.8);
+      K.seal(g, cx - a / 2, y, a);
+      g.fillStyle = g.strokeStyle = K.sealInk;
       g.lineWidth = 0.32;
-      g.font = `400 9.7px ${TYPE}`;
-      g.fillText(SEAL[s.state] || '', cx, y + a / 2 + 0.35);
-      g.strokeText(SEAL[s.state] || '', cx, y + a / 2 + 0.35);
+      g.font = `400 ${a * (K.sealFont || 0.78)}px ${TYPE}`;
+      g.fillText(SEAL[s.state] || '', cx, y + a / 2 + 0.35 + a * (K.sealDrop || 0));
+      g.strokeText(SEAL[s.state] || '', cx, y + a / 2 + 0.35 + a * (K.sealDrop || 0));
     }
     g.restore();
     return { w, h: top + h };

@@ -175,6 +175,23 @@
       .view.on {
         opacity: 1;
       }
+      /* 换线的时候，窗外先黑一下 */
+      #glass::before,
+      #zhou .hua::before {
+        content: '';
+        position: absolute;
+        inset: 0;
+        z-index: 3;
+        background: #05070d;
+        opacity: 0;
+        transition: opacity 0.5s;
+        pointer-events: none;
+      }
+      #glass.bore::before,
+      #zhou .hua.bore::before {
+        opacity: 1;
+        transition-duration: 0.42s;
+      }
       #glass::after {
         content: '';
         position: absolute;
@@ -1269,6 +1286,223 @@
         app-region: no-drag;
         -webkit-app-region: no-drag;
       }
+      /* ── 别的线：帘子、立轴、名签、印章都换成当地的料子。颜色和图从js/kits/来 ── */
+      html[data-line] #shade {
+        --zhe: linear-gradient(
+          90deg,
+          rgba(0, 0, 0, 0.2),
+          rgba(255, 255, 255, 0.1) 4%,
+          transparent 9%,
+          rgba(0, 0, 0, 0.13) 14%,
+          rgba(255, 255, 255, 0.09) 18%,
+          transparent 27%,
+          rgba(0, 0, 0, 0.12) 33%,
+          rgba(255, 255, 255, 0.1) 37%,
+          transparent 44%,
+          rgba(0, 0, 0, 0.1) 52%,
+          rgba(255, 255, 255, 0.09) 56%,
+          transparent 63%,
+          rgba(0, 0, 0, 0.14) 69%,
+          rgba(255, 255, 255, 0.1) 73%,
+          transparent 81%,
+          rgba(0, 0, 0, 0.12) 87%,
+          rgba(255, 255, 255, 0.09) 91%,
+          transparent 95%,
+          rgba(0, 0, 0, 0.18)
+        );
+        background:
+          var(--zhe),
+          var(--cloth) 50% 100% / calc(var(--s, 1) * var(--cw1, 132px));
+      }
+      html[data-line] #shade::before {
+        inset: auto 0 calc(var(--s, 1) * var(--hemh, 4px));
+        height: calc(var(--s, 1) * var(--bh1, 0px));
+        background:
+          var(--zhe),
+          var(--band) 50% 0 / auto 100%;
+        -webkit-mask: none;
+        mask: none;
+      }
+      /* 桌面形式里帘子整个收在屏幕外面，连花边一起 */
+      html[data-line][data-form='desk'] #glass {
+        --pk: -44px;
+      }
+      html[data-line] #shade::after {
+        bottom: calc(var(--s, 1) * var(--hemd, 0px) * -1);
+        height: calc(var(--s, 1) * (var(--hemh, 4px) + var(--hemd, 0px)));
+        background: var(--hem0);
+      }
+      html[data-line] #rest {
+        width: calc(var(--s, 1) * 66px);
+        height: calc(var(--s, 1) * 198px);
+        translate: -50% -61%;
+        transform-origin: 50% -20%;
+        padding: 0;
+        clip-path: none;
+        background: var(--rest) 50% 0/100% 100% no-repeat;
+      }
+      html[data-line] #rest > *,
+      html[data-line] #rest::before,
+      html[data-line] #zhou .yan {
+        display: none;
+      }
+      html[data-line] #hang {
+        bottom: calc(50% + var(--s, 1) * 116px);
+        background: linear-gradient(transparent, var(--cord) 30%);
+      }
+      html[data-line] #lift {
+        bottom: calc(var(--s, 1) * 52px);
+        padding: calc(var(--s, 1) * 4px) calc(var(--s, 1) * 15px) calc(var(--s, 1) * 4.5px);
+        color: var(--pa-ink);
+        background: var(--pa);
+        box-shadow:
+          0 calc(var(--s, 1) * 2px) calc(var(--s, 1) * 7px) rgba(4, 8, 22, 0.42),
+          inset 0 0 0 calc(var(--s, 1) * 2px) var(--pa-in),
+          inset 0 0 0 calc(var(--s, 1) * 2.7px) var(--pa-edge);
+      }
+      html[data-line] #tas::before {
+        border-color: var(--cord2, var(--cord));
+      }
+      html[data-line] .tag::before {
+        background: var(--cord);
+      }
+      html[data-line] :is(#seal, #tas i, #zhou .yin, #zhou .ji) {
+        color: var(--yinzi);
+        background: var(--chop) 50% 50%/100% 100% no-repeat;
+        border-radius: 0;
+      }
+      /* 印里的字多大、往上提多少，看印是什么形状 */
+      html[data-line] #seal {
+        --a: max(21px, calc(var(--s, 1) * 22px));
+      }
+      html[data-line] #tas i {
+        --a: calc(var(--k) * 17px);
+      }
+      html[data-line] #zhou .yin {
+        --a: 27px;
+        width: 27px;
+        height: 27px;
+      }
+      html[data-line] #zhou .ji {
+        --a: 36px;
+        width: 36px;
+        height: 36px;
+      }
+      html[data-line] :is(#seal, #tas i, #zhou .yin, #zhou .ji) {
+        font-size: calc(var(--a) * var(--yz));
+        padding-bottom: calc(var(--a) * var(--yd));
+      }
+      html[data-line] #tas i {
+        box-shadow: none;
+        filter: drop-shadow(0 1px 2px rgba(6, 10, 26, 0.4));
+      }
+      html[data-line] .chop {
+        color: var(--yinzi);
+        background: var(--chop2) 50% 50%/100% 100% no-repeat;
+        border-radius: 0;
+      }
+      html[data-line] :is(#memo, #zhou .qian) {
+        color: var(--pa-ink);
+        background: var(--pa);
+        box-shadow:
+          0 2px 6px rgba(3, 6, 18, 0.4),
+          inset 0 0 0 2.5px var(--pa-in),
+          inset 0 0 0 3.2px var(--pa-edge);
+      }
+      html[data-line] #zhou .rope path {
+        stroke: var(--rope, var(--cord));
+      }
+      html[data-line] #zhou .rope circle {
+        fill: var(--rope, var(--cord));
+      }
+      html[data-line] #zhou .gan {
+        background: var(--gan);
+        box-shadow: none;
+      }
+      html[data-line] #zhou .zhu {
+        background: var(--gan);
+        box-shadow: none;
+      }
+      html[data-line] #zhou .zhu::before,
+      html[data-line] #zhou .zhu::after {
+        width: var(--tou-w, 15px);
+        height: var(--tou-h, 19px);
+        margin-top: calc(var(--tou-h, 19px) / -2);
+        border-radius: var(--tou-r, 4px);
+        background: var(--tou);
+      }
+      html[data-line] #zhou .zhu::before {
+        left: calc(var(--tou-w, 15px) * -1 + 1px);
+      }
+      html[data-line] #zhou .zhu::after {
+        right: calc(var(--tou-w, 15px) * -1 + 1px);
+      }
+      html[data-line] #zhou .mo {
+        background: var(--cloth) 50% 0 / var(--cw2, 88px);
+      }
+      html[data-line] #zhou .mo::before {
+        opacity: 1;
+        background: linear-gradient(90deg, rgba(0, 0, 0, 0.2), transparent 7%, transparent 93%, rgba(0, 0, 0, 0.2));
+        -webkit-mask: none;
+        mask: none;
+      }
+      html[data-line] #zhou header::before,
+      html[data-line] #zhou footer::before {
+        content: '';
+        position: absolute;
+        inset: var(--bt, 0px) 0 auto;
+        height: var(--bh2, 0px);
+        background: var(--band) 50% 0 / auto 100%;
+      }
+      html[data-line] #zhou footer {
+        position: relative;
+      }
+      html[data-line] #zhou footer::before {
+        inset: auto 0 var(--bb, 0px);
+        height: var(--bh3, var(--bh2, 0px));
+      }
+      html[data-line] #zhou :is(.hua, .shi) {
+        outline-color: var(--fr1);
+        box-shadow:
+          0 0 0 5px var(--fr2),
+          0 0 0 6px var(--fr3);
+      }
+      html[data-line] #zhou .shi {
+        color: var(--shi-ink);
+        background: var(--shi);
+      }
+      html[data-line] #zhou .when {
+        color: var(--shi-when);
+      }
+      html[data-line] #zhou .trail {
+        color: var(--shi-trail);
+      }
+      html[data-line] #zhou .line::before {
+        border-color: var(--shi-line);
+      }
+      html[data-line] #zhou .pen {
+        color: var(--shi-pen);
+        caret-color: var(--zhu);
+      }
+      html[data-line] #zhou .pen::placeholder {
+        color: var(--shi-ph, var(--shi-trail));
+      }
+      html[data-line] .open .rod {
+        background:
+          var(--rodcap) 0 0/100% 8px no-repeat,
+          var(--rodcap) 0 100%/100% 8px no-repeat,
+          var(--rod);
+      }
+      html[data-line] .open #slip {
+        background: var(--pa);
+        color: var(--pa-ink);
+        box-shadow:
+          0 0 0 1px var(--pa-edge),
+          0 5px 14px rgba(5, 9, 24, 0.38);
+      }
+      html[data-line] #slip small {
+        color: var(--shi-when);
+      }
     </style>
   </head>
   <body>
@@ -1562,6 +1796,22 @@
           margin-top: 30px;
           font-size: 16px;
         }
+        .lines {
+          padding-top: clamp(20px, 4vh, 44px);
+          padding-bottom: clamp(20px, 3vh, 36px);
+        }
+        #fold {
+          --ph: 372px;
+          margin-top: 26px;
+        }
+        #route {
+          min-height: 3.4em;
+        }
+        #route b {
+          font-weight: 400;
+          color: var(--ink);
+          margin-right: 0.7em;
+        }
         .forms .prints img {
           aspect-ratio: 1.538;
         }
@@ -1614,7 +1864,7 @@
           background: linear-gradient(#f6ebcd, #e6d1a0);
         }
         /* 整页都是窗外时，字写在一张垫好的纸上 */
-        html[data-form='desk'] :is(.intro, .forms, .views, .hands, .end) {
+        html[data-form='desk'] :is(.intro, .lines, .forms, .views, .hands, .end) {
           background: color-mix(in srgb, var(--room) 94%, transparent);
           box-shadow:
             1px 0 0 var(--line),
@@ -1733,6 +1983,13 @@
           }
         }
       </style>
+      <section class="web lines">
+        <h2 class="yun">走哪条线</h2>
+        <p class="lead">七条线，七种当地的画法。点一曲屏风，车钻进隧道，出来就是另一个国家。</p>
+        <div id="fold"></div>
+        <p class="lead" id="route" aria-live="polite"></p>
+      </section>
+
       <section class="web forms">
         <h2 class="yun">放在哪儿</h2>
         <p class="lead">四种放法，随时换。点一张，这一页就换成那样。</p>
@@ -1980,7 +2237,9 @@
       </section>
       <footer class="web end">
         <span><b>月亮是上下文。</b>满月是刚开始，越细剩得越少，压缩完又圆了。</span
-        ><span><b>远处的鹤是别的会话。</b>几只在飞，就是几个在跑。哪一只有事，会飞到窗边来。</span
+        ><span
+          ><b>天上飞的是别的会话。</b
+          >日本是鹤，瑞士是热气球，敦煌是飞天。几只在飞，就是几个在跑；哪一只有事，会飞到窗边来。</span
         ><span
           ><b>只读，不外传。</b
           >它读这台Mac上的~/.claude/projects、~/.codex/sessions和~/.gemini/antigravity*，不改设置，不装hooks，画卷也只存在本机。</span

@@ -1,6 +1,6 @@
 #!/bin/bash
-# 从零重画全部素材，两核大约三分钟。画完写进../art/和../js/atlasmap.js
-# 需要：gcc，python3，pip install cairocffi numpy scipy pillow；灯笼上的字直接读font里那套，要pillow能认woff2（13可以）
+# 从零重画全部素材，两核大约五分钟。画完写进../art/和../js/atlasmap.js
+# 需要：gcc，python3，pip install cairocffi numpy scipy pillow opencv-python-headless fonttools brotli；灯笼上的字直接读font里那套，要pillow能认woff2（13可以）
 set -euo pipefail
 cd "$(dirname "$0")"
 mkdir -p out/g out/k
@@ -44,3 +44,5 @@ python3 figures.py # 撑伞的人、路灯、电杆、帆、长椅、鹤、红�
 python3 cloth.py   # 帘子上的刺子绣
 python3 paper.py   # 横卷用的三种纸
 python3 pack.py    # 拼成图集
+
+lines/build.sh     # 另外六条线，各有一套画法

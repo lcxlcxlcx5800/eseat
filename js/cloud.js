@@ -15,7 +15,7 @@ const HAN = /[\u2e80-\u9fff\uf900-\ufaff\uff00-\uffef\u3000-\u303f\u2014\u2018-\
 export class Cloud {
   constructor() {
     this.c = document.createElement('canvas');
-    this.g = this.c.getContext('2d', { alpha: false });
+    this.g = this.c.getContext('2d', { alpha: false, willReadFrequently: true });
     this.rows = []; // 云上的字，也包括正在散的
     this.bars = []; // 一行字托着一道云
     this.t = 0;
@@ -204,7 +204,7 @@ export class Cloud {
     const c = document.createElement('canvas');
     c.width = W;
     c.height = rh;
-    c.getContext('2d', { alpha: false }).drawImage(this.c, 0, 0);
+    c.getContext('2d', { alpha: false, willReadFrequently: true }).drawImage(this.c, 0, 0); // 寄走的时候要从字上取金粉
     r.im = c;
     this.fresh.push(r);
   }

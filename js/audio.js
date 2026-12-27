@@ -1,5 +1,6 @@
 // 声音：全部现场合成，没有音频文件。
 // 车厢底噪跟着速度走；停车时噪声退去，那一下安静本身就是提醒。每个项目有自己的到站旋律。
+import { TONES } from './tones.js';
 const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
 export const hash = (s) => {
   let h = 2166136261;
@@ -87,15 +88,21 @@ const TIMES = [
   [0, 1.5, 2, 3, 4, 5, 6],
   [0, 1, 1.5, 2, 3.5, 4, 6],
 ];
-export function motif(name) {
+export function motif(name, T) {
   const r = prng(hash(name)),
     sh = SHAPES[Math.floor(r() * SHAPES.length)],
     sc = SCALES[Math.floor(r() * SCALES.length)],
     tm = TIMES[Math.floor(r() * TIMES.length)],
-    root = 67 + Math.floor(r() * 9),
-    beat = 0.145 + r() * 0.04;
-  const f = (d) => 440 * 2 ** ((root + sc[((d % 7) + 7) % 7] + 12 * Math.floor(d / 7) - 69) / 12);
-  const n = sh.map((d, i) => ({ t: tm[i] * beat * 1.55, f: f(d), g: i === sh.length - 1 ? 1 : 0.72 + r() * 0.2 }));
+    root = 67 + Math.floor(r() * 9) - (T?.down || 0),
+    beat = (0.145 + r() * 0.04) * (T?.slow || 1),
+    own = T?.scale || sc;
+  const f = (d) => 440 * 2 ** ((root + own[((d % 7) + 7) % 7] + 12 * Math.floor(d / 7) - 69) / 12);
+  const n = sh.map((d, i) => ({
+    t: tm[i] * beat * 1.55,
+    f: f(d),
+    g: i === sh.length - 1 ? 1 : 0.72 + r() * 0.2,
+    end: i === sh.length - 1,
+  }));
   const last = n[n.length - 1].t;
   n.push(
     { t: last, f: f(0) / 2, g: 0.55, soft: 1 },
@@ -137,18 +144,18 @@ function bell(c, out, t, f, g, soft) {
     s.stop(t + d * 1.4 + 0.1);
   }
 }
-function playMotif(c, dry, wet, t, name, vol) {
+function playMotif(c, dry, wet, t, name, vol, T) {
   const b = c.createGain();
   b.gain.value = vol;
   b.connect(dry);
   const s = c.createGain();
   s.gain.value = 0.42;
   b.connect(s).connect(wet);
-  for (const n of motif(name)) bell(c, b, t + n.t, n.f, n.g, n.soft);
+  for (const n of motif(name, T)) (T?.note || bell)(c, b, t + n.t, n.f, n.g, n.soft, n.end);
 }
-function playAsk(c, dry, wet, t, vol) {
+function playAsk(c, dry, wet, t, vol, T) {
   const b = c.createGain();
-  b.gain.value = vol;
+  b.gain.value = vol * (T ? 1.4 : 1);
   b.connect(dry);
   const s = c.createGain();
   s.gain.value = 0.4;
@@ -158,7 +165,7 @@ function playAsk(c, dry, wet, t, vol) {
     [0.17, 698.5, 0.8],
     [0.62, 880, 0.8],
     [0.79, 698.5, 0.9],
-  ].forEach(([x, f, g]) => bell(c, b, t + x, f, g));
+  ].forEach(([x, f, g]) => (T?.note || bell)(c, b, t + x, f, g));
 }
 
 export class Cabin {
@@ -365,11 +372,12 @@ export class Cabin {
   chime(name, ask) {
     if (!this.ready || this.muted) return false;
     const t = this.c.currentTime + 0.05;
-    ask ? playAsk(this.c, this.bus, this.wet, t, 0.62) : playMotif(this.c, this.bus, this.wet, t, name, 0.62);
+    const T = TONES[this.tone];
+    ask ? playAsk(this.c, this.bus, this.wet, t, 0.62, T) : playMotif(this.c, this.bus, this.wet, t, name, 0.62, T);
     return true;
   }
   // 页面还没被点过、浏览器不让出声时，交给系统播放器放这一段
-  static async wav(name, ask, rate = 44100, sec = 4.6) {
+  static async wav(name, ask, tone, rate = 44100, sec = 4.6) {
     const c = new OfflineAudioContext(2, rate * sec, rate),
       m = c.createGain();
     m.gain.value = 0.5;
@@ -377,7 +385,8 @@ export class Cabin {
     const w = c.createConvolver();
     w.buffer = reverb(c, 2.4, 0.25);
     w.connect(m);
-    ask ? playAsk(c, m, w, 0.05, 0.8) : playMotif(c, m, w, 0.05, name, 0.8);
+    const T = TONES[tone];
+    ask ? playAsk(c, m, w, 0.05, 0.8, T) : playMotif(c, m, w, 0.05, name, 0.8, T);
     return wavBytes(await c.startRendering());
   }
 }

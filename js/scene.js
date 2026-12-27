@@ -1,7 +1,8 @@
 // 窗外的世界。风景按种子和里程生成，前进后退看到的都是同一片地；发生过的事钉在各自的里程上。
 import MAP from './atlasmap.js';
 import { palette, flat } from './palette.js';
-import { VS_FULL, FS_BG, VS_SPR, FS_SPR, FS_STA, FS_FX, FS_WX, FS_POST, FS_XIA, VS_ROW, FS_ROW } from './shaders.js';
+import * as GLSL from './shaders.js';
+const { VS_FULL, VS_SPR, VS_ROW } = GLSL;
 import { Glass, Drops } from './glass.js';
 import { Cloud } from './cloud.js';
 import { TYPE } from './type.js';
@@ -73,7 +74,10 @@ export class Scene {
     if (!gl) throw new Error('no webgl2');
     gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float');
     gl.getExtension('OES_texture_float_linear');
-    this.base = o.base || 'art/';
+    // 走哪条线：不给就是日本。别的线各有各的素材、着色、配色和沿途的摆法（js/lines/）
+    this.line = o.line || null;
+    this.base = o.base || this.line?.base || 'art/';
+    this.view = this.line?.view || {};
     this.t = 0;
     this.fade = 1;
     this.flash = 0;
@@ -95,7 +99,7 @@ export class Scene {
     this.lit = 0;
     this.leave = 0;
     this.tex = {};
-    this.hz = o.horizon || 0.372;
+    this.hz = o.horizon || this.view.hz || 0.372;
     this.vista = false; // 铺满整块屏幕
     this.lx = o.lantern || 0.435; // 红灯笼的柱子停在画面横向的什么位置
     this.pt = [0.5, 0.4, 0.5];
@@ -180,6 +184,26 @@ export class Scene {
         if (i) o.push(i);
       },
       B = this.bio(a + CH / 2);
+    if (this.line?.world) {
+      this.line.world({
+        L,
+        k,
+        a,
+        R,
+        rr,
+        pk,
+        put,
+        B,
+        W,
+        CH,
+        sn: snAt,
+        bio: (x) => this.bio(x),
+        season: this.season,
+        scene: this,
+      });
+      this.chunks.set(key, o);
+      return o;
+    }
     const house = (x, z, p) => put(pk(HOUSE), x, z, { hs: 1, ac: 4, sd: R(), fl: R() < 0.5, sc: rr(0.68, 0.86), ...p }),
       ced = (x, z, p) => put('ced' + (1 + Math.floor(R() * 5)), x, z, { fl: R() < 0.5, sc: rr(0.62, 1), ...p }),
       leaf = (x, z, p) =>
@@ -270,7 +294,7 @@ export class Scene {
     return this.season === 'spring' ? (r < 0.86 ? 1 : 2) : this.season === 'autumn' ? (r < 0.72 ? 1 : 2) : 2;
   }
   _it(name, x, z, p = {}) {
-    const m = MAP[this.winter ? 'w' : 'g'][name];
+    const m = this.map[name];
     if (!m) return null;
     const s = p.sc || 1;
     return {
@@ -299,6 +323,11 @@ export class Scene {
       lb: p.lb,
       sc: s,
     };
+  }
+
+  // 图集里每样东西在哪儿
+  get map() {
+    return this.line ? this.line.map : MAP[this.winter ? 'w' : 'g'];
   }
 
   // ── GL ──
@@ -357,15 +386,16 @@ export class Scene {
     if (mip) gl.generateMipmap(gl.TEXTURE_2D);
   }
   _gl() {
-    const gl = this.gl;
-    this.pBG = this._prog(VS_FULL, FS_BG, '远景');
-    this.pSP = this._prog(VS_SPR, FS_SPR, '景物');
-    this.pST = this._prog(VS_FULL, FS_STA, '月台');
-    this.pFX = this._prog(VS_FULL, FS_FX, '隧道');
-    this.pWX = this._prog(VS_FULL, FS_WX, '天气');
-    this.pPO = this._prog(VS_FULL, FS_POST, '玻璃');
-    this.pXI = this._prog(VS_FULL, FS_XIA, '霞');
-    this.pRO = this._prog(VS_ROW, FS_ROW, '题字');
+    const gl = this.gl,
+      G = { ...GLSL, ...this.line?.shaders };
+    this.pBG = this._prog(VS_FULL, G.FS_BG, '远景');
+    this.pSP = this._prog(VS_SPR, G.FS_SPR, '景物');
+    this.pST = this._prog(VS_FULL, G.FS_STA, '月台');
+    this.pFX = this._prog(VS_FULL, G.FS_FX, '隧道');
+    this.pWX = this._prog(VS_FULL, G.FS_WX, '天气');
+    this.pPO = this._prog(VS_FULL, G.FS_POST, '玻璃');
+    this.pXI = this._prog(VS_FULL, G.FS_XIA, '霞');
+    this.pRO = this._prog(VS_ROW, G.FS_ROW, '题字');
     const q = gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, q);
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]), gl.STATIC_DRAW);
@@ -396,6 +426,12 @@ export class Scene {
     this.bioB = new Uint8Array(NB * 4);
     for (const k of ['far', 'hill', 'fuji']) this.tex[k] = this._tx({ rep: k === 'fuji' ? 0 : 1, mip: 1 });
     this.tex.atlas = this._tx({ mip: 1 });
+    this.tex.aux = this._tx({ mip: 1 }); // 别的线另有一张：哪块是什么料子、哪儿是灯、雪盖在哪儿
+    this.tMd = this._tx({ rep: 2 }); // 料子本身的纹理：石版的砂目、木板的木纹、画布上的油彩……
+    if (this.line?.medium) {
+      const m = this.line.medium();
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, m.w, m.h, 0, gl.RGBA, gl.UNSIGNED_BYTE, m.d);
+    }
     this.tSg = this._tx({ mip: 1 });
     this.tSl = this._tx({ mip: 1 });
     this.slips = new Slips();
@@ -412,6 +448,17 @@ export class Scene {
   async load(s = this.season) {
     const k = s === 'winter' ? 'w' : 'g',
       g = (n) => this.cache[n] || (this.cache[n] = img(this.base + n + '.webp'));
+    if (this.line) {
+      const N = ['far', 'fuji', 'hill', 'atlas', 'aux'],
+        I = await Promise.all(N.map(g));
+      N.forEach((n, i) => this._put(this.tex[n], I[i], 1, 1));
+      for (const n of ['atlas', 'aux']) {
+        this.gl.bindTexture(this.gl.TEXTURE_2D, this.tex[n]);
+        this.gl.texParameterf(this.gl.TEXTURE_2D, this.gl.TEXTURE_MAX_LOD, 4.2);
+      }
+      this.ready = true;
+      return;
+    }
     const [far, fuji, hill, at] = await Promise.all([g('far'), g('fuji'), g('hill'), g('atlas_' + k)]);
     if ((this.season === 'winter' ? 'w' : 'g') !== k) return this.loading;
     this._put(this.tex.far, far, 1, 1);
@@ -466,6 +513,22 @@ export class Scene {
     this.glass.resize(H / W);
     this.xia.size(w, h, dpr, this.XR, cut);
   }
+  // 把刚画好的这一张取出来，小组件和存图用。从显卡里一行行读，不拿WebGL画布直接往别的画布上画：macOS 27上那样得到的是空的
+  photo() {
+    const gl = this.gl,
+      w = this.cv.width,
+      h = this.cv.height,
+      row = w * 4,
+      d = new Uint8Array(row * h),
+      c = Object.assign(document.createElement('canvas'), { width: w, height: h }),
+      g = c.getContext('2d', { alpha: false, willReadFrequently: true }),
+      I = g.createImageData(w, h);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, d);
+    for (let y = 0; y < h; y++) I.data.set(d.subarray((h - 1 - y) * row, (h - y) * row), y * row); // 显卡里是倒着放的
+    g.putImageData(I, 0, 0);
+    return c;
+  }
   // 画面缩成十几个像素，给窗里漏出来的光上色。这一帧画完顺手缩一份，过几帧再来取，不让显卡停下来等
   tint() {
     const gl = this.gl,
@@ -513,12 +576,12 @@ export class Scene {
   setClock(d) {
     this.hours = d.getHours() + d.getMinutes() / 60 + d.getSeconds() / 3600;
     this.doy = Math.floor((d - new Date(d.getFullYear(), 0, 0)) / 864e5);
-    const s = seasonOf(d),
+    const s = this.line?.season ? this.line.season(seasonOf(d), d) : seasonOf(d),
       w = this.winter,
       had = this.season;
     if (s !== this.season) {
       this.season = s;
-      if (had === undefined || w !== this.winter) {
+      if (had === undefined || (w !== this.winter && !this.line)) {
         this.ready = false;
         this.loading = this.load().catch((e) => {
           console.warn(e);
@@ -536,7 +599,7 @@ export class Scene {
   _sky() {
     const h = this.hours,
       e = (this.elev = sunElevation(h, this.doy));
-    this.pal = palette(this.season, e);
+    this.pal = (this.line?.palette || palette)(this.season, e);
     this.night = ss(1, -7, e);
     this.gd = 1 - ss(-2.6, -0.6, e);
     this.lf = ss(-2.2, 2.4, e) * (1 - ss(8, 16, e));
@@ -566,7 +629,8 @@ export class Scene {
   edit(label, x) {
     const R = rng(hash(this.ev.length, 77, this.seed)),
       z = 98 + R() * 66,
-      n = HOUSE[Math.floor(R() * 7)],
+      H = this.line?.houses || HOUSE,
+      n = H[Math.floor(R() * H.length)],
       hw = this.hw(z);
     const it = this._it(n, x ?? this.cam + hw + 11, z, {
       hs: 2,
@@ -580,12 +644,16 @@ export class Scene {
     this.ev.push(it);
     if (R() < 0.5) {
       const t = this._it(
-        this.winter ? 'ced' + (1 + Math.floor(R() * 5)) : 'leaf' + (1 + Math.floor(R() * 4)),
+        this.line
+          ? this.line.trees[Math.floor(R() * this.line.trees.length)]
+          : this.winter
+            ? 'ced' + (1 + Math.floor(R() * 5))
+            : 'leaf' + (1 + Math.floor(R() * 4)),
         it.x + 12 + R() * 6,
         z + 5,
         { sc: 0.7 + R() * 0.3, ac: this.winter ? 0 : this._leaf(R()), fl: R() < 0.5 },
       );
-      this.ev.push(t);
+      if (t) this.ev.push(t);
     }
     if (this.ev.length > 500) this.ev.splice(0, 60);
     return it;
@@ -596,6 +664,11 @@ export class Scene {
     if (on && !(T && T.b === Infinity)) this.tuns.push({ a: this.cam + e, b: Infinity });
     else if (!on && T && T.b === Infinity) T.b = Math.max(this.cam + e, T.a + 34);
     if (this.tuns.length > 60) this.tuns.shift();
+  }
+  // 换了一条线：先在隧道里，过几秒才出去
+  emerge(s = 2.6) {
+    if (this.mode !== 'run') return;
+    this.tuns.push({ a: this.x - 300, b: this.x + Math.max(this.v, 9) * s });
   }
   get wantTunnel() {
     const T = this.tuns[this.tuns.length - 1];
@@ -619,6 +692,17 @@ export class Scene {
       const a = this.cam + 60;
       this.seas.push({ a, b: Infinity });
       const R = rng(hash(this.seas.length, 5, this.seed));
+      if (this.line?.coast) {
+        this.line.coast({
+          a,
+          R,
+          put: (n, x, z, p) => {
+            const i = this._it(n, x, z, { sea: 1, ...p });
+            if (i) this.ev.push(i);
+          },
+        });
+        return;
+      }
       for (let i = 0; i < 4; i++)
         this.ev.push(
           this._it('isle' + (1 + (R() < 0.5 ? 0 : 1)), a + 330 + i * 520 + R() * 260, 330 + R() * 330, {
@@ -645,12 +729,13 @@ export class Scene {
     return !!(S && S.b === Infinity);
   }
   meet() {
-    const z = 188,
+    const { z = 188, y = 1.6, n = 3 } = this.line?.meet || {},
       hw = this.hw(z);
-    for (let i = 0; i < 3; i++)
-      this.trains.push(this._it('car', this.cam + hw + 16 + i * 19.2, z, { y: 1.6, vx: -13, nf: 0.2, li: 1.15 }));
+    for (let i = 0; i < n; i++)
+      this.trains.push(this._it('car', this.cam + hw + 16 + i * 19.2, z, { y, vx: -13, nf: 0.2, li: 1.15 }));
   }
   bloom() {
+    if (this.line?.bloom?.(this)) return;
     const n = this.night > 0.35 ? 3 : 0;
     for (let i = 0; i < n; i++)
       this.fw.push({
@@ -706,7 +791,7 @@ export class Scene {
     S('lamp', 1.62, 11.2, { ac: 4 });
     S('bench', 0.47, 16.5, { ac: 4 });
     this.man = S(this.winter ? 'personc' : 'person', 0.665, 12.6, { ac: 5 });
-    this.man2 = this.winter ? S('person', 0.665, 12.59, { a: 0, ac: 5 }) : null;
+    this.man2 = this.winter && !this.line ? S('person', 0.665, 12.59, { a: 0, ac: 5 }) : null;
     this.signI = {
       name: '#sign',
       x: this.at(0.262, 9.4, s),
@@ -741,7 +826,7 @@ export class Scene {
     };
     this.lampI = S('lamp', px + 0.04, 10.4, { ac: 4 });
     this.man = S(this.winter ? 'personc' : 'person', px - 0.026, 9.8, { ac: 5 });
-    this.man2 = this.winter ? S('person', px - 0.026, 9.79, { a: 0, ac: 5 }) : null;
+    this.man2 = this.winter && !this.line ? S('person', px - 0.026, 9.79, { a: 0, ac: 5 }) : null;
     this.leave = 0;
     this.wait = 70;
   }
@@ -785,6 +870,8 @@ export class Scene {
     paintSign(
       this._sc || (this._sc = Object.assign(document.createElement('canvas'), { width: 1024, height: 844 })),
       o,
+      this.line,
+      this.season,
     );
     this._put(this.tSg, this._sc, 1, 1);
     this.gl.texParameterf(this.gl.TEXTURE_2D, this.gl.TEXTURE_MAX_LOD, 2.2);
@@ -848,7 +935,7 @@ export class Scene {
     this.flash = Math.max(0, this.flash - dt * 0.85 * (0.35 + this.flash));
     for (const o of this.trains) o.x += o.vx * dt;
     this.trains = this.trains.filter((o) => o.x > this.cam - 170);
-    this.fw = this.fw.filter((f) => this.t - f.t0 < 4.4);
+    this.fw = this.fw.filter((f) => this.t - f.t0 < (f.life || 4.4));
     if (this.flock && this.t - this.flock.t0 > 9) this.flock = null;
     this.drops.step(dt, this.rain, this.v, tn || (this.sta && Math.abs(this.x - this.sta.s) < 0));
     this.xia.step(dt);
@@ -889,7 +976,13 @@ export class Scene {
     f('uGd', this.gd);
     f('uLeaf', this.lf);
     f('uPt', this.pt[0], this.pt[1], this.pt[2]);
+    f('uPix', this.A / this.H, Math.min(4, Math.max(1, (this.dpr0 || 1) * 1)));
     if (u.K) gl.uniform3fv(u.K, this.K);
+    if (u.uMd) {
+      gl.activeTexture(gl.TEXTURE7);
+      gl.bindTexture(gl.TEXTURE_2D, this.tMd);
+      gl.uniform1i(u.uMd, 7);
+    }
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, this.tN);
     if (u.uN) gl.uniform1i(u.uN, 0);
@@ -906,7 +999,7 @@ export class Scene {
     if (!this.W || !this.ready) return;
     const wet = Math.max(this.rain, this.snowing * 0.35),
       pal = this.pal.map((c, i) => {
-        if ((i > 16 && i !== 19) || wet < 0.01) return c;
+        if (wet < 0.01 || (this.line ? this.line.dry?.has(i) : i > 16 && i !== 19)) return c;
         const l = c[0] * 0.3 + c[1] * 0.55 + c[2] * 0.15,
           k = this.rain * 0.22 + this.snowing * 0.05;
         return c.map((v) => mix(v, l, k) * (1 - this.rain * 0.1));
@@ -938,6 +1031,7 @@ export class Scene {
     f('uCl', clamp(this.cloud + this.rain * 0.5 + this.snowing * 0.2));
     f('uEl', this.elev);
     f('uMt', this.high);
+    this.line?.uniforms?.(f, this);
     f('uLf', this.lf);
     f('uStar', this.gd * (1 - this.rain * 0.8));
     f('uWet', this.season === 'spring' ? 0.85 : this.season === 'summer' ? 0.1 : this.season === 'autumn' ? 0.06 : 0);
@@ -1024,7 +1118,7 @@ export class Scene {
       // 隧道里，云是黑漆上的金莳绘，不论外面几点
       const K = this.K,
         g = this.gd;
-      this.K = this.lac ||= flat(palette('winter', -20));
+      this.K = this.lac ||= flat(this.line ? this.line.palette(this.season, -20) : palette('winter', -20));
       this.gd = 1;
       this._xia();
       this.K = K;
@@ -1057,6 +1151,10 @@ export class Scene {
     f('uFlash', this.flash * 0.92);
     f('uRa', this.ra);
     f('uGy', this.gray);
+    {
+      const T = this._tun(this.x); // 整个在隧道里了
+      f('uIn', T ? ss(2.5, 6, this.x - T.a) * ss(2.5, 6, T.b - this.x) : 0);
+    }
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     if (this.want) this._shrink();
   }
@@ -1305,7 +1403,7 @@ export class Scene {
         if (o.sea ? o.z < e : o.z > e - 6) continue;
       } else if (!o.st) {
         const s = this.bio(x + dx * Math.min(1, 300 / o.z)).s;
-        al *= o.sea ? ss(0.5, 0.9, s) : o.z > 60 ? 1 - ss(0.22, 0.5, s) : 1;
+        al *= o.sea ? ss(0.5, 0.9, s) : o.z > (this.line ? 43 : 60) ? 1 - ss(0.22, 0.5, s) : 1;
         if (al < 0.02) continue;
       }
       if (o.k === 4) {
@@ -1569,6 +1667,7 @@ export class Scene {
     this._b(this.pSP, 'uAt', this.tex.atlas, 1);
     this._b(this.pSP, 'uSg', this.tSg, 2);
     this._b(this.pSP, 'uSl', this.tSl, 3);
+    if (this.line) this._b(this.pSP, 'uAx', this.tex.aux, 4);
     gl.bindBuffer(gl.ARRAY_BUFFER, this.bI);
     gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.inst.subarray(0, n * STRIDE));
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, n);
@@ -1633,7 +1732,8 @@ export class Scene {
   }
   // 鹤嘴尖在画面上的位置
   beak(b) {
-    return [b.x - (0.497 * b.w) / this.XR, b.y + 0.017 * b.w];
+    const [x, y] = this.line?.beak || [-0.497, 0.017];
+    return [b.x + (x * b.w) / this.XR, b.y + y * b.w];
   }
   _wires(x) {
     // 每48米一根电杆，四根线
@@ -1643,7 +1743,7 @@ export class Scene {
       a = Math.floor((x - hw) / G),
       b = Math.ceil((x + hw) / G),
       top = HC + 4.7,
-      M = MAP[this.winter ? 'w' : 'g'].pole;
+      M = this.map.pole;
     if (!M) return;
     const gl = this.gl,
       I = this.inst;
@@ -1691,7 +1791,8 @@ export class Scene {
     this._quads(n, 900, 0.3);
   }
   _crane(put, px, py, w, ph, al, dark, near = 0) {
-    const m = MAP[this.winter ? 'w' : 'g']['crane' + Math.floor(mod(ph, 1) * 10)],
+    const i = Math.floor(mod(ph, 1) * 10),
+      m = (dark && this.map['flk' + i]) || this.map['crane' + i],
       z = 60,
       q = z / F,
       s = (w * q) / 3.0;
@@ -1715,6 +1816,27 @@ export class Scene {
       dark ? 3 : 5,
       dark ? 0.55 : mix(0.72, 1, near),
     );
+  }
+  // 从一处散开的花：先撒出去，再转着慢慢落
+  _burst(put, f, q, X, Y) {
+    const R = rng(f.s),
+      hi = 1 - Math.exp(-q * 2.1),
+      life = f.life || 4.4,
+      fa = ss(0, 0.25, q) * (1 - ss(life - 1.6, life - 0.1, q));
+    for (let i = 0; i < f.n; i++) {
+      const a = R() * 6.283,
+        r = f.r * (0.18 + 0.82 * Math.sqrt(R())),
+        dr = 0.012 + 0.016 * R(),
+        w = f.w * (0.7 + 0.7 * R()),
+        m = this.map[f.sp[Math.floor(R() * f.sp.length)]],
+        g = Math.max(0, q - 0.7),
+        sw = R() * 6.283;
+      if (!m) continue;
+      const px = f.px + (Math.cos(a) * r * hi + 0.008 * Math.sin(q * 1.1 + sw) * hi) / this.XR,
+        py = f.y + Math.sin(a) * r * hi * 0.8 - dr * g - 0.0016 * g * g,
+        h = (w * m[5]) / m[4];
+      put(X(px), 60, Y(py) - h / 2, w, h, m, 0, 0, R(), 1, 1, 1, 0, fa, (R() - 0.5) * 2 * q + sw, 0, 1);
+    }
   }
   // 天上的东西：鹤、烟花、惊起的鸟
   _sky2(put) {
@@ -1786,12 +1908,30 @@ export class Scene {
       // 升空的花火：先是一粒金点往上走，再一根根放开，从心里往外烧，梢头最亮，最后往下坠
       const q = t - f.t0;
       if (q < 0) continue;
+      if (f.sp) {
+        this._burst(put, f, q, X, Y);
+        continue;
+      }
+      if (f.bal) {
+        // 纸灯：晃晃悠悠往上升，越升越小
+        const m = this.map[f.bal],
+          u = q / f.life,
+          w = f.w * (1 - 0.45 * u),
+          h = (w * m[5]) / m[4],
+          a = ss(0, 0.8, q) * (1 - ss(f.life - 2.5, f.life - 0.2, q)),
+          px = f.px + 0.012 * Math.sin(q * 0.7 + f.s) - q * 0.0032,
+          py = f.y + f.up * q,
+          k = 0.86 + 0.14 * Math.sin(q * 3 + f.s);
+        put(X(px), z - 0.5, Y(py) - w * 1.6, w * 3.2, w * 3.2, null, 0, 3, 0, ...f.c, 0.42 * a * k, 1, 0, 0, 0);
+        put(X(px), z, Y(py) - h / 2, w, h, m, 0, 0, 0.5, ...f.c, 0.95 * k, a, 0.05 * Math.sin(q * 0.9 + f.s), 0, 1);
+        continue;
+      }
       if (q < 0.75) {
         const u = q / 0.75;
         for (let k = 0; k < 7; k++) {
           const v = clamp(u - k * 0.045),
             y = f.y * (1 - Math.pow(1 - v, 2.2)),
-            w = 0.46 - k * 0.045;
+            w = (0.46 - k * 0.045) * (f.wd || 1);
           put(
             X(f.px),
             z,
@@ -1853,7 +1993,7 @@ export class Scene {
             const tip = k === 9 ? 1 : ss(0.16, 0.0, hi - u) * (1 - ss(0.86, 0.98, hi)),
               px = f.px + (Math.cos(a) * r * u) / this.XR,
               py = f.y + Math.sin(a) * r * u * 0.98 - 0.015 * u * u * (r / 0.078) - dr * (0.35 + u),
-              w = mix(0.16 + 0.16 * u, 0.54, tip),
+              w = mix(0.16 + 0.16 * u, 0.54, tip) * (f.wd || 1),
               tw = p > 1.1 ? 0.55 + 0.45 * Math.sin(p * (9 + sp * 5) + i * 9 + k) : 1;
             put(
               X(px),
@@ -1881,19 +2021,13 @@ export class Scene {
     }
   }
 }
-// 站名匾：R线和字 G底色 B朱 A覆盖。颜色由着色器按时辰上
-function paintSign(cv, { name = '', sub = '', prev = '', next = '' }) {
-  const g = cv.getContext('2d'),
-    W = cv.width,
-    H = cv.height,
-    BH = 470,
-    face = TYPE,
-    INK = '#ff2e00',
-    LAC = '#002e00';
-  g.clearRect(0, 0, W, H);
-  g.lineJoin = 'round';
+// 站名匾：颜色由着色器按时辰上，这里只写是哪一种。日本：R线和字 G底色 B朱；别的线再多三种，用两个通道一起标
+const LAC = { ink: '#ff2e00', base: '#002e00', red: '#00a0ff' },
+  INKS = { ink: '#ff2e00', base: '#002e00', gold: '#002eff', two: '#00ff00', red: '#ff2eff', five: '#00ffff' };
+function board(g, W, H, { ink: INK, base }) {
+  const BH = 470;
   for (const x of [150, W - 150]) {
-    g.fillStyle = LAC;
+    g.fillStyle = base;
     g.fillRect(x - 10, BH - 26, 20, H - BH + 26);
     g.strokeStyle = INK;
     g.lineWidth = 5;
@@ -1904,7 +2038,7 @@ function paintSign(cv, { name = '', sub = '', prev = '', next = '' }) {
     g.lineTo(x + 10, H);
     g.stroke();
   }
-  g.fillStyle = LAC;
+  g.fillStyle = base;
   g.beginPath();
   g.moveTo(26, 40);
   g.lineTo(W / 2, 4);
@@ -1937,47 +2071,92 @@ function paintSign(cv, { name = '', sub = '', prev = '', next = '' }) {
     g.lineTo(x + a * 26, y);
     g.stroke();
   }
+}
+// at：站名、小字、横线、前后站各在多高，左右让出多少，中间那个小记号怎么画
+function paintSign(cv, { name = '', sub = '', prev = '', next = '' }, line, season) {
+  const g = cv.getContext('2d'),
+    W = cv.width,
+    H = cv.height,
+    face = TYPE,
+    C = line ? INKS : LAC;
+  g.clearRect(0, 0, W, H);
+  g.lineJoin = 'round';
+  const at = {
+      y: [196, 300, 346, 394],
+      x: 74,
+      fs: 146,
+      ink: C.ink,
+      dot: null,
+      ...(line?.sign || board)(g, W, H, C, season),
+    },
+    [y1, y2, y3, y4] = at.y,
+    M = at.x;
   const cut = (t, m) => {
     if (g.measureText(t).width <= m) return t;
     while (t.length > 1 && g.measureText(t + '…').width > m) t = t.slice(0, -1);
     return t + '…';
   };
-  let fs = 146;
+  let fs = at.fs;
   g.textAlign = 'center';
   g.textBaseline = 'middle';
-  g.fillStyle = INK;
+  g.fillStyle = g.strokeStyle = at.ink;
   do {
     g.font = `400 ${fs}px ${face}`;
     g.letterSpacing = fs * 0.12 + 'px';
     fs -= 4;
-  } while (g.measureText(name).width > W - 170 && fs > 58);
-  g.fillText(cut(name, W - 130), W / 2 + fs * 0.06, 196);
+  } while (g.measureText(name).width > W - M * 2 - 22 && fs > 58);
+  g.fillText(cut(name, W - M * 2 + 18), W / 2 + fs * 0.06, y1);
   g.letterSpacing = '6px';
   g.font = `400 36px ${face}`;
-  g.fillText(cut(sub, W - 220), W / 2 + 3, 300);
+  g.fillText(cut(sub, W - M * 2 - 72), W / 2 + 3, y2);
   g.lineWidth = 2.6;
   g.beginPath();
-  g.moveTo(74, 346);
-  g.lineTo(W / 2 - 34, 346);
-  g.moveTo(W / 2 + 34, 346);
-  g.lineTo(W - 74, 346);
+  g.moveTo(M, y3);
+  g.lineTo(W / 2 - 34, y3);
+  g.moveTo(W / 2 + 34, y3);
+  g.lineTo(W - M, y3);
   g.stroke();
-  g.fillStyle = '#00a0ff';
-  g.beginPath();
-  g.moveTo(W / 2, 328);
-  g.lineTo(W / 2 + 18, 346);
-  g.lineTo(W / 2, 364);
-  g.lineTo(W / 2 - 18, 346);
-  g.closePath();
-  g.fill();
+  if (at.dot) at.dot(g, W / 2, y3, C);
+  else {
+    g.fillStyle = C.gold || C.red;
+    g.beginPath();
+    g.moveTo(W / 2, y3 - 18);
+    g.lineTo(W / 2 + 18, y3);
+    g.lineTo(W / 2, y3 + 18);
+    g.lineTo(W / 2 - 18, y3);
+    g.closePath();
+    g.fill();
+  }
   g.letterSpacing = '3px';
   g.font = `400 36px ${face}`;
-  g.fillStyle = INK;
+  g.fillStyle = at.ink;
   g.textAlign = 'left';
-  g.fillText(cut(prev, W * 0.4), 74, 394);
+  g.fillText(cut(prev, W * 0.4), M, y4);
   g.textAlign = 'right';
-  g.fillText(cut(next, W * 0.4), W - 72, 394);
+  g.fillText(cut(next, W * 0.4), W - M + 2, y4);
   g.letterSpacing = '0px';
+}
+// 着色器里那张起伏图，在这边也能查：岸线弯到哪儿，屋就摆到哪儿
+let LAT;
+function snAt(u, v) {
+  if (!LAT) {
+    const d = noise(256);
+    LAT = new Float32Array(64 * 64 * 2);
+    for (let y = 0; y < 256; y++)
+      for (let x = 0; x < 256; x++)
+        for (let c = 0; c < 2; c++) LAT[((y >> 2) * 64 + (x >> 2)) * 2 + c] += d[(y * 256 + x) * 4 + c] / 4080;
+  }
+  const X = u * 64 + 0.5,
+    Y = v * 64 + 0.5,
+    i = Math.floor(X),
+    j = Math.floor(Y),
+    q = (t) => t * t * t * (t * (t * 6 - 15) + 10),
+    a = q(X - i),
+    b = q(Y - j),
+    G = (p, r, c) => LAT[((((j - 1 + r) % 64) + 64) % 64) * 128 + ((((i - 1 + p) % 64) + 64) % 64) * 2 + c];
+  return [0, 1].map(
+    (c) => (G(0, 0, c) * (1 - a) + G(1, 0, c) * a) * (1 - b) + (G(0, 1, c) * (1 - a) + G(1, 1, c) * a) * b,
+  );
 }
 function noise(n) {
   let s = 1234567;

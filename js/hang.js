@@ -1,6 +1,6 @@
 // 立轴：从屏幕顶上垂下来的一幅。上面是这趟车的窗外，下面一张纸，写着它的话，也写你的回话。
 import { letter, SEAL } from './words.js';
-import { hash } from './audio.js';
+import { kit, dice } from './kits/index.js';
 const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x)),
   T = () => performance.now(),
   soft = (k) => 1 - (1 - k) ** 3;
@@ -26,26 +26,14 @@ export class Hang {
     this.mo = $('.mo');
     this.p = { name: $('.qian'), when: $('.when'), body: $('.body'), trail: $('.trail'), seal: $('.yin') };
     this._bind();
-    this._fleck($('.gold'));
+    this._fleck();
   }
-  // 纸上洒金
-  _fleck(c) {
+  // 纸上的底子：日本洒金，别的线各有各的
+  _fleck(c = this.el.querySelector('.gold')) {
     const g = c.getContext('2d'),
       W = (c.width = 552),
       H = (c.height = 400);
-    let r = hash('立轴');
-    const R = () => (r = (Math.imul(r, 1664525) + 1013904223) >>> 0) / 4294967296;
-    for (let n = 0; n < 190; n++) {
-      const v = R(),
-        y = H * (v < 0.7 ? 1 - v * v * 0.5 : (1 - v) * 0.4),
-        s = 1.1 + R() * R() * 5.4;
-      g.fillStyle = `rgba(${186 + R() * 30},${142 + R() * 26},${66 + R() * 20},${0.14 + R() * 0.38})`;
-      g.save();
-      g.translate(R() * W, y);
-      g.rotate(R() * 3);
-      g.fillRect(-s / 2, -s / 2, s, s * (0.5 + R() * 0.7));
-      g.restore();
-    }
+    kit().sheet.fleck?.(g, W, H, dice('立轴'));
   }
   _bind() {
     const a = this.art,

@@ -2,6 +2,7 @@
 import { colophon, clockCn, note, dayCn, cn } from './words.js';
 import { hash } from './audio.js';
 import { lay } from './slips.js';
+import { kit } from './kits/index.js';
 import { TYPE } from './type.js';
 const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
 export class Scroll {
@@ -85,16 +86,18 @@ export class Scroll {
         const x = put(e, px, z),
           k = clamp(0.95 + e.d / 900e3, 0.95, 1.5),
           f = hash(e.l + e.t) % 2,
-          m = sc._it('mound', x, z, { sc: k, fl: f });
-        sc.ev.push(m);
+          T = sc.line?.trees,
+          plant = (i) => i && sc.ev.push(i);
+        plant(sc._it('mound', x, z, { sc: k, fl: f }));
         for (let i = 0; i < 4; i++) {
           const u = [-0.2, -0.07, 0.05, 0.3][i] * (f ? -1 : 1);
-          sc.ev.push(
-            sc._it('ced' + (1 + (hash(e.l + i) % 5)), x + u * 52 * k, z - 0.5 - i * 0.1, {
-              y: k * [8.4, 10.6, 10.4, 5.0][i] - 1,
-              sc: 0.42 + 0.1 * (i % 2),
-              ac: 0,
-            }),
+          plant(
+            sc._it(
+              T ? T[hash(e.l + i) % T.length] : 'ced' + (1 + (hash(e.l + i) % 5)),
+              x + u * 52 * k,
+              z - 0.5 - i * 0.1,
+              { y: k * [8.4, 10.6, 10.4, 5.0][i] - 1, sc: 0.42 + 0.1 * (i % 2), ac: 0 },
+            ),
           );
         }
         for (let i = 0; i < 5; i++)
@@ -111,7 +114,10 @@ export class Scroll {
       const px = clamp(wx(web[0].t), 0.34, 0.82);
       P.push({ ...web[0], px });
       sc.bay = { px, w: 0.17 };
-      const S = (n, q, z, p) => sc.ev.push(sc._it(n, sc.at(q, z), z, { sea: 1, ...p }));
+      const S = (n, q, z, p) => {
+        const i = sc._it(n, sc.at(q, z), z, { sea: 1, ...p });
+        if (i) sc.ev.push(i);
+      };
       S('torii', px + 0.012, 150, { sc: 1.5, y: -1.4 });
       S('sail', px - 0.06, 176, { sc: 1.6, bob: 1 });
       S('sail', px + 0.066, 262, { sc: 1.7, bob: 3, fl: 1 });
@@ -270,7 +276,7 @@ export class Scroll {
       p.normalize();
       return p;
     };
-    s.replaceChildren(...colophon(t).map((l) => line(l)));
+    s.replaceChildren(...colophon(t, kit().words).map((l) => line(l)));
     if (t.final) {
       const f = String(t.final)
         .replace(/[*_`#]+/g, '')
@@ -282,7 +288,7 @@ export class Scroll {
     for (const b of this.el.querySelectorAll('#hem [data-k]'))
       if (b.dataset.k !== 'save' && b.dataset.k !== 'roll')
         b.disabled = b.dataset.k === 'older' ? this.i >= this.list.length - 1 : this.i <= 0;
-    this.el.setAttribute('aria-label', `${t.title}。${colophon(t).join('')}`);
+    this.el.setAttribute('aria-label', `${t.title}。${colophon(t, kit().words).join('')}`);
   }
   // 题跋太长就先缩短临别留言，还放不下就不写
   _trim() {
@@ -386,7 +392,7 @@ export class Scroll {
         width: Math.round((B.width + M * 2) * k),
         height: Math.round((B.height + M * 2) * k),
       }),
-      g = c.getContext('2d'),
+      g = c.getContext('2d', { willReadFrequently: true }),
       box = ([x, y, w, h], col, d = 0) => {
         g.strokeStyle = col;
         g.lineWidth = 1;
@@ -417,7 +423,7 @@ export class Scroll {
     const sc = this.scene();
     if (sc) {
       sc.render();
-      g.drawImage(sc.cv, ...h);
+      g.drawImage(sc.photo(), ...h);
     }
     box(h, pl);
     g.strokeStyle = pl;
@@ -475,12 +481,21 @@ export class Scroll {
         g.restore();
       };
     for (const e of E.querySelectorAll('.name,.words p,.no')) text(e);
-    const a = R('.chop');
-    g.fillStyle = '#b23a2b';
-    g.beginPath();
-    g.roundRect(...a, 2.5);
-    g.fill();
-    g.fillStyle = '#fbf3e6';
+    const a = R('.chop'),
+      T = kit();
+    if (T.id) {
+      g.save();
+      g.translate(a[0], a[1]);
+      g.scale(a[2] / 24, a[2] / 24);
+      T.seal(g, 0, 0, 24, 44);
+      g.restore();
+    } else {
+      g.fillStyle = '#b23a2b';
+      g.beginPath();
+      g.roundRect(...a, 2.5);
+      g.fill();
+    }
+    g.fillStyle = T.id ? T.sealInk : '#fbf3e6';
     g.font = `400 ${a[2] * 0.66}px ${TYPE}`;
     g.textAlign = 'center';
     g.textBaseline = 'middle';
@@ -490,10 +505,10 @@ export class Scroll {
       const [x, y, w, hh] = R(q),
         G = g.createLinearGradient(x, 0, x + w, 0);
       [
-        [0, '#04060c'],
-        [0.3, '#39415a'],
-        [0.62, '#12182c'],
-        [1, '#03050a'],
+        [0, T.rods[0]],
+        [0.3, T.rods[1]],
+        [0.62, T.rods[2]],
+        [1, T.rods[3]],
       ].forEach(([o, c]) => G.addColorStop(o, c));
       g.fillStyle = G;
       g.beginPath();
@@ -501,8 +516,8 @@ export class Scroll {
       g.fill();
       for (const yy of [y, y + hh - 8]) {
         const Q = g.createLinearGradient(0, yy, 0, yy + 8);
-        Q.addColorStop(0, '#e6c680');
-        Q.addColorStop(1, '#8c6a34');
+        Q.addColorStop(0, T.rods[4]);
+        Q.addColorStop(1, T.rods[5]);
         g.fillStyle = Q;
         g.beginPath();
         g.roundRect(x, yy, w, 8, 2.5);
