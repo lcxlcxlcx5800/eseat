@@ -128,6 +128,7 @@ case "type":
     for d in [true, false] {
       let e = CGEvent(keyboardEventSource: src, virtualKey: 0, keyDown: d)!
       e.keyboardSetUnicodeString(stringLength: u.count, unicodeString: u)
+      e.flags = [] // 刚按过⌘W的话，系统还记着⌘，字就写不进去
       e.post(tap: .cghidEventTap)
       usleep(12000)
     }

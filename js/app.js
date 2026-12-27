@@ -196,6 +196,7 @@ function fit() {
   con.scale = pane.k;
   if (form === 'pane' && !scroll.on) halo.size(W0, H0, W0 / PANE.w, shell ? Desk.PAD : (46 * W0) / PANE.w);
   if (!scene) return;
+  scene.vista = form === 'desk' && !scroll.on;
   if (form === 'tags' && !scroll.on) scene.resize(ART.W * hang.k, ART.H * hang.k, dpr, ART.cut);
   else if (W0 > 10) scene.resize(W0, H0, form === 'desk' ? Math.min(dpr, 2200 / W0) : dpr);
   scene2?.resize(ART.W * hang.k, ART.H * hang.k, Math.min(devicePixelRatio || 1, 2), ART.cut);
@@ -693,6 +694,8 @@ const hang = new Hang({
   tags = new Tags({
     tas: $('#tas'),
     rack: $('#rack'),
+    slip: $('#memo'),
+    free: () => spot.free,
     hang,
     still,
     con: () => con,
@@ -803,9 +806,19 @@ async function settle(again) {
 async function choose(f) {
   put('form', f);
   const told = store.get('told', []);
-  if (!told.includes('form')) store.set('told', [...told, 'form']); // 自己换过，就不必再教
+  if (!told.includes('bar')) store.set('told', [...told, 'bar']); // 自己换过，就不必再教
   if (mode === 'app') await desk.show();
   await settle();
+  // 亮个相，好知道挂在哪儿。桌面上接不到点击，顺便说一声怎么换回去
+  if (mode === 'app' && form !== 'pane') {
+    tags.wave();
+    if (f === 'desk')
+      tags.memo(alone.dock === false ? '想换回去，在这截流苏上点右键' : '想换回去，点程序坞里的E席，看屏幕左上角');
+    else if (!told.includes('memo')) {
+      tags.memo('哪趟车要你处理，哪张签才垂下来');
+      store.set('told', [...store.get('told', []), 'memo']);
+    }
+  }
   trayK = '';
   refresh();
 }
@@ -980,9 +993,152 @@ const WORD = { run: '在跑', wait: '到站', ask: '有事问你', err: '红灯'
     ['大', 1.4],
     ['特大', 1.9],
   ],
+  CORNERS = [
+    ['左上角', 'top_left'],
+    ['右上角', 'top_right'],
+    ['左下角', 'bottom_left'],
+    ['右下角', 'bottom_right'],
+  ],
   sep = { type: 'separator' },
   chk = (label, on, click) => ({ label, type: 'checkbox', checked: !!on, click }),
   cut = (s, n) => (s.length > n ? s.slice(0, n - 1) + '…' : s);
+// 各处的开关都走这里：右键菜单、菜单栏左上角、设置那一页
+const DO = {
+  form: (f) => choose(f),
+  size: (k) => resize(k),
+  park: async (at) => {
+    if (form !== 'pane') await choose('pane');
+    await desk.show();
+    await desk.park(set.size, at);
+  },
+  shade: (on) => draw(on ? 1 : 0),
+  sound,
+  noise: (on) => {
+    put('noise', on);
+    hush();
+  },
+  bells: (on) => put('bells', on),
+  voice: (on) => {
+    put('voice', on);
+    if (on) desk.speak('下一站，由你决定');
+  },
+  note: (on) => put('note', on),
+  top: async (on) => {
+    put('top', on);
+    await desk.remember();
+    desk.window(on);
+  },
+  spaces: (on) => {
+    put('spaces', on);
+    if (form === 'pane') desk.spaces(on);
+  },
+  tuck: (on) => {
+    put('tuck', on);
+    tags.tuck = on;
+    tags.sync();
+  },
+  every: (on) => {
+    put('every', on);
+    settle();
+  },
+  screen: (id) => {
+    put('screen', id);
+    settle(true);
+  },
+  login: async (on) => {
+    alone.login = await N.login(on);
+    store.set('login', alone.login);
+  },
+  dock: async (on) => (alone.dock = await N.dock(on)),
+};
+async function act(k, v) {
+  await DO[k]?.(v);
+  trayK = '';
+  trayAt = 0;
+  refresh();
+}
+const flag = (label, k, on = set[k]) => chk(label, on, () => act(k, !on)),
+  pickOne = (label, k, v, on, more) => ({
+    label,
+    type: 'radio',
+    checked: !!on,
+    click: () => act(k, v),
+    ...more,
+  });
+// 菜单里的几组，各处拼着用
+const LIST = {
+  cars: (n = 10) =>
+    con
+      .counts()
+      .all.slice(0, n)
+      .map((s) =>
+        chk(`${cut(s.title, 24)}　${WORD[s.state]}`, s === con.cur, () => {
+          if (form === 'pane') {
+            con.look(s);
+            desk.show();
+            return;
+          }
+          if (dnd()) draw(0);
+          hang.open(s, 'pin');
+        }),
+      ),
+  unroll: () => ({
+    label: '展开横卷',
+    click: async () => {
+      await desk.show();
+      if (dnd()) draw(0);
+      unroll();
+    },
+  }),
+  // 选了桌面，画不画、挂在哪儿，跟着多出两项
+  forms: (keys) =>
+    [
+      ['pane', '车窗：放在桌面上的一扇窗'],
+      ['tags', '名签：挂在屏幕顶上'],
+      ['desk', N ? '桌面：整张桌面都是窗外' : '桌面：要用独立版'],
+    ].map(([f, label], i) =>
+      pickOne(label, 'form', f, set.form === f, {
+        enabled: f !== 'desk' || !!N,
+        ...(keys ? { key: String(i + 1) } : {}),
+      }),
+    ),
+  screens: () =>
+    form !== 'pane' && (desk?.scr?.length || 0) > 1
+      ? [
+          {
+            label: '挂在哪块屏幕',
+            submenu: desk.scr.map((d, i) =>
+              pickOne(
+                d.label || `第${cn(i + 1)}块屏幕`,
+                'screen',
+                d.id,
+                set.screen === null || !desk.scr.some((x) => x.id === set.screen) ? d.primary : d.id === set.screen,
+              ),
+            ),
+          },
+        ]
+      : [],
+  sounds: () => [
+    flag('声音', 'sound', soundOn()),
+    flag('凑近听车厢声', 'noise'),
+    flag('到站旋律', 'bells'),
+    flag('报出会话名', 'voice'),
+    flag('收起时发通知', 'note'),
+  ],
+  sizes: () => ({
+    label: '大小',
+    submenu: SIZES.map(([label, k]) => pickOne(label, 'size', k, Math.abs(set.size - k) < 0.01)),
+  }),
+  corners: () => ({ label: '移到', submenu: CORNERS.map(([label, at]) => ({ label, click: () => act('park', at) })) }),
+  hot: () => ({ label: form === 'pane' ? '收起或唤出　⌥⇧E' : '展开最该看的一幅　⌥⇧E', click: toggle }),
+  // 眼下这种放法自己的几项
+  own: () => [
+    ...(form === 'pane'
+      ? [LIST.corners(), LIST.sizes(), flag('总在最前', 'top'), flag('所有桌面都显示', 'spaces')]
+      : [LIST.sizes(), ...LIST.screens(), flag('没事时流苏也收起来', 'tuck')]),
+    ...(set.form === 'desk' && N ? [flag('每块屏幕都画', 'every')] : []),
+  ],
+};
 function menu() {
   if (scroll.on) {
     const t = scroll.cur;
@@ -994,129 +1150,49 @@ function menu() {
       { label: '卷起来', click: () => scroll.close() },
     ];
   }
-  const M = con
-    .counts()
-    .all.slice(0, 10)
-    .map((s) =>
-      chk(`${cut(s.title, 24)}　${WORD[s.state]}`, s === con.cur, () => {
-        if (form === 'pane') {
-          con.look(s);
-          desk.show();
-          return;
-        }
-        if (dnd()) draw(0);
-        hang.open(s, 'pin');
-      }),
-    );
-  if (M.length) M.push(sep);
-  M.push(
-    {
-      label: '展开横卷',
-      click: async () => {
-        await desk.show();
-        if (dnd()) draw(0);
-        unroll();
-      },
-    },
+  const M = LIST.cars();
+  return [
+    ...(M.length ? [...M, sep] : []),
+    LIST.unroll(),
+    flag('拉下帘子', 'shade', dnd()),
     sep,
-    chk('声音', soundOn(), () => sound(!soundOn())),
-    chk('凑近听车厢声', set.noise, () => {
-      put('noise', !set.noise);
-      hush();
-    }),
-    chk('到站旋律', set.bells, () => put('bells', !set.bells)),
-    chk('报出会话名', set.voice, () => {
-      put('voice', !set.voice);
-      if (set.voice) desk.speak('下一站，由你决定');
-    }),
-    chk('收起时发通知', set.note, () => put('note', !set.note)),
-    chk('拉下帘子', dnd(), () => draw(dnd() ? 0 : 1)),
+    { label: '放在哪儿', submenu: LIST.forms() },
+    ...LIST.own(),
     sep,
-    {
-      label: '放在哪儿',
-      submenu: [
-        ['pane', '车窗：角落里的一扇窗'],
-        ['tags', '名签：挂在屏幕顶上'],
-        ['desk', N ? '桌面：整张桌面都是窗外' : '桌面：要用独立版'],
-      ].map(([f, label]) => ({
-        label,
-        type: 'radio',
-        checked: set.form === f,
-        enabled: f !== 'desk' || !!N,
-        click: () => choose(f),
-      })),
-    },
-    ...(set.form === 'desk' && N
-      ? [
-          chk('每块屏幕都画', set.every, () => {
-            put('every', !set.every);
-            settle();
-          }),
-        ]
-      : []),
-    ...(form !== 'pane' && (desk?.scr?.length || 0) > 1
-      ? [
-          {
-            label: '挂在哪块屏幕',
-            submenu: desk.scr.map((d, i) => ({
-              label: d.label || `第${cn(i + 1)}块屏幕`,
-              type: 'radio',
-              checked:
-                set.screen === null || !desk.scr.some((x) => x.id === set.screen) ? !!d.primary : d.id === set.screen,
-              click: () => {
-                put('screen', d.id);
-                settle(true);
-              },
-            })),
-          },
-        ]
-      : []),
-    ...(form !== 'pane'
-      ? [
-          chk('没事时流苏也收起来', set.tuck, () => {
-            put('tuck', !set.tuck);
-            tags.tuck = set.tuck;
-            tags.sync();
-          }),
-        ]
-      : []),
-    ...(form === 'pane'
-      ? [
-          chk('总在最前', set.top, async () => {
-            put('top', !set.top);
-            await desk.remember();
-            desk.window(set.top);
-          }),
-          chk('所有桌面都显示', set.spaces, () => {
-            put('spaces', !set.spaces);
-            desk.spaces(set.spaces);
-          }),
-        ]
-      : []),
-    {
-      label: '大小',
-      submenu: SIZES.map(([label, k]) => ({
-        label,
-        type: 'radio',
-        checked: Math.abs(set.size - k) < 0.01,
-        click: () => resize(k),
-      })),
-    },
+    ...LIST.sounds(),
     sep,
-    ...(N
-      ? [
-          chk('登录时自动打开', alone.login, async () => {
-            alone.login = await N.login(!alone.login);
-            store.set('login', alone.login);
-            trayK = '';
-          }),
-        ]
-      : [{ label: '访问权限…', click: () => desk.manage() }]),
-    { label: form === 'pane' ? '收起或唤出　⌥⇧E' : '展开最该看的一幅　⌥⇧E', click: toggle },
-    ...(N ? [sep, { label: `退出E席${alone.info?.app ? `　${alone.info.app}` : ''}`, click: () => N.quit() }] : []),
-  );
-  return M;
+    ...(N ? [{ label: '设置…', click: () => N.prefs() }] : [{ label: '访问权限…', click: () => desk.manage() }]),
+    LIST.hot(),
+    ...(N ? [sep, { label: '退出E席', click: () => N.quit() }] : []),
+  ];
 }
+// 独立版在屏幕左上角的几项。E席、编辑、帮助由本机自己摆
+const bar = () => {
+  const M = LIST.cars(20);
+  return [
+    {
+      label: '会话',
+      submenu: [
+        ...(M.length ? M : [{ label: '线上没有车', enabled: false }]),
+        sep,
+        LIST.unroll(),
+        flag('拉下帘子', 'shade', dnd()),
+      ],
+    },
+    { label: '放在哪儿', submenu: LIST.forms(true) },
+    { label: '声音', submenu: LIST.sounds() },
+    { label: '窗口', submenu: [LIST.hot(), sep, ...LIST.own()] },
+  ];
+};
+// 设置那一页要知道的
+const state = () => ({
+  ...set,
+  sound: soundOn(),
+  shade: dnd(),
+  login: !!alone.login,
+  dock: alone.dock !== false,
+  app: alone.info?.app || '',
+});
 async function resize(k) {
   put('size', k);
   if (scroll.on) await scroll.close();
@@ -1227,6 +1303,8 @@ function refresh() {
     menu: menu(),
   });
   desk.badge(C.wait ? String(C.wait) : '');
+  N?.bar(bar());
+  N?.bus({ state: state() });
 }
 function tick() {
   if (PRESS) return;
@@ -1505,8 +1583,16 @@ function alone() {
     if (form !== 'pane') tags.grow(tags.size.w, tags.size.h);
   });
   N.hear('dropped', () => desk.remember());
+  // 点了程序坞里的图标：有事就展开最该看的那一幅，没事就整排垂下来亮个相
   N.hear('reopen', () => {
-    if (form !== 'pane') toggle();
+    if (form === 'pane' || hang.up) return;
+    con._need(Date.now(), 0).length ? toggle() : tags.wave();
+  });
+  N.hear('shut', () => (hang.up ? hang.close() : scroll.on ? scroll.close() : form === 'pane' && toggle()));
+  // 设置那一页来问、来改
+  N.hear('bus', (m) => {
+    if (m.ask === 'state') N.bus({ state: state() });
+    if (m.do) act(...m.do);
   });
   // eseat://session/会话号，eseat://shade/down；小组件、通知和快捷指令从这里进来
   const go = (id) => {
@@ -1534,6 +1620,7 @@ function alone() {
   // 更新以后系统可能把这一条忘了，记着你选过，就再登记一次；在系统设置里关掉的，登记不上，照样听你的
   N.login().then(async (on) => (alone.login = on || (store.get('login', false) && (await N.login(true)))));
   N.info().then((o) => (alone.info = o));
+  N.dock().then((on) => (alone.dock = on));
 }
 
 // ── 装好之后 ──
@@ -1578,6 +1665,7 @@ async function app(D) {
   }
   document.addEventListener('pointerup', () => setTimeout(ready, 0));
   ready();
+  pane.carry = (e) => desk.carry(e);
   setInterval(() => {
     if (awake() && shell && !scroll.on && form === 'pane') desk.remember();
   }, 7000);
@@ -1604,6 +1692,7 @@ async function wall() {
   shell = true;
   con.build(null);
   fit();
+  scene?.loading?.then(() => setTimeout(() => root.classList.add('lit'), 500));
   addEventListener('resize', fit);
   const all = () => [...desk.reader.byId.values()].filter((s) => !s.loading),
     by = (id) => con.sessions.find((s) => s.sid === id);
@@ -1813,8 +1902,12 @@ function welcome() {
 }
 // 几处看不出来的动作，各说一遍就不再说；挑没人在看、没有事的时候
 const TIPS = [
-  ['form', ['菜单栏里那块小玻璃', '能把我换成名签，或者整张桌面'], () => N && form === 'pane'],
-  ['move', ['捏住窗边的光', '就能把窗挪个地方']],
+  ['carry', ['按住窗子拖', '就能把它挪个地方']],
+  [
+    'bar',
+    ['点程序坞里的E席', '屏幕左上角能把我换成名签，或者整张桌面'],
+    () => N && form === 'pane' && alone.dock !== false,
+  ],
   ['sky', ['指一指天上的鹤', '就能换一趟车看'], () => con.others.length],
   ['hem', ['顶上那截流苏是帘子', '往下一拽，就不打扰你']],
 ];

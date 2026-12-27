@@ -40,9 +40,13 @@ export class Tags {
     );
     const enter = (e) => {
         if (e.currentTarget === t) this.hold = { i: t, x: this.t.x };
+        this.near = true;
         this._over(true);
       },
-      leave = () => this._over(false);
+      leave = () => {
+        this.near = false;
+        this._over(false);
+      };
     for (const el of [t, this.rack, this.hang.el]) {
       el.addEventListener('pointerenter', (e) => e.pointerType === 'mouse' && enter(e));
       el.addEventListener('pointerleave', (e) => e.pointerType === 'mouse' && leave());
@@ -110,6 +114,34 @@ export class Tags {
       },
       on ? 60 : 420,
     );
+  }
+  // 亮个相：整排垂下来，没人指着，过一会儿自己收上去
+  wave(ms = 2600) {
+    if (this.nap) return;
+    this._over(true);
+    clearTimeout(this.wv);
+    this.wv = setTimeout(() => !this.near && this._over(false), ms);
+  }
+  // 流苏旁边垂下一张字条，过一会儿自己收上去。左边放不下，就挂到最后一张签的右边
+  memo(t, ms = 7000) {
+    const m = this.slip,
+      k = this.k;
+    clearTimeout(this.mt);
+    m.textContent = t;
+    m.hidden = false;
+    // 等一下再量：整排正要垂下来，流苏还会往旁边让
+    this.mt = setTimeout(() => {
+      const left = this.t.tx - 24 * k,
+        fit = left - m.offsetWidth > this.free()[0] + 8,
+        ends = [...this.it.values()].map((i) => (i.at === 'hide' ? 0 : i.tx + (i.w * Z * k) / 2));
+      m.style.right = fit ? `${-left}px` : '';
+      m.style.left = fit ? '' : `${Math.max(this.t.tx, ...ends) + 22 * k}px`;
+      m.classList.add('on');
+      this.mt = setTimeout(() => {
+        m.classList.remove('on');
+        this.mt = setTimeout(() => (m.hidden = true), 700);
+      }, ms);
+    }, 160);
   }
   // ── 该挂哪几张 ──
   _list(now) {

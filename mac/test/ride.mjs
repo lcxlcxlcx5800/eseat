@@ -82,6 +82,8 @@ async function drive(op, arg, page, ms = +process.env.SLOW || 15000) {
 const js = (code, page) => drive('js', code, page),
   state = () => drive('state'),
   pick = (t) => drive('pick', t),
+  bar = (t) => drive('bar', t), // 屏幕左上角的菜单
+  dock = (t) => drive('dock', t), // 程序坞图标上的右键菜单
   until = async (what, code, page, ms = 20000) => {
     let v;
     for (const t = Date.now(); Date.now() - t < ms; await sleep(200))
@@ -195,6 +197,8 @@ const env = {
   js,
   state,
   pick,
+  bar,
+  dock,
   until,
   soon,
   mirror,

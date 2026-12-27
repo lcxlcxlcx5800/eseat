@@ -1,7 +1,28 @@
 // 试车的路线：像人一样用一遍，每一步看它该有的反应有没有来
 import { spawn } from 'child_process';
 export default async (E) => {
-  const { sh, sleep, log, hand, js, state, pick, until, soon, mirror, shot, cpu, step, ok, main, out, next, again } = E,
+  const {
+      sh,
+      sleep,
+      log,
+      hand,
+      js,
+      state,
+      pick,
+      bar,
+      dock,
+      until,
+      soon,
+      mirror,
+      shot,
+      cpu,
+      step,
+      ok,
+      main,
+      out,
+      next,
+      again,
+    } = E,
     T = 60000,
     blank = !!process.env.BLANK,
     // 有的虚拟机画得太慢，那里只试反应，不等画面
@@ -73,7 +94,10 @@ export default async (E) => {
     ok(main(s).frame.width > 600, '车窗在屏幕上');
     ok(s.tray?.width > 10, '菜单栏里有它');
     ok(!s.active && !main(s).key && next.is().key, `没有抢走焦点，最前面还是${s.front}`);
+    ok(s.regular && /^E席/.test(s.bar[0]), '程序坞里有它，左上角的菜单也备好了');
     log(s.menu.join(' / '));
+    log(s.bar.join(' / '));
+    log(s.dock.join(' / '));
     await soon(
       '页面想联网也联不上',
       `return new Promise((r) => Object.assign(new Image(), { onload: () => r(false), onerror: () => r(true) }).src = 'https://github.com/favicon.ico')`,
@@ -92,7 +116,105 @@ export default async (E) => {
     await sleep(500);
     const g = main(await state()).frame;
     ok(Math.hypot(g.x - f.x + 120, g.y - f.y + 60) < 4, `捏着窗边的光挪动：${g.x - f.x}，${g.y - f.y}`);
+    // 抓住玻璃中间拖：窗跟着走，画不倒着走，也不算点了一下
+    await js(`eseat.pane.msg = null; return 1`);
+    hand('drag', g.x + g.width / 2, g.y + g.height / 2, g.x + g.width / 2 - 260, g.y + g.height / 2 - 170);
+    await sleep(600);
+    const h = main(await state()).frame;
+    ok(Math.hypot(h.x - g.x + 260, h.y - g.y + 170) < 12, `抓住玻璃拖着走：${h.x - g.x}，${h.y - g.y}`);
+    ok(await js(`return !eseat.con.back && !eseat.pane.msg`), '画没有倒着走，也没当成点了一下');
+    await soon('新位置记住了', `return JSON.parse(localStorage.getItem('eseat.at')).x === ${h.x}`);
+    const s = await state();
+    ok(s.active && s.front === 'E席', `点了车窗，左上角就是它：${s.front}`);
+    await look('02b-左上角', 600);
     await away();
+  });
+
+  await step('左上角的菜单', async () => {
+    const at = async () => main(await state()).frame;
+    for (const [t, x, y] of [
+      ['左上角', 0, 0],
+      ['右下角', 1, 1],
+    ]) {
+      log('选', await bar('窗口/移到/' + t));
+      await sleep(900);
+      const f = await at(),
+        [W, H] = JSON.parse(await js(`return JSON.stringify([screen.width, screen.height])`));
+      ok(
+        (x ? Math.abs(f.x + f.width - W) : f.x) < 4 && (y ? f.y + f.height > H - 130 : f.y < 60),
+        `移到${t}：${f.x}，${f.y}`,
+      );
+    }
+    log('选', await bar('放在哪儿/名签'));
+    await soon('从左上角换成名签', `return eseat.form === 'tags'`);
+    await sleep(900);
+    await look('02c-换成名签，先亮个相', 300);
+    log('选', await bar('放在哪儿/桌面'));
+    await sleep(1800);
+    await look('02d-怎么换回去');
+    await soon((v) => '说一声怎么换回去：' + v, `return document.querySelector('#memo').textContent`);
+    await woke('wall');
+    log('程序坞里选', await dock('车窗'));
+    await soon('从程序坞换回车窗', `return eseat.form === 'pane'`);
+    await sleep(900);
+    ok((await state()).pages.length === 1, '桌面上那一扇撤掉了');
+    // 点程序坞里的图标
+    await next.tell('back', 1200);
+    sh(`open -a "${E.app}"`);
+    await sleep(1500);
+    const s = await state();
+    ok(s.active && main(s).key, `点程序坞里的图标，它到最前面来：${s.front}`);
+    hand('key', 13, 'cmd');
+    await sleep(700);
+    ok(!main(await state()).shown, '⌘W把车窗收起来');
+    sh(`open -a "${E.app}"`);
+    await sleep(1200);
+    ok(main(await state()).shown, '再点图标，又出来了');
+  });
+
+  await step('设置', async () => {
+    await next.tell('back', 1200);
+    log('选', await bar('E席/设置'));
+    await until('设置打开', `return document.querySelector('[data-f][aria-pressed=true]')?.dataset.f`, 'set', T);
+    const s = await state();
+    ok(s.set && s.active, `设置窗口开着：${JSON.stringify(s.set)}`);
+    await look('02e-设置', 1500);
+    const box = async (q) =>
+        JSON.parse(
+          await js(
+            `const b = document.querySelector(${JSON.stringify(q)}).getBoundingClientRect(); return JSON.stringify([b.x + b.width / 2, b.y + b.height / 2])`,
+            'set',
+          ),
+        ),
+      press = async (q) => {
+        const [x, y] = await box(q);
+        hand('click', s.set.x + x, s.set.y + y);
+      };
+    await press('[data-k=voice]');
+    await soon('点一枚月亮，开关就变了', `return eseat.set.voice === true`);
+    await press('[data-k=voice]');
+    await press('[data-f=tags]');
+    await soon('点一幅画，放法就换了', `return eseat.form === 'tags'`);
+    await soon(
+      '设置里也跟着变',
+      `return document.querySelector('[data-f=tags]').getAttribute('aria-pressed') === 'true' && document.querySelector('#own h2').textContent === '名签'`,
+      'set',
+    );
+    await look('02f-设置，换成名签', 1200);
+    await press('[data-f=pane]');
+    await soon('再换回来', `return eseat.form === 'pane'`);
+    hand('key', 13, 'cmd');
+    await sleep(900);
+    ok(!(await state()).set && main(await state()).shown, '⌘W关掉设置，车窗还在');
+    // 不要程序坞图标，和从前一样
+    await js(`const D = await claude.use('desktop'); return await D.native.dock(false)`);
+    await sleep(900);
+    let q = await state();
+    ok(!q.regular && main(q).shown && q.tray?.width > 10, '去掉程序坞图标，车窗和小玻璃都还在');
+    await js(`const D = await claude.use('desktop'); return await D.native.dock(true)`);
+    await sleep(900);
+    ok((await state()).regular, '又放回程序坞');
+    await next.tell('back', 1200);
   });
 
   await step('名签', async () => {
@@ -106,9 +228,10 @@ export default async (E) => {
     await look('03-名签');
     hand('click', 300, 420);
     await sleep(400);
+    log(JSON.stringify(next.is()), (await state()).front);
     hand('type', 'abc');
     await sleep(600);
-    ok(/abc/.test(next.said()), '签架下面的窗口能点能写');
+    if (!ok(/abc/.test(next.said()), '签架下面的窗口能点能写')) await shot('03b-没写上');
   });
 
   await step('立轴', async () => {
@@ -152,6 +275,22 @@ export default async (E) => {
     hand('type', 'xyz');
     await sleep(600);
     ok(/xyz/.test(next.said()), '接着写刚才的东西');
+  });
+
+  await step('从程序坞点出立轴', async () => {
+    await next.tell('back', 1200);
+    await js(`eseat.con.ack.clear(); eseat.tags.sync(); return 1`); // 当作还没看过，才有该看的
+    await sleep(600);
+    sh(`open -a "${E.app}"`);
+    if (!(await soon('点程序坞里的图标，展开最该看的一幅', OPEN))) return;
+    const s = await state();
+    ok(s.active && s.front === 'E席', `这时候左上角是它：${s.front}`);
+    hand('key', 53);
+    await soon('按esc收起', SHUT);
+    await sleep(1200);
+    const q = await state();
+    ok(!q.active && next.is().key && q.front === 'neighbour' && main(q).shown, `收起来就回到刚才的应用：${q.front}`);
+    await away(500);
   });
 
   await step('快捷键', async () => {

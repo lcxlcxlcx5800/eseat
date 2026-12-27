@@ -1,5 +1,5 @@
 // 着色器。先铺纸，再上底色，最后勾线；夜里的线是泥金，会反光。
-// 单位：画高=.52；窗外=米。列车向左开，风景向右走。
+// 单位：画高=.52（铺满整块屏幕时按屏幕大小另算）；窗外=米。列车向左开，风景向右走。
 const HEAD = `#version 300 es
 precision highp float;
 precision highp int;
@@ -98,7 +98,7 @@ export const FS_BG =
   `
 in vec2 v;
 out vec4 o;
-uniform float uCam, uCl, uStar, uWet, uEl, uLf;
+uniform float uCam, uCl, uStar, uWet, uEl, uLf, uMt; // uMt：山放大多少
 uniform vec3 uScr, uBay;
 uniform vec4 uMo, uSu, uFu, uSn;
 uniform vec2 uBx;
@@ -128,7 +128,7 @@ vec3 foil(vec2 p, vec3 c, float am) { // 金笺：一张张金箔接起来，接
   }
   return c;
 }
-vec3 sky(vec2 p) {
+vec3 sky(vec2 p, float hid) { // hid：被山挡住的地方，日月不从山里透出来
   float h = (p.y - uYh) / (uA - uYh),
         hh = h + (texture(uN, vec2(p.x * .16 + uScr.z * .2, h * .22 + .2)).r - .5) * .14;
   vec3 c = mix(cH, cM, smoothstep(-.04, .60, hh));
@@ -138,7 +138,7 @@ vec3 sky(vec2 p) {
     vec2 d = (p - uSu.xy) / uSu.z;
     float r = length(d);
     c = mix(c, cG, uSu.w * .34 * exp(-r * .34));
-    c = mix(c, cO * (1. + .06 * (texture(uN, d * .12).r - .5)), uSu.w * smoothstep(1.02, .98, r));
+    c = mix(c, cO * (1. + .06 * (texture(uN, d * .12).r - .5)), uSu.w * (1. - hid) * smoothstep(1.02, .98, r));
   }
   float mr = 1e3;
   if (uMo.w > .004) {
@@ -151,7 +151,7 @@ vec3 sky(vec2 p) {
       float dy = uMo.w * (1. - uGd) * (1. - uLf * .55);
       c *= 1. - dy * .155 * exp(-max(mr - 1., 0.) * .46) * (.72 + .56 * texture(uN, p * vec2(1.1, 1.6) + .2).r);
     }
-    if (mr < 1.12) {
+    if (mr < 1.12 && hid < .99) {
       float tx = cos(ph * 6.2832), lim = tx * sqrt(max(0., 1. - m.y * m.y));
       float lit = ph < .5 ? smoothstep(-.03, .03, m.x - lim) : smoothstep(-.03, .03, -m.x - lim);
       float cr = texture(uN, m * .16 + .37).b, mar = texture(uN, m * .13 + .6).r;
@@ -159,9 +159,9 @@ vec3 sky(vec2 p) {
       vec3 mc = mix(mix(vec3(1., .996, .984), ag, uLf), cO, uGd) *
                 (1. + (.12 * mar - .07 + .045 * smoothstep(.86, .99, cr)) * uGd);
       float in_ = smoothstep(1.02, .985, mr);
-      c = mix(c, mc, in_ * lit * uMo.w);
+      c = mix(c, mc, in_ * lit * uMo.w * (1. - hid));
       float rg = smoothstep(.055, .0, abs(mr - .985));
-      c = mix(c, pen(p), rg * mix(mix(.42, .62, 1. - lit), (1. - lit) * .55, uGd) * uMo.w);
+      c = mix(c, pen(p), rg * mix(mix(.42, .62, 1. - lit), (1. - lit) * .55, uGd) * uMo.w * (1. - hid));
     }
   }
   // 霞：一层薄薄的雾带，夜里里面全是金屑
@@ -197,20 +197,19 @@ vec3 hill(vec3 c, vec4 s, vec2 p, vec3 a, vec3 b, float sn, float q, float f0, f
   return mix(c, m, s.a);
 }
 vec3 back(vec2 p) {
-  vec3 c = sky(p);
-  float y = p.y - uYh;
-  float fj = uFu.y;
-  float q = (y + .006) / .1736;
-  vec4 s = tx(uFarT, uScr.x - p.x * .525, q, .525, 1. / .1736);
+  vec2 r = vec2((p.x - XC) / uMt + XC, (p.y - uYh) / uMt); // 山单独有个大小：铺满整块屏幕时，村子退远了，山还是那么高
+  float y = r.y, fj = uFu.y, q = (y + .006) / .1736;
+  vec4 s = tx(uFarT, uScr.x - r.x * .525, q, .525 / uMt, 1. / (.1736 * uMt));
+  vec3 c = sky(p, s.a * (1. - smoothstep(.55, 1., fj)));
   if (s.a > .003) {
     vec3 m = hill(c, s, p, K[5], K[6], uSn.x * mix(1., .62, uGd), q, .02, .50, 1.);
     c = mix(c, m, 1. - .82 * fj);
   }
   if (fj > .003) {
     float w = 1.08 * uFu.z;
-    float u = (p.x - uFu.x) / w + .5, qq = (y + .004) / (w * .2344);
+    float u = (p.x - uFu.x) / (w * uMt) + .5, qq = (y + .004) / (w * .2344);
     if (u > 0. && u < 1.) {
-      vec4 f = tx(uFujiT, u, qq, 1. / w, 1. / (w * .2344));
+      vec4 f = tx(uFujiT, u, qq, 1. / (w * uMt), 1. / (w * .2344 * uMt));
       if (f.a > .003) {
         vec3 m = hill(c, f, p, K[5], K[6], max(uSn.x, .75) * smoothstep(uFu.w - .1, uFu.w + .1, qq), qq, .0,
                       .40, .95);
@@ -218,12 +217,12 @@ vec3 back(vec2 p) {
       }
     }
   }
-  float mn = texture(uN, vec2(p.x * .45 + uT * .0020, y * 2.6 + .4)).r;
+  float mn = texture(uN, vec2(r.x * .45 + uT * .0020, y * 2.6 + .4)).r;
   c = mix(c, cF, smoothstep(.110, .0, y) * (.22 + .78 * smoothstep(.34, .66, mn)) * .60);
   q = (y + .010) / .1135;
-  s = tx(uHillT, uScr.y - p.x * .5734, q, .5734, 1. / .1135);
+  s = tx(uHillT, uScr.y - r.x * .5734, q, .5734 / uMt, 1. / (.1135 * uMt));
   if (s.a > .003) c = hill(c, s, p, K[7], K[8], uSn.x * mix(1., .45, uGd), q, .0, .62, .86);
-  mn = texture(uN, vec2(p.x * .8 - uT * .0028 + .3, y * 4. + .1)).r;
+  mn = texture(uN, vec2(r.x * .8 - uT * .0028 + .3, y * 4. + .1)).r;
   c = mix(c, cF, smoothstep(.046, .0, y) * (.40 + .60 * smoothstep(.38, .62, mn)) * .86);
   return c;
 }

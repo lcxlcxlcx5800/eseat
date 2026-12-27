@@ -22,11 +22,16 @@ import IOKit.ps
     let want = on ? (every ? NSScreen.screens : Screens.by(id).map { [$0] } ?? []) : []
     for (id, p) in pages where !want.contains(where: { Screens.id($0) == id }) {
       Runner.shared.drop(p)
-      p.win.orderOut(nil)
-      p.web.stopLoading()
-      p.win.contentView = nil
       pages[id] = nil
       said[id] = nil
+      NSAnimationContext.runAnimationGroup({ // 慢慢隐下去，露出原来的壁纸
+        $0.duration = 0.6
+        p.win.animator().alphaValue = 0
+      }) {
+        p.win.orderOut(nil)
+        p.web.stopLoading()
+        p.win.contentView = nil
+      }
     }
     for s in want {
       let id = Screens.id(s)

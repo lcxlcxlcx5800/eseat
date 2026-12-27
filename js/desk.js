@@ -130,6 +130,44 @@ export class Desk {
       await this.D.window.place({ anchor: 'bottom_right', margin: 0, ...d });
     } catch {}
   }
+  // 直接送到屏幕的哪个角
+  async park(k, at) {
+    try {
+      await this.D.window.place({ anchor: at, margin: 0, ...this.dims(k) });
+    } catch {}
+    await this.remember();
+  }
+  // 抓住玻璃拖着走。独立版由本机挪；装在Claude里的，自己跟着鼠标，前一步挪完了才挪下一步
+  async carry(e) {
+    if (this.N) return this.N.drag();
+    const x = e.screenX,
+      y = e.screenY;
+    let b = null,
+      to = null,
+      busy = false;
+    const go = async () => {
+        if (busy || !to || !b) return;
+        busy = true;
+        const [dx, dy] = to;
+        to = null;
+        await this.D.window.setBounds({ ...b, x: b.x + dx, y: b.y + dy }).catch(() => {});
+        busy = false;
+        go();
+      },
+      move = (e) => {
+        to = [Math.round(e.screenX - x), Math.round(e.screenY - y)];
+        go();
+      },
+      end = () => {
+        removeEventListener('pointermove', move, true);
+        for (const k of ['pointerup', 'pointercancel']) removeEventListener(k, end, true);
+        setTimeout(() => this.remember(), 300);
+      };
+    addEventListener('pointermove', move, true);
+    for (const k of ['pointerup', 'pointercancel']) addEventListener(k, end, true);
+    b = await this.D.window.getBounds().catch(() => null);
+    go();
+  }
   async remember() {
     try {
       const b = await this.D.window.getBounds(),

@@ -26,6 +26,7 @@
     }
     func page(_ s: String?) -> Page? {
       if s == "press" { return Press.shared.page }
+      if s == "set" { return Bar.me.set }
       guard let s, s.hasPrefix("wall") else { return App.me.main }
       let L = Wall.shared.pages.sorted { $0.key < $1.key }.map(\.value), i = Int(s.dropFirst(5)) ?? 0
       return i < L.count ? L[i] : nil
@@ -70,15 +71,24 @@
             "jobs": Runner.shared.jobs.count, "bars": Screens.bars().map { [$0.minX, $0.minY, $0.width, $0.height] },
             "tray": b.map { Geo.out($0) } ?? NSNull(), "title": App.me.item?.button?.title ?? "",
             "menu": titles(App.me.item?.menu), "front": NSWorkspace.shared.frontmostApplication?.localizedName ?? "",
+            "bar": titles(NSApp.mainMenu), "dock": titles(Bar.me.short()), "badge": NSApp.dockTile.badgeLabel ?? "",
+            "regular": NSApp.activationPolicy() == .regular, "set": Bar.me.set.map { Geo.out($0.win.frame) } ?? NSNull(),
           ] as [String: Any])
-      case "pick":
-        var m = App.me.item?.menu
+      case "pick", "bar", "dock":
+        let k = o["op"] as? String
+        var m = k == "bar" ? NSApp.mainMenu : k == "dock" ? Bar.me.short() : App.me.item?.menu
         var i: NSMenuItem?
         for t in s.split(separator: "/").map(String.init) {
           i = m?.items.first { $0.title.hasPrefix(t) }
           m = i?.submenu
         }
-        if let i, let a = i.action { NSApp.sendAction(a, to: i.target, from: i); r(i.title) } else { r("没有这一项：\(s)") }
+        // 灰着的不算；快捷键也一并报出来
+        if let i, let a = i.action, i.isEnabled {
+          NSApp.sendAction(a, to: i.target, from: i)
+          r(i.title + (i.keyEquivalent.isEmpty ? "" : "　⌘" + i.keyEquivalent.uppercased()))
+        } else {
+          r("没有这一项：\(s)")
+        }
       case "url":
         App.me.application(NSApp, open: [URL(string: s)!])
         r(true)

@@ -1,4 +1,4 @@
-// 这扇窗上的所有动作：凑近，云来题字；指到天上，召鹤换车；直接打字，写在云上；往回拖；点一下，去那个会话。
+// 这扇窗上的所有动作：凑近，云来题字；指到天上，召鹤换车；直接打字，写在云上；两指横划，往回看；点一下，去那个会话；抓住了拖，挪窗。
 import { verse, doing, how, note, SEAL } from './words.js';
 const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x)),
   T = () => performance.now(),
@@ -76,7 +76,7 @@ export class Pane {
     el.addEventListener('pointermove', (e) => {
       const [u, v] = e.pointerType === 'mouse' ? near(e) : this.uv(e),
         d = this.down;
-      if (!d || !this.live() || this.gate) return;
+      if (!d) return;
       d.far = Math.max(d.far, Math.hypot(e.clientX - d.x, e.clientY - d.y));
       if (d.far < 6) return;
       clearTimeout(this.hold);
@@ -86,6 +86,14 @@ export class Pane {
           el.setPointerCapture(e.pointerId);
         } catch {}
       }
+      // 装好以后，抓住玻璃拖，挪的是窗；要往回看，用两指横划
+      if (this.carry && d.type === 'mouse') {
+        this.down = null;
+        if (d.held && !this.text.trim()) this.close(); // 先按了一会儿才拖的，不是要写字
+        this.carry(e);
+        return;
+      }
+      if (!this.live() || this.gate) return;
       if (!this.writing) this.swipe(((d.lx - e.clientX) / Math.max(1, el.clientWidth)) * 5.4);
       d.lx = e.clientX;
       d.u = u;

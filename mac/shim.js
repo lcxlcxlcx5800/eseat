@@ -18,7 +18,7 @@
   const keep = (f) => {
     const id = 'f' + ++n;
     fns.set(id, f);
-    if (fns.size > 1500) for (const k of [...fns.keys()].slice(0, 500)) if (!k.startsWith('key')) fns.delete(k);
+    if (fns.size > 6000) for (const k of [...fns.keys()].slice(0, 3000)) if (!k.startsWith('key')) fns.delete(k);
     return id;
   };
   const menu = (t) =>
@@ -27,6 +27,7 @@
       type: m.type || 'normal',
       checked: !!m.checked,
       enabled: m.enabled !== false,
+      ...(m.key ? { key: m.key } : {}),
       ...(m.submenu ? { submenu: menu(m.submenu) } : m.click ? { id: keep(m.click) } : {}),
     }));
 
@@ -92,6 +93,7 @@
     open: (...a) => (hear.open ? hear.open(...a) : (early = a)),
     dropped: () => hear.dropped?.(),
     reopen: () => hear.reopen?.(),
+    shut: () => hear.shut?.(),
   };
 
   const b64 = (u) => {
@@ -195,7 +197,7 @@
       },
     },
     tray: { set: (o) => call('tray', { ...o, menu: menu(o.menu), click: undefined }), remove: () => call('tray.off') },
-    app: { dock: { setIcon: async () => ({ written: false }), setBadge: async () => false } },
+    app: { dock: { setIcon: async () => ({ written: false }), setBadge: (t) => call('badge', String(t || '')) } },
     globalShortcut: {
       register: (k, f) => {
         const id = 'key' + k;
@@ -219,6 +221,9 @@
       drag: () => call('win.drag'),
       grip: (n) => call('win.grip', n), // 窗边多宽的一圈归系统拖着走
       login: (on) => (on === undefined ? call('login') : call('login', !!on)),
+      dock: (on) => (on === undefined ? call('dock') : call('dock', !!on)), // 程序坞里放不放图标；不放，屏幕左上角也就没有它
+      bar: (t) => call('bar', menu(t)), // 屏幕左上角，E席旁边那几项
+      prefs: () => call('prefs'),
       widget: (fresh) => call('widget', !!fresh), // 摆出来几个；fresh是画换了，叫它们重挂
       press: (m) => call('press', m),
       info: () => call('os'),

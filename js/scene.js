@@ -16,7 +16,10 @@ const P = 20480,
   MAXI = 2800,
   STRIDE = 20,
   NB = 512,
-  STEP = 10;
+  STEP = 10,
+  // 铺满整块屏幕时换一套取景：退远一点看，屏幕越大退得越远。村子和日月小下去，山还是那么高；
+  // 地平线放低，多露一些天，最近的屋子也不至于落到程序坞后面
+  FAR = { a: 0.64, high: 1.3, fuji: 1.05, foot: 0.13, drop: 0.075, moon: 1.35 };
 const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x)),
   mix = (a, b, t) => a + (b - a) * t,
   ss = (a, b, x) => {
@@ -93,6 +96,7 @@ export class Scene {
     this.leave = 0;
     this.tex = {};
     this.hz = o.horizon || 0.372;
+    this.vista = false; // 铺满整块屏幕
     this.lx = o.lantern || 0.435; // 红灯笼的柱子停在画面横向的什么位置
     this.pt = [0.5, 0.4, 0.5];
     this.ptT = null;
@@ -424,20 +428,23 @@ export class Scene {
       c = cut
         ? [Math.round(W * cut.x), Math.round(H * (1 - cut.y - cut.h)), Math.round(W * cut.w), Math.round(H * cut.h)]
         : [0, 0, W, H];
-    if (W === this.W && H === this.H && String(c) === String(this.cut)) return;
+    if (W === this.W && H === this.H && String(c) === String(this.cut) && this.vista === this._v) return;
     const gl = this.gl;
     this.cut = c;
-    if (!!cut !== !!this.lens) {
+    if (!!cut !== !!this.lens || this.vista !== this._v) {
       this.lens = cut;
       if (this.hours !== undefined) this._sky();
     }
+    this._v = this.vista;
     this.W = W;
     this.H = H;
     this.cv.width = c[2];
     this.cv.height = c[3];
-    this.A = AH;
-    this.XR = (W / H) * AH;
-    this.yh = AH * this.hz;
+    const far = this.vista;
+    this.A = far ? Math.max(clamp(FAR.a * (h / 956) ** 0.4, 0.6, 0.86), (0.62 * h) / w) : AH;
+    this.high = far ? FAR.high : 1;
+    this.XR = (W / H) * this.A;
+    this.yh = far ? FAR.foot * this.A + FAR.drop : AH * this.hz;
     gl.bindTexture(gl.TEXTURE_2D, this.tS);
     let ok = false;
     for (const [i, t] of [
@@ -542,7 +549,7 @@ export class Scene {
     ];
     const nh = mod(h - 16.5, 24) / 15;
     this.mx = this._in(nh < 1 ? mix(0.17, 0.83, nh) : mix(0.83, 0.17, (h - 7.5) / 9));
-    this.my = 0.165 + 0.085 * Math.sin(Math.PI * clamp(nh, 0.08, 0.92));
+    this.my = (0.165 + 0.085 * Math.sin(Math.PI * clamp(nh, 0.08, 0.92))) * (this.vista ? FAR.moon : 1);
     this.mw = mix(0.86, 1, this.night);
   }
 
@@ -930,6 +937,7 @@ export class Scene {
     f('uScr', mod(this.scr0[0] + x / 52000, 1), mod(this.scr0[1] + x / 4600, 1), mod(x / 90000 + this.t * 0.00045, 1));
     f('uCl', clamp(this.cloud + this.rain * 0.5 + this.snowing * 0.2));
     f('uEl', this.elev);
+    f('uMt', this.high);
     f('uLf', this.lf);
     f('uStar', this.gd * (1 - this.rain * 0.8));
     f('uWet', this.season === 'spring' ? 0.85 : this.season === 'summer' ? 0.1 : this.season === 'autumn' ? 0.06 : 0);
@@ -945,7 +953,7 @@ export class Scene {
       'uFu',
       this.fujiX * XR0,
       ss(0, 1, this.fujiA) * (1 - this.rain * 0.6),
-      1,
+      (this.vista ? FAR.fuji : 1) / this.high,
       { winter: 0.1, spring: 0.34, summer: 0.86, autumn: 0.55 }[this.season],
     );
     f('uBay', this.bay ? this.bay.px * XR0 : 0, this.bay ? this.bay.w * XR0 : 0, this.seed % 7);

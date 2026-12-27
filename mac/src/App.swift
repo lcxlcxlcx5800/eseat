@@ -21,13 +21,13 @@ enum Env {
   var keys: [UInt32: (EventHotKeyRef, Page, String)] = [:]
   var tick: Timer?, last = NSPoint.zero, moved = Date.distantPast, ears: [Any] = []
   var asked = false
+  var before: NSRunningApplication? // 它到前面来之前，你在用的那个应用
   var early: [URL] = []
   var term: DispatchSourceSignal?
 
   func applicationDidFinishLaunching(_ n: Notification) {
     if moveIn() { return NSApp.terminate(nil) }
-    NSApp.setActivationPolicy(.accessory)
-    edit()
+    Bar.me.start()
     UNUserNotificationCenter.current().delegate = self
     let s = NSScreen.screens.first?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
     main = Page(role: "main", frame: NSRect(x: s.maxX - 712, y: s.minY, width: 712, height: 414))
@@ -38,6 +38,8 @@ enum Env {
     c.addObserver(
       self, selector: #selector(screens), name: NSApplication.didChangeScreenParametersNotification, object: nil)
     w.addObserver(self, selector: #selector(screens), name: NSWorkspace.activeSpaceDidChangeNotification, object: nil)
+    before = NSWorkspace.shared.frontmostApplication
+    w.addObserver(self, selector: #selector(turned(_:)), name: NSWorkspace.didActivateApplicationNotification, object: nil)
     let kinds: NSEvent.EventTypeMask = [.mouseMoved, .leftMouseDragged, .leftMouseUp, .scrollWheel]
     ears = [
       NSEvent.addGlobalMonitorForEvents(matching: kinds) { [weak self] _ in self?.stir() } as Any,
@@ -84,6 +86,19 @@ enum Env {
     ]
     return (try? q.run()) != nil
   }
+  @objc private func turned(_ n: Notification) {
+    if let a = n.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication, a != .current { before = a }
+  }
+  // 名签、桌面这两种放法，它自己没有窗口要用。从程序坞点出立轴，写完收起来，就回到刚才那个应用
+  private func handBack() {
+    guard NSApp.isActive, main.hung, Bar.me.set == nil, let a = before, a != .current, !a.isTerminated else { return }
+    if #available(macOS 14, *) {
+      NSApp.yieldActivation(to: a)
+      a.activate(from: .current)
+    } else {
+      a.activate(options: [.activateIgnoringOtherApps])
+    }
+  }
   // 换了显示器、换了桌面，或者哪个应用进出全屏：菜单栏在不在、多高，都再量一遍
   @objc private func screens() {
     Wall.shared.layout()
@@ -95,6 +110,9 @@ enum Env {
     guard let g = main, e.window === g.win, let c = e.cgEvent?.location else { return e }
     let p = NSPoint(x: c.x, y: Geo.top - c.y)
     if e.type == .leftMouseDown {
+      // 和别的应用一样，点了车窗，屏幕左上角就换成它。名签不算：那是顺手看一眼，不该打断你
+      if !g.hung, Bar.me.dock, !NSApp.isActive { NSApp.activate(ignoringOtherApps: true) }
+      g.press = (p, g.win.frame.origin)
       guard g.web.rim(e) else { return e }
       g.drag = (p, g.win.frame.origin)
       g.rimmed = true
@@ -141,9 +159,15 @@ enum Env {
   func applicationShouldHandleReopen(_ s: NSApplication, hasVisibleWindows v: Bool) -> Bool {
     guard let main else { return false }
     main.win.orderFrontRegardless()
+    if !main.hung { main.win.makeKey() }
     main.send("reopen", [])
     return false
   }
+  // 切到它的时候，车窗接着键盘，直接打字就能写
+  func applicationDidBecomeActive(_ n: Notification) {
+    if let main, !main.hung, main.win.isVisible, NSApp.keyWindow == nil { main.win.makeKey() }
+  }
+  func applicationDockMenu(_ s: NSApplication) -> NSMenu? { Bar.me.short() }
   // eseat://session/会话号 跳到那个会话；eseat://shade/down、up、toggle 落帘收帘，快捷指令里也能用
   func application(_ a: NSApplication, open u: [URL]) {
     guard let main else { return early += u } // 是这条链接把它叫起来的，等窗开好了再办
@@ -151,19 +175,6 @@ enum Env {
       main.send("open", [x.host ?? "", x.path.hasPrefix("/") ? String(x.path.dropFirst()) : x.path])
     }
   }
-  // 没有菜单条的应用也得有这几项，复制粘贴撤销才管用
-  private func edit() {
-    let m = NSMenu(), i = NSMenuItem(), e = NSMenu(title: "编辑")
-    for (t, s, k) in [
-      ("撤销", "undo:", "z"), ("重做", "redo:", "Z"), ("剪切", "cut:", "x"), ("拷贝", "copy:", "c"), ("粘贴", "paste:", "v"),
-      ("全选", "selectAll:", "a"),
-    ] { e.addItem(withTitle: t, action: Selector((s)), keyEquivalent: k) }
-    i.submenu = e
-    m.addItem(NSMenuItem())
-    m.addItem(i)
-    NSApp.mainMenu = m
-  }
-
   // ── 页面叫我做的事 ──
   func call(_ g: Page, _ op: String, _ a: [Any], _ r: @escaping (Any?, String?) -> Void) {
     let d = a.first as? [String: Any] ?? [:], s = a.first as? String ?? ""
@@ -198,6 +209,7 @@ enum Env {
       r(nil, nil)
     case "win.unkey": // 把键盘还给刚才那个应用：撤下来再摆回去，中间不隔一帧
       if g.win.isKeyWindow { g.win.orderOut(nil); g.win.orderFrontRegardless() }
+      if g.role == "main" { handBack() }
       r(nil, nil)
     case "win.drag":
       g.grab()
@@ -271,11 +283,25 @@ enum Env {
         d["on"] as? Bool ?? false, every: d["every"] as? Bool ?? false, id: (d["id"] as? NSNumber)?.intValue)
       r(nil, nil)
     case "bus": // 一扇窗说的话，转给别的窗
-      for p in [main!] + Array(Wall.shared.pages.values) where p !== g { p.send("bus", [a.first]) }
+      for p in [main!] + Array(Wall.shared.pages.values) + (Bar.me.set.map { [$0] } ?? []) where p !== g {
+        p.send("bus", [a.first])
+      }
       r(nil, nil)
     case "login":
       if let on = a.first as? Bool { try? on ? SMAppService.mainApp.register() : SMAppService.mainApp.unregister() }
       r(SMAppService.mainApp.status == .enabled, nil)
+    case "dock":
+      if let on = a.first as? Bool { Bar.me.dock = on }
+      r(Bar.me.dock, nil)
+    case "badge": // 几趟在等你，写在程序坞的图标上
+      NSApp.dockTile.badgeLabel = s.isEmpty ? nil : s
+      r(nil, nil)
+    case "bar":
+      if g.role == "main" { Bar.me.fill(g, a.first as? [[String: Any]] ?? []) }
+      r(nil, nil)
+    case "prefs":
+      Bar.me.prefs()
+      r(nil, nil)
     case "widget": // 画写好了，叫小组件换上；顺便看看摆了几个
       if a.first as? Bool == true { WidgetCenter.shared.reloadAllTimelines(); return r(nil, nil) }
       WidgetCenter.shared.getCurrentConfigurations { q in
@@ -319,12 +345,13 @@ enum Env {
     b.toolTip = d["toolTip"] as? String
     if let m = d["menu"] as? [[String: Any]] { item?.menu = build(g, m) }
   }
-  private func build(_ g: Page, _ t: [[String: Any]]) -> NSMenu {
+  func build(_ g: Page, _ t: [[String: Any]]) -> NSMenu {
     let m = NSMenu()
     m.autoenablesItems = false
     for x in t {
       if x["type"] as? String == "separator" { m.addItem(.separator()); continue }
-      let i = NSMenuItem(title: x["label"] as? String ?? "", action: #selector(pick(_:)), keyEquivalent: "")
+      let i = NSMenuItem(
+        title: x["label"] as? String ?? "", action: #selector(pick(_:)), keyEquivalent: x["key"] as? String ?? "")
       i.target = self
       i.isEnabled = x["enabled"] as? Bool ?? true
       if x["checked"] as? Bool == true { i.state = .on }
@@ -338,7 +365,7 @@ enum Env {
       }
       m.addItem(i)
     }
-    if picks.count > 600 { for k in picks.keys.sorted().prefix(300) { picks[k] = nil } }
+    if picks.count > 3000 { for k in picks.keys.sorted().prefix(1500) { picks[k] = nil } }
     return m
   }
   @objc private func pick(_ i: NSMenuItem) { if let (g, c) = picks[i.tag] { g.send("pick", [c]) } }

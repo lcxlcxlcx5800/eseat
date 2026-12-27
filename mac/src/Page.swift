@@ -48,6 +48,7 @@ final class Glass: WKWebView {
 final class Panel: NSPanel {
   override var canBecomeKey: Bool { true }
   override var canBecomeMain: Bool { false }
+  override func performClose(_ s: Any?) { App.me.main.send("shut", []) } // ⌘W：车窗收起来，⌥⇧E再叫出来
   override func constrainFrameRect(_ r: NSRect, to s: NSScreen?) -> NSRect { r } // 可以贴到屏幕最上沿，垫在菜单栏后面
 }
 
@@ -72,6 +73,7 @@ final class Page: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDelegat
   var top = true
   var hung = false // 挂在屏幕顶上的形式
   var drag: (NSPoint, NSPoint)?
+  var press: (NSPoint, NSPoint)? // 按下去那一刻，鼠标和窗各在哪儿
   var rimmed = false // 是捏着窗边拖的
   var ready = false
   var queue: [() -> Void] = []
@@ -92,6 +94,14 @@ final class Page: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDelegat
       win.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.desktopWindow)) + 1) // 壁纸上面，桌面图标下面
       win.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle, .fullScreenNone]
       win.ignoresMouseEvents = true
+    } else if role == "set" { // 设置：一扇普普通通的窗
+      win = NSWindow(
+        contentRect: frame, styleMask: [.titled, .closable, .fullSizeContentView], backing: .buffered, defer: true)
+      win.title = "E席"
+      win.titleVisibility = .hidden
+      win.titlebarAppearsTransparent = true
+      win.level = NSWindow.Level(rawValue: NSWindow.Level.floating.rawValue + 1) // 车窗总在最前，设置得在它前面
+      win.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary]
     } else {
       win = Panel(contentRect: frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
       (win as! NSPanel).becomesKeyOnlyIfNeeded = true
@@ -99,15 +109,17 @@ final class Page: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDelegat
     }
     super.init()
     win.isReleasedWhenClosed = false
-    win.isOpaque = false
-    win.backgroundColor = .clear
+    win.isOpaque = role == "set"
+    win.backgroundColor = role == "set" ? NSColor(name: nil) { $0.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+      ? NSColor(red: 0.055, green: 0.09, blue: 0.18, alpha: 1) : NSColor(red: 0.95, green: 0.915, blue: 0.83, alpha: 1) } : .clear
     #if DRIVE // 有的虚拟机不把网页画到屏幕上，窗口全透明，点击就漏过去了；垫一层几乎看不见的底
       if ProcessInfo.processInfo.environment["ESEAT_BLANK"] == "1" {
         win.backgroundColor = NSColor(white: 0, alpha: 0.03)
       }
     #endif
-    win.hasShadow = false
+    win.hasShadow = role == "set"
     win.animationBehavior = .none
+    win.canHide = role == "set" // 别的应用叫“隐藏其他”，桌面上的画和顶上的签不跟着没了
     win.delegate = self
     win.contentView = web
     web.autoresizingMask = [.width, .height]
@@ -131,14 +143,15 @@ final class Page: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDelegat
   }
   func load() {
     ready = false
-    var q = role == "main" ? "" : "?role=" + role
+    var q = ["main", "set"].contains(role) ? "" : "?role=" + role
     if let e = Env.extra { q += (q.isEmpty ? "?" : "&") + e }
-    web.load(URLRequest(url: URL(string: HOST + "index.html" + q)!))
+    web.load(URLRequest(url: URL(string: HOST + (role == "set" ? "set.html" : "index.html") + q)!))
   }
   // 层级和跨桌面的规矩
   func style(spaces: Bool = true, full: Bool = false) {
     guard role == "main" else { return }
     hung = full
+    win.canHide = !full
     web.greedy = !full
     win.level = full ? NSWindow.Level(rawValue: 21) : top ? .floating : .normal // 名签：高过程序坞和全屏应用，低于菜单栏
     var b: NSWindow.CollectionBehavior = [.ignoresCycle, full ? .fullScreenAuxiliary : .fullScreenNone]
@@ -205,6 +218,7 @@ final class Page: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDelegat
     }
     if on { inside = true; send("mouse", [x, y]) } else if inside { inside = false; send("mouse", [nil, nil]) }
   }
+  func windowWillClose(_ n: Notification) { if role == "set" { Bar.me.closed(self) } }
   private var settled: Timer?
   func windowDidMove(_ n: Notification) { // 停下来以后记住位置
     guard role == "main", !hung else { return }
@@ -213,9 +227,12 @@ final class Page: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDelegat
       timeInterval: 0.6, target: self, selector: #selector(rested), userInfo: nil, repeats: false)
   }
   @objc private func rested() { send("dropped", []) }
-  // 玻璃顶上那一条，由页面来叫
+  // 抓着玻璃拖，由页面来叫：它先认出这不是点一下。从按下去的地方算起，开头那几步不会丢
   func grab() {
-    if NSEvent.pressedMouseButtons & 1 == 1 { drag = (NSEvent.mouseLocation, win.frame.origin); rimmed = false }
+    guard NSEvent.pressedMouseButtons & 1 == 1 else { return }
+    drag = press ?? (NSEvent.mouseLocation, win.frame.origin)
+    rimmed = false
+    haul()
   }
   func haul(_ at: NSPoint? = nil) {
     guard let (m, o) = drag, at != nil || !rimmed else { return }

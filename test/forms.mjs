@@ -225,5 +225,34 @@ export default async ({ p, st, fs, path, assert, TMP, HOME, calls, sleep, log, s
     () => eseat.scene.ready && document.querySelector('#glass').contains(document.querySelector('#view')),
   );
   assert(lit, '窗外回到玻璃后面');
+  // 抓住玻璃拖，窗跟着走，画不倒着走，也不算点了一下；松了手，新位置记住
+  const g = await p.locator('#glass').boundingBox(),
+    from = [st.at.x + g.x + g.width / 2, st.at.y + g.y + g.height / 2],
+    was = { ...st.at },
+    go = async (x, y) => {
+      st.mouse = [from[0] + x, from[1] + y];
+      await p.mouse.move(st.mouse[0] - st.at.x, st.mouse[1] - st.at.y);
+    };
+  await p.evaluate(() => (eseat.pane.msg = null));
+  await go(0, 0);
+  await p.mouse.down();
+  for (let i = 1; i <= 15; i++) {
+    await go(-12 * i, -6 * i);
+    await sleep(40);
+  }
+  await sleep(400);
+  await p.mouse.up();
+  st.mouse = null;
+  const far = [st.at.x - was.x, st.at.y - was.y];
+  log('拖着走', far);
+  assert(Math.hypot(far[0] + 180, far[1] + 90) < 20, '窗跟着鼠标走：' + far);
+  assert.equal(await p.evaluate(() => !!eseat.con.back || !!eseat.pane.msg), false, '画没有倒着走，也不算点了一下');
+  await until('新位置记住了', (x) => JSON.parse(localStorage.getItem('eseat.at')).x === x, st.at.x);
+  await pick('移到', '左上角');
+  await sleep(400);
+  assert(
+    st.log.some((x) => /^place .*"anchor":"top_left"/.test(x)),
+    '从菜单送到左上角',
+  );
   log('换放法全部通过');
 };

@@ -14,9 +14,15 @@
     <script>
       {
         // 装好的窗口一打开就是透明的
+        const h = document.documentElement;
         try {
-          if (localStorage.getItem('eseat.app') === '1') document.documentElement.classList.add('app');
+          if (localStorage.getItem('eseat.app') === '1') h.classList.add('app');
         } catch {}
+        // 垫在桌面上的那一扇，从头就是铺满的样子
+        if (/[?&]role=wall/.test(location.search)) {
+          h.classList.add('app', 'shell', 'wall');
+          h.dataset.form = 'desk';
+        }
       }
     </script>
     <link rel="preload" href="font/Zhuque.woff2" as="font" type="font/woff2" crossorigin />
@@ -814,6 +820,29 @@
         opacity: 1;
         scale: 1;
       }
+      /* 流苏旁边临时垂下来的一张字条 */
+      #memo {
+        position: absolute;
+        z-index: 1;
+        top: calc(var(--mb) + var(--k) * 9px);
+        margin: 0;
+        padding: 0 calc(var(--k) * 14px);
+        font: 400 calc(var(--k) * 15px) / calc(var(--k) * 30px) var(--zi);
+        letter-spacing: 0.05em;
+        white-space: nowrap;
+        color: #221c1a;
+        background: linear-gradient(#f6ebcd, #e6d1a0);
+        box-shadow:
+          0 4px 12px rgba(3, 6, 18, 0.35),
+          inset 0 0 0 2.5px #f4e7c6,
+          inset 0 0 0 3.2px #a5803f;
+        translate: 0 calc(-100% - 40px);
+        transition: translate 0.6s cubic-bezier(0.3, 0.1, 0.2, 1);
+        pointer-events: none;
+      }
+      #memo.on {
+        translate: 0 0;
+      }
       .tag {
         position: absolute;
         z-index: 1;
@@ -1133,6 +1162,14 @@
         inset: 0;
         z-index: 0;
       }
+      /* 画好了再慢慢显出来，在那之前看到的还是你自己的壁纸 */
+      html.wall #hall {
+        opacity: 0;
+        transition: opacity 1.2s;
+      }
+      html.wall.lit #hall {
+        opacity: 1;
+      }
       html[data-form='desk'] #hand {
         width: 100vw;
         --h: 100vh;
@@ -1176,7 +1213,7 @@
         width: 1080px;
         margin: 0 20px;
       }
-      /* 装好之后：只剩一块玻璃，四周透明，捏着窗边的光能挪动 */
+      /* 装好之后：只剩一块玻璃，四周透明，抓住哪儿都能挪动 */
       html.app,
       html.app body {
         background: transparent;
@@ -1308,6 +1345,7 @@
       <div id="top">
         <button id="tas" aria-label="流苏：指上来，所有会话的名签都垂下来；往下拽，请勿打扰"><i>歇</i></button>
         <div id="rack"></div>
+        <p id="memo" hidden></p>
         <article id="zhou" inert>
           <div class="drop">
             <svg class="rope" viewBox="0 0 120 16" aria-hidden="true">
@@ -1701,7 +1739,7 @@
         <div class="prints" id="forms">
           <button data-f="pane" aria-pressed="true">
             <img src="prints/form-pane.webp" alt="编辑器旁边，屏幕右下角开着一扇车窗" width="1180" height="767" />
-            <span><b>车窗</b><small>角落里一扇窗，捏着窗边的光，拖到哪里都行。</small></span>
+            <span><b>车窗</b><small>放在桌面上的一扇窗，抓住就能拖到别处。</small></span>
           </button>
           <button data-f="tags" aria-pressed="false">
             <img
@@ -1718,7 +1756,12 @@
             >
           </button>
           <button data-f="desk" aria-pressed="false">
-            <img src="prints/form-desk.webp" alt="整张桌面是一幅雪山，顶上垂着一张名签" width="1180" height="767" />
+            <img
+              src="prints/form-desk.webp"
+              alt="整张桌面是金笺上的富士山和一村雪屋，左边一道云，题着“重构登录页”"
+              width="1180"
+              height="767"
+            />
             <span
               ><b>桌面</b
               ><small>整张桌面都是窗外，垫在图标后面；顶上照样挂签。窗口盖住多少，它就少画多少。</small></span
@@ -1923,7 +1966,7 @@
           </div>
           <div>
             <dt>挪个地方</dt>
-            <dd>装好以后，捏住窗边漏出来的光，拖到哪里都行。右键可以换大小、调声音。</dd>
+            <dd>装好以后，抓住玻璃一拖，哪儿都能去。右键可以换大小、调声音。</dd>
           </div>
         </dl>
         <div class="time">
