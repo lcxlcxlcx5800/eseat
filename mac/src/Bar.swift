@@ -120,7 +120,8 @@ import WebKit
   // ── 设置 ──
   @objc func prefs() {
     if set == nil {
-      set = Page(role: "set", frame: NSRect(x: 0, y: 0, width: 800, height: 640))
+      let room = (NSScreen.main?.visibleFrame.height ?? 900) - 12 // 屏幕矮就开得矮一点，里面能往下翻
+      set = Page(role: "set", frame: NSRect(x: 0, y: 0, width: 800, height: min(756, room)))
       set?.win.center()
     }
     NSApp.activate(ignoringOtherApps: true)

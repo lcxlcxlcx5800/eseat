@@ -42,11 +42,18 @@ export default async (E) => {
            return JSON.stringify([b.x + b.width / 2, (y + b.bottom) / 2, b.width, b.bottom - y]);`,
         ),
       ),
-    down = (t) =>
-      soon(
+    down = async (t) =>
+      (await soon(
         `“${t}”的签垂着`,
         `return [...eseat.tags.it.values()].some((i) => i.s.title.includes(${JSON.stringify(t)}) && i.d > 0.95)`,
+      )) ||
+      log(
+        await js(
+          `return JSON.stringify([...eseat.tags.it.values()].map((i) => [i.s.title, i.s.state, i.at, i.d, eseat.con.ack.has(i.s.id + ':' + i.s.since)]))`,
+        ),
       ),
+    // 慢的机器上，拖窗的时候先别画，不然鼠标的动静要排半天队
+    calm = (on) => process.env.SLOW && js(`window.__calm = ${on}; return 1`),
     tassel = async () =>
       JSON.parse(
         await js(
@@ -112,6 +119,8 @@ export default async (E) => {
     await look('02-凑近', 2200);
     await away();
     await soon('移开就散', `return !eseat.pane.on`);
+    await calm(true);
+    await sleep(process.env.SLOW ? 1500 : 0);
     hand('drag', f.x + f.width / 2, f.y + f.height - 14, f.x + f.width / 2 - 120, f.y + f.height - 74);
     await sleep(500);
     const g = main(await state()).frame;
@@ -126,6 +135,7 @@ export default async (E) => {
     await soon('新位置记住了', `return JSON.parse(localStorage.getItem('eseat.at')).x === ${h.x}`);
     const s = await state();
     ok(s.active && s.front === 'E席', `点了车窗，左上角就是它：${s.front}`);
+    await calm(false);
     await look('02b-左上角', 600);
     await away();
   });
@@ -182,7 +192,7 @@ export default async (E) => {
     const box = async (q) =>
         JSON.parse(
           await js(
-            `const b = document.querySelector(${JSON.stringify(q)}).getBoundingClientRect(); return JSON.stringify([b.x + b.width / 2, b.y + b.height / 2])`,
+            `const e = document.querySelector(${JSON.stringify(q)}); e.scrollIntoView({ block: 'nearest' }); const b = e.getBoundingClientRect(); return JSON.stringify([b.x + b.width / 2, b.y + b.height / 2])`,
             'set',
           ),
         ),
@@ -217,6 +227,91 @@ export default async (E) => {
     await next.tell('back', 1200);
   });
 
+  await step('走哪条线', async () => {
+    const at = (id, page = '') =>
+      until(
+        '换到' + id,
+        `return eseat.here === '${id}' && (${blank} || (eseat.scene?.ready && (eseat.scene.line?.id || 'fuji') === '${id}')) && document.documentElement.dataset.line`,
+        page,
+        T,
+      );
+    log('选', await bar('走哪条线/挪威'));
+    ok((await at('norway')) === 'norway', '从左上角换到挪威');
+    await mirror();
+    await look('02g-挪威', 5200);
+    if (!blank) {
+      const f = main(await state()).frame;
+      hand('move', f.x + f.width / 2, f.y + f.height * 0.62);
+      await soon('换了线，凑近还是有云来题字', `return eseat.pane.on && eseat.scene.xia.want`);
+      await look('02h-挪威，凑近', 2400);
+      await away();
+    }
+    // 设置里那架屏风跟着换；点另一曲，窗外也跟着换
+    log('选', await bar('E席/设置'));
+    await until('屏风摆开', `return document.querySelectorAll('#fold button').length === 7`, 'set', T);
+    const sealed = `return document.querySelector('#fold [aria-pressed=true]')?.dataset.line`;
+    await soon('屏风上展开的是挪威', `${sealed} === 'norway'`, 'set');
+    await look('02i-设置，挪威', 1500);
+    const s = await state(),
+      [x, y] = JSON.parse(
+        await js(
+          `const b = document.querySelectorAll('#fold button')[1].getBoundingClientRect(); return JSON.stringify([b.x + b.width / 2, b.y + b.height / 2])`,
+          'set',
+        ),
+      );
+    hand('click', s.set.x + x, s.set.y + y);
+    ok((await at('china')) === 'china', '点屏风的第二曲，窗外是中国');
+    await soon('屏风跟着换到中国', `${sealed} === 'china'`, 'set');
+    await mirror();
+    await look('02j-设置，中国', 5200);
+    hand('key', 13, 'cmd');
+    await sleep(900);
+    log('CPU 中国', cpu());
+    // 桌面那一扇、名签和立轴是同一条线
+    if (!blank) {
+      log('选', await bar('放在哪儿/桌面'));
+      await sleep(1800);
+      await woke('wall');
+      ok((await at('china', 'wall')) === 'china', '桌面上也是中国');
+      await next.tell('away', 2500);
+      await look('02k-桌面，中国', 2500);
+      sh('open -g eseat://line/swiss');
+      ok((await at('swiss', 'wall')) === 'swiss', '从链接换到瑞士，桌面跟着换');
+      await mirror('wall');
+      await look('02l-桌面，瑞士', 5200);
+      if (await reach('docs-site')) {
+        await soon('立轴也换了裱布', OPEN);
+        await mirror();
+        await look('02m-桌面，瑞士的立轴', 1800);
+        await away();
+      }
+      await next.tell('back', 1500);
+      log('选', await bar('放在哪儿/车窗'));
+      await sleep(1500);
+    }
+    // 关掉再开，还在原来那条线上
+    sh('open -g eseat://line/portugal');
+    ok((await at('portugal')) === 'portugal', '从链接换到葡萄牙');
+    await again();
+    await woke();
+    ok((await at('portugal')) === 'portugal', '关掉再开，还在葡萄牙');
+    await look('02n-葡萄牙', 2500);
+    // 坐一圈回来，内存不该越攒越多
+    log('CPU 葡萄牙', cpu());
+    for (const id of ['usa', 'france', 'norway', 'china', 'swiss', 'portugal']) {
+      sh('open -g eseat://line/' + id);
+      await at(id);
+      await sleep(blank ? 300 : 5200);
+      if (id === 'usa' || id === 'france') await look('02o-' + id);
+    }
+    log('CPU 坐了一圈', cpu());
+    sh('open -g eseat://line/fuji');
+    await until('回到日本', `return eseat.here === 'fuji' && !document.documentElement.dataset.line`, '', T);
+    await mirror();
+    ok(true, '回到日本');
+    await next.tell('back', 1200);
+  });
+
   await step('名签', async () => {
     await next.tell('back');
     log('选', await pick('放在哪儿/名签'));
@@ -237,6 +332,7 @@ export default async (E) => {
   await step('立轴', async () => {
     const f = main(await state()).frame;
     if (!(await down('docs-site'))) return;
+    await sleep(process.env.SLOW ? 1800 : 300); // 一排签站稳了再指，不然指到旁边那张
     const q = await tag('docs-site');
     await js(
       `window.__x = [];
@@ -246,7 +342,7 @@ export default async (E) => {
        return 1;`,
     );
     hand('move', f.x + q[0], f.y + q[1]);
-    await soon('停在签上，立轴展开', OPEN);
+    await soon((v) => '停在签上，立轴展开：' + v, OPEN);
     const xs = JSON.parse(await js(`return JSON.stringify([...new Set(__x)])`));
     ok(Math.max(...xs) - Math.min(...xs) < 3, '别的签垂下来时，鼠标底下这张不动');
     ok(next.is().key, '只是看看的时候，键盘不动');

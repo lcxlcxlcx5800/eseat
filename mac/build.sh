@@ -24,6 +24,7 @@ cp -R index.html js art font "$APP/Contents/Resources/web/"
 cp mac/shim.js "$APP/Contents/Resources/"
 cp mac/set/set.html "$APP/Contents/Resources/web/"
 cp mac/set/*.webp "$APP/Contents/Resources/web/art/"
+for L in mac/set/*/; do cp "$L"*.webp "$APP/Contents/Resources/web/art/$(basename "$L")/"; done
 sed "s/VERSION/$VER/g" mac/Info.plist > "$APP/Contents/Info.plist"
 I="$OUT/obj/AppIcon.iconset"
 rm -rf "$I"; mkdir -p "$I"

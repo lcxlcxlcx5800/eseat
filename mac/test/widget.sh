@@ -67,6 +67,12 @@ python3 mac/test/arrive.py "$(tail -1 /tmp/live.txt)"
 fresh "$WAS" 20 3
 sleep 8; shot 24-到站后
 
+echo "── 换到挪威，小组件也换一幅画"
+WAS="$(stamp)"
+open -g eseat://line/norway
+fresh "$WAS" 20 3
+sleep 8; shot 24b-挪威
+
 echo "── 点一下小组件"
 $HAND click 470 130; sleep 3; shot 25-点开
 
