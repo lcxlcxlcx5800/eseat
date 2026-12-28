@@ -145,6 +145,36 @@ if (!only) {
   });
   assert.equal(await p.evaluate(() => document.querySelectorAll('#glass canvas').length), 1);
   assert.equal(await p.evaluate(() => localStorage.getItem('eseat.line')), '"portugal"');
+  // 立轴展着的时候换线：中国那两句诗不能留在葡萄牙的画上
+  await p.evaluate(() => {
+    window.eseat.act('line', 'china');
+  });
+  await p.waitForFunction(() => window.eseat.here === 'china' && !document.querySelector('.bore'), null, {
+    timeout: 60e3,
+  });
+  await p.evaluate(async () => {
+    const e = window.eseat;
+    await e.act('form', 'tags');
+    e.demo.need();
+    e.hang.open(
+      e.demo.list.find((s) => s.state === 'wait'),
+      'pin',
+    );
+  });
+  await p.waitForFunction(() => /席$/.test(document.querySelector('#zhou .ti').textContent), null, { timeout: 20e3 });
+  await p.evaluate(() => {
+    window.eseat.act('line', 'portugal');
+  });
+  await p.waitForFunction(
+    () => window.eseat.here === 'portugal' && !document.querySelector('#zhou .ti').textContent && window.eseat.hang.up,
+    null,
+    { timeout: 60e3 },
+  );
+  await p.evaluate(() => {
+    window.eseat.hang.close();
+    window.eseat.act('form', 'pane');
+  });
+  await p.waitForFunction(() => window.eseat.form === 'pane');
   // 每天换一国
   await p.evaluate(() => {
     window.eseat.act('tour', true);

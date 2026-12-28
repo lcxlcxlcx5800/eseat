@@ -389,6 +389,7 @@ function attire() {
   cabin.tone = here;
   tags.repaint();
   hang._fleck();
+  if (hang.up && hang.s) hang._text(true); // 展着的时候换线：题的诗只有中国那条有
   rest();
 }
 // 网页上那十个词，还有屏风上盖着印的那一曲

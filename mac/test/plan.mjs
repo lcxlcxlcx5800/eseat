@@ -82,11 +82,17 @@ export default async (E) => {
       await sleep(ms);
     },
     woke = async (page = '') => {
-      await until('页面', `return !!(window.eseat && eseat.desk && (eseat.scene || ${blank}))`, page, T);
+      // 名签平时不画窗外，等展开立轴才画
+      await until(
+        '页面',
+        `return !!(window.eseat && eseat.desk && (eseat.scene || eseat.parked || ${blank}))`,
+        page,
+        T,
+      );
       if (blank) await mirror(page);
       await until(
         '读完日志',
-        `return eseat.con.sessions.length > 3 && eseat.con.counts().all.length > 0 && (eseat.scene?.ready || ${blank})`,
+        `return eseat.con.sessions.length > 3 && eseat.con.counts().all.length > 0 && (eseat.scene?.ready || eseat.parked || ${blank})`,
         page,
         T,
       );
@@ -286,6 +292,7 @@ export default async (E) => {
       `return document.querySelector('#seasons [aria-pressed=true]').textContent === '秋'`,
       'set',
     );
+    hand('move', s.set.x + 400, s.set.y + 500); // 别停在顶上那一排签要垂下来的地方
     await mirror();
     await look('02j-设置，中国', 5200);
     hand('key', 13, 'cmd');
