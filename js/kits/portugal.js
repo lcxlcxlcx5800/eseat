@@ -213,6 +213,7 @@ export default {
   },
   mount: { tile: 98, frame: ['#23479c', '#fbfbf8', '#23479c'] },
   rods: ['#0c1530', '#5b72a8', '#263a70', '#0a1128', '#f3cd74', '#9a6c1c'],
+  lamp: [67, 264], // 问你的那盏灯，在立轴的画里从多高到多低（整幅高318）
   // 维亚纳的金丝心
   tassel: `<defs><linearGradient id="oro" x1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff0b4"/><stop offset=".45" stop-color="#e9b440"/><stop offset="1" stop-color="#a26c12"/></linearGradient></defs>
     <path d="M9 -60V8" stroke="#b9862a" stroke-width="1.4"/><circle cx="9" cy="8.4" r="1.9" fill="none" stroke="#b9862a" stroke-width="1.2"/>

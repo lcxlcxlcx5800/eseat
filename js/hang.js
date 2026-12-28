@@ -19,7 +19,8 @@ const PAPER = 176, // 纸至少多高
   RODS = 56, // 绳子和两根轴
   EASE = 196, // 纸长了，画心先让到这么矮；再不够，整幅就长一点
   LEAST = 150, // 屏幕也不够高了，画心最矮让到这儿
-  LOW = 0.86; // 让的是天，不是站台上的人
+  LOW = 0.86, // 让的是天
+  FEET = 0.94; // 站台上有人等着，脚底下就少裁一点
 export class Hang {
   constructor(o) {
     Object.assign(this, { k: 1 }, o);
@@ -141,6 +142,13 @@ export class Hang {
     this.el.classList.toggle('wrote', !!p.value.trim());
     this._tall();
   }
+  // 画心矮了，上头裁掉多少。问你的时候，把那盏灯整个留在当中；实在放不下，先保灯，柱子顶上让一点
+  _sky(hua) {
+    const off = ART.h - hua,
+      [a, b] = kit().lamp;
+    if (!/^(ask|err)$/.test(this.s?.state)) return off * (this.s?.state === 'wait' ? FEET : LOW);
+    return clamp(Math.max((a + b - hua) / 2, b + 5 - hua), 0, off);
+  }
   // 纸要是长了，画心让一让，整幅还是那么高；让到头还不够，纸上那一块自己卷
   _tall() {
     const { mo, art, shi, juan } = this,
@@ -149,13 +157,15 @@ export class Hang {
     const rest = all - art.offsetHeight - shi.offsetHeight, // 裱的那几道边
       paper = shi.offsetHeight - juan.offsetHeight + juan.scrollHeight,
       most = Math.max(rest + ART.h + PAPER, (this.room?.() || 0) - RODS), // 屏幕够高，就许它长一点
-      hua = clamp(most - rest - paper, LEAST, clamp(ART.h + PAPER - paper, EASE, ART.h)),
+      [a, b] = kit().lamp,
+      ease = Math.max(EASE, b - a + 14), // 灯和柱子都得放得下
+      hua = clamp(most - rest - paper, LEAST, clamp(ART.h + PAPER - paper, ease, ART.h)),
       cut = Math.max(0, rest + hua + paper - most),
       h = rest + hua + paper - cut;
-    if (hua !== this.hh) {
-      this.el.style.setProperty('--hua', (this.hh = hua) + 'px');
-      this.el.style.setProperty('--up', ((ART.h - hua) * -LOW).toFixed(1) + 'px');
-    }
+    if (hua !== this.hh) this.el.style.setProperty('--hua', (this.hh = hua) + 'px');
+    const up = -this._sky(hua).toFixed(1);
+    if (up !== this.hy) this.el.style.setProperty('--up', (this.hy = up) + 'px');
+    this.brow = -up / ART.h;
     const j = cut > 1 ? juan.scrollHeight - cut + 'px' : '';
     if (j !== this.jh) juan.style.height = this.jh = j;
     this.pick._seen();

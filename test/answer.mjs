@@ -145,7 +145,15 @@ export default async ({ p, st, fs, path, assert, TMP, HOME, sleep, log, shot }) 
     addEventListener('resize', () => innerHeight > 300 && window.tall.add(innerWidth + '×' + innerHeight));
   });
   await open();
-  // 鼠标一进来，整排都垂下来。窗口展开时就留够了宽，这会儿不许再变：正要点呢
+  // 画心给选项让了地方：画是裁矮的，不是压扁的；问你的那盏灯整个都在，日本这条线是从80到243
+  const [w, high, off, left] = await p.evaluate(() => {
+    const c = document.querySelector('#zhou .hua canvas').getBoundingClientRect(),
+      r = eseat.hang.art.getBoundingClientRect();
+    return [c.width, c.height, r.y - c.y, r.height].map((v) => (v * 276) / c.width);
+  });
+  assert(left < 280, `画心没让地方：${left}`);
+  assert(Math.abs(high / w - 318 / 276) < 0.01, `画压扁了：${w}×${high}`);
+  assert(off <= 80 && off + left >= 243, `灯裁掉了：${off}到${off + left}`);
   await p.mouse.move(...(await spot('#zhou .when')));
   await until('整排垂下来', () => [...eseat.tags.it.values()].filter((i) => i.at === 'full').length > 3);
   await sleep(900);

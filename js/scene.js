@@ -116,6 +116,7 @@ export class Scene {
     this.least = o.least || 0; // 版至少印多细
     this.hz = o.horizon || this.view.hz || 0.372;
     this.vista = false; // 铺满整块屏幕
+    this.brow = 0; // 立轴的画，上头让纸挤掉几成
     this.lx = o.lantern || 0.435; // 红灯笼的柱子停在画面横向的什么位置
     this.pt = [0.5, 0.4, 0.5];
     this.ptT = null;
@@ -750,6 +751,14 @@ export class Scene {
     return q ? q.x + q.w * (0.12 + (0.76 * (v - 0.17)) / 0.66) : v;
   }
 
+  // 立轴的画让矮了，上头裁掉一截（brow，占这幅画的几成）。日月要是切剩不到一半，就整个让到画外去，不留一小牙
+  _peep(y, r) {
+    const q = this.lens;
+    if (!q || !this.brow) return y;
+    const top = this.A * (1 - q.y - q.h * this.brow);
+    return y > top && y - r < top ? top + r * 1.1 : y;
+  }
+
   // ── 会话里的事 ──
   at(px, z, c = this.cam) {
     return c - ((px - 0.5) * (this.XR || 1) * z) / F;
@@ -1186,11 +1195,12 @@ export class Scene {
     f(
       'uMo',
       this.mx * XR0,
-      this.yh + this.my,
+      this._peep(this.yh + this.my, 0.034),
       this.moon,
       this.mw * (1 - this.rain * 0.75) * (1 - (this.night < 0.3 ? 0.35 * wet : 0.2 * wet)),
     );
-    f('uSu', this.sun[0] * XR0, this.yh + this.sun[1], this.sun[2], this.sun[3] * (1 - wet * 0.8));
+    const sun = this._peep(this.yh + this.sun[1], this.sun[2]);
+    f('uSu', this.sun[0] * XR0, sun, this.sun[2], this.sun[3] * (1 - wet * 0.8));
     f(
       'uFu',
       this.fujiX * XR0,

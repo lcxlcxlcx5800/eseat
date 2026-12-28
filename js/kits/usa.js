@@ -208,6 +208,7 @@ export default {
   },
   mount: { tile: 84, frame: ['#b5442c', '#f4e7c8', '#24405e'] },
   rods: ['#5e3d18', '#d9b173', '#a97b40', '#4a2e10', '#3f6285', '#14263d'],
+  lamp: [105, 252], // 问你的那盏灯，在立轴的画里从多高到多低（整幅高318）
   // 红头巾，打了个结
   tassel: `<path d="M9 -60V14" stroke="#c9a26a" stroke-width="1.7"/>
     <path d="M8.4 16.4C4.6 20.4 1.6 29 .4 41.6L4.6 38.6L6.6 46.4L9.4 40.6L13 47L14.4 38.4L17.8 40.2C16.6 28.6 13.6 20.6 9.8 16.4Z" fill="#c23a2c" stroke="#6e1812" stroke-width=".8" stroke-linejoin="round"/>

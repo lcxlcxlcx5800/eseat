@@ -539,9 +539,11 @@ function frame(t) {
   } // 往回看时，天色也跟着退回那一刻
   if (scroll.on) scroll.frame(dt);
   else if (form === 'pane' && ++gk % 4 === 0) halo.paint(scene.tint(), scene.fade);
+  scene.brow = form === 'tags' ? hang.brow : 0;
   scene.step(dt);
   scene.render();
   if (scene2 && (hang.up || hang.o > 0.01)) {
+    scene2.brow = hang.brow;
     con2.frame(dt, now);
     scene2.step(dt);
     scene2.render();
