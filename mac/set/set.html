@@ -371,6 +371,14 @@
         >
           在程序坞里
         </button>
+        <button
+          class="row"
+          role="switch"
+          data-k="bond"
+          title="Claude Code停下来问你时，选项直接圈，命令盖“准”就跑。打开时会在~/.claude/settings.json里加一个钩子，关上就撤走"
+        >
+          在立轴上直接答
+        </button>
         <button class="row" role="switch" data-k="shade">请勿打扰</button>
         <p class="row"><span id="hot"></span><span class="z" style="letter-spacing: 0.1em">⌥⇧E</span></p>
       </section>
@@ -472,6 +480,12 @@
         for (const b of all('[data-size]')) b.setAttribute('aria-pressed', Math.abs(b.dataset.size - s.size) < 0.01);
         for (const b of all('[data-m]')) b.setAttribute('aria-pressed', b.dataset.m === String(s.season ?? ''));
         for (const b of all('[data-k]')) b.setAttribute('aria-checked', !!s[b.dataset.k]);
+        if (s.oops) {
+          const b = $('[data-k="bond"]');
+          b.firstChild.textContent = s.oops;
+          clearTimeout(paint.t);
+          paint.t = setTimeout(() => (b.firstChild.textContent = '在立轴上直接答'), 9000);
+        }
         $('#hot').textContent = s.form === 'pane' ? '收起、唤出' : '展开最该看的一幅';
         $('#ver').textContent = s.app ? `E席　${s.app}` : '';
       }

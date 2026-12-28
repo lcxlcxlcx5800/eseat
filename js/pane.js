@@ -1,5 +1,7 @@
 // 这扇窗上的所有动作：凑近，云来题字；指到天上，召鹤换车；直接打字，写在云上；两指横划，往回看；点一下，去那个会话；抓住了拖，挪窗。
-import { verse, doing, how, note, SEAL } from './words.js';
+import { verse, doing, how, note, SEAL, cn, cq } from './words.js';
+import { Sheet } from './ask.js';
+import { Ink } from './ink.js';
 const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x)),
   T = () => performance.now(),
   SKY = 0.3, // 玻璃上沿往下这么多，算是天上
@@ -17,6 +19,11 @@ export class Pane {
     this.mv = 0;
     this.off = 0;
     this.hi = Infinity; // 几时自己报名字
+    this.quiz = null; // 它正问着的那一问，圈到哪儿了
+    this.opt = -1; // 指着第几条
+    this.bi = Object.assign(document.createElement('canvas'), { className: 'bi' }); // 云上也用朱笔圈
+    this.el.append(this.bi);
+    this.ink = new Ink(this.bi, { still: this.still, dark: () => this.dark?.() });
     this._bind();
   }
   get x() {
@@ -115,7 +122,9 @@ export class Pane {
         return;
       }
       if (!this.live()) return;
-      const b = this._bird(d.u, d.v);
+      const b = this._bird(d.u, d.v),
+        q = b || !this.quiz?.up ? -1 : this.x.which(d.u * el.clientWidth, d.v * el.clientHeight);
+      if (q >= 0 && this.choose(q)) return;
       if (d.type !== 'mouse' && !b) {
         this.u = d.u;
         this.v = d.v;
@@ -173,6 +182,7 @@ export class Pane {
     });
     p.addEventListener('compositionend', take);
     p.addEventListener('keydown', (e) => {
+      if (this.key4(e)) return (e.preventDefault(), e.stopPropagation());
       if (!this.writing) return;
       e.stopPropagation();
       if (e.key === 'Escape') {
@@ -219,11 +229,159 @@ export class Pane {
   }
   _over(u, v) {
     const b = this._bird(u, v),
-      c = this.con;
+      c = this.con,
+      q = !b && this.quiz?.up ? this.x.which(u * this.el.clientWidth, v * this.el.clientHeight) : -1;
+    if (q !== this.opt) {
+      this.opt = q;
+      this.ink.over(this.quiz && q < this.quiz.n ? q : -1);
+      this.tk = 0;
+    }
+    this.el.classList.toggle('pick', !!b || q >= 0);
     if (b === c.point) return;
     c.point = b;
     this.tk = 0;
-    this.el.classList.toggle('pick', !!b);
+  }
+  // ── 它问你的时候 ──选项也题在云上。写不下的、要批准命令的，还是过去看
+  _quiz(s, now) {
+    const A = s.state === 'ask' && this.ask?.(s),
+      k = A?.k;
+    if (k?.kind !== 'pick') return this._drop();
+    const key = s.sid + s.since + k.qs.map((q) => q.key).join('|');
+    if (this.quiz?.key !== key) {
+      this._drop();
+      this.quiz = { key, s, sheet: new Sheet(k), up: false, n: 0 };
+    }
+    const z = this.quiz,
+      { sheet } = z,
+      d = now - s.since;
+    sheet.k = k;
+    z.way = A.way;
+    let L;
+    if (z.bond) {
+      z.n = 2;
+      L = [
+        { t: '要在这儿替你答，得先在Claude Code的设置里加个钩子', z: 17, wrap: 1 },
+        { t: '往后它问你选哪个，点一条就答过去；E席的设置里随时能撤', z: 12.5, a: 0.8 },
+        { t: '一　加上', z: 15.5, opt: 0 },
+        { t: '二　先不用', z: 15.5, opt: 1 },
+      ];
+    } else {
+      const { q, multi, opts } = sheet.q,
+        n = (z.n = opts.length),
+        S = sheet.set,
+        p = k.qs.length > 1 ? `一共${cq(k.qs.length)}问，这是第${cn(sheet.i + 1)}问` : '',
+        at = this.opt >= 0 && this.opt < n ? this.opt : -1;
+      L = [
+        { t: q, z: 17, wrap: 1 },
+        { t: `${s.title}　${p || `${d < 60e3 ? '刚刚' : how(d) + '前'}停下来问你`}`, z: 13 },
+        ...opts.map((o, i) => ({
+          t: `${cn(i + 1)}　${o.t}`,
+          z: 15.5,
+          opt: i,
+          a: S.size && !multi ? (S.has(i) ? 1 : 0.5) : at < 0 || at === i || S.has(i) ? 1 : 0.7,
+        })),
+        ...(multi && S.size ? [{ t: sheet.last ? '圈好了，寄出去' : '圈好了，下一问', z: 14, opt: n }] : []),
+        {
+          t:
+            (at >= 0 && opts[at].d) ||
+            (z.way === 'there' ? '点一下，去那边选' : multi ? '可以圈几条' : '点一条，就替你答过去'),
+          z: 12.5,
+          a: 0.76,
+        },
+      ];
+    }
+    if (!this.x.whole(L, this.top)) return this._drop();
+    return L;
+  }
+  // 收起来：选项答过了，或者云散了
+  _drop() {
+    if (!this.quiz) return null;
+    clearTimeout(this.quiz.due);
+    this.quiz = null;
+    this.opt = -1;
+    this.ink.rest();
+    return null;
+  }
+  // 朱笔那一层对准云上的几条
+  _lay2() {
+    const z = this.quiz,
+      x = this.x,
+      H = x.heads.slice(0, z.n);
+    if (!H.length) return;
+    const k = x.k,
+      m = 22 * k,
+      x0 = H[0][0] - m,
+      y0 = H[0][1] - m,
+      key = [x0, y0, H.length, H[H.length - 1][1], z.sheet.i, !!z.bond].join();
+    if (key === z.laid) return;
+    z.laid = key;
+    this.bi.style.left = x0 + 'px';
+    this.bi.style.top = y0 + 'px';
+    this.ink.lay(
+      H.map(([x, y]) => [x - x0, y - y0]),
+      m * 2,
+      H[H.length - 1][1] - y0 + m,
+      Math.min(3, devicePixelRatio || 1),
+      12.3 * k,
+    );
+    this.ink.press(z.bond ? new Set() : z.sheet.set, true);
+  }
+  // 数字键直接圈
+  key4(e) {
+    return !this.writing && !e.metaKey && !e.ctrlKey && /^[1-9]$/.test(e.key) && this.choose(+e.key - 1);
+  }
+  choose(j) {
+    const z = this.quiz;
+    if (!z?.up || z.done || j < 0) return false;
+    const { sheet } = z;
+    clearTimeout(z.due);
+    this.touch && this.touch();
+    this.tk = 0;
+    if (z.bond) {
+      this.ink.press(new Set([j]));
+      z.done = true;
+      setTimeout(async () => {
+        const r = j ? this.decline?.() : await this.join();
+        z.bond = z.done = false;
+        sheet.set.clear();
+        this.tk = 0;
+        if (!j) this.tell(r.ok ? ['加好了', '下一问起，在这儿点就行；这一问，点一下过去选'] : ['没加上', r.t], 7000);
+      }, 520);
+      return true;
+    }
+    if (z.way === 'there') return false; // 这一问只能过去选
+    if (j === sheet.q.opts.length) return (this._next(), true);
+    if (j > sheet.q.opts.length) return false;
+    const on = sheet.tap(j);
+    this.ink.press(sheet.set);
+    if (on && z.way === 'join')
+      z.due = setTimeout(() => {
+        z.bond = true;
+        z.up = false;
+        this.tk = 0;
+      }, 560);
+    else if (on && !sheet.q.multi) z.due = setTimeout(() => this._next(), 820);
+    return true;
+  }
+  async _next() {
+    const z = this.quiz;
+    if (!z || z.done || !z.sheet.full) return;
+    this.tk = 0;
+    if (!z.sheet.last) {
+      z.sheet.turn(1);
+      this.opt = -1;
+      this.ink.rest();
+      return;
+    }
+    z.done = true;
+    const r = await this.answer(z.s, z.sheet.k, z.sheet.json);
+    if (r.ok) {
+      this.scene()?.mail(); // 字化成金粉，跟着车走
+      this.x?.none();
+      this.quiet = T() + 1900;
+      this.mode = '';
+    } else this.tell(r.lines || ['没递过去', '点一下，去那边答'], 6000);
+    this._drop();
   }
   // 指到天上，鹤就飞近；离开这片天，又飞回远处
   _call(p) {
@@ -304,6 +462,13 @@ export class Pane {
       return;
     }
     if (this.sending) return;
+    // 它问着呢，都不合适，自己写的就是答案
+    if (this.quiz && this.con.cur === this.quiz.s && this.quiz.s.state === 'ask') {
+      this.quiz.sheet.write(t);
+      this.close();
+      this.quiet = 0;
+      return this._next();
+    }
     this.sending = true;
     const r = await this.send(t);
     if (r.ok) {
@@ -361,6 +526,7 @@ export class Pane {
       return;
     }
     this._call(p);
+    if (this.quiz?.done && !this.quiz.bond) return; // 正递过去，字先留着
     const near = this.on && !this.down?.cap && p - this.mv < 9000 && p - this.mv > 130;
     let want = '';
     if (this.gate) want = 'gate' + this.gate.key;
@@ -386,6 +552,7 @@ export class Pane {
       );
       this.tk = 0;
       if (!want) x.none();
+      if (want !== 'hover') this._hide();
     }
     if (!want || p < (this.tk || 0)) return;
     this.tk = p + 200;
@@ -432,11 +599,27 @@ export class Pane {
       const [a, b] = this.idle();
       return x.say([{ t: a, z: 20 }, ...(b ? [{ t: b, z: 13.5 }] : [])], o);
     }
+    const Q = this._quiz(s, now);
+    if (Q) {
+      x.say(Q, o);
+      this.quiz.up = true;
+      this._lay2();
+      this.bi.classList.add('on');
+      return;
+    }
     const [a, b] = verse(s, now),
       run = s.state === 'run';
     if (s.state === 'wait' && x.lines({ t: a, z: 18, wrap: 1 }) > 1) o.side = 'l'; // 三行字会碰到右边的灯
     const shy = !near && p > this.hi && p < this.hi + 4800 && !(p < (this.peek || 0)), // 自己报名字的时候，不教人怎么用
-      tip = shy ? '' : run ? this.tips.run : s.state === 'ask' ? this.tips.ask : this.tips.stop;
+      tip = shy
+        ? ''
+        : run
+          ? this.tips.run
+          : s.state !== 'ask'
+            ? this.tips.stop
+            : s.box?.kind === 'let'
+              ? '点一下，去那边定'
+              : this.tips.ask;
     const own = tip && (run || b.length > 9); // 第二行已经不短了，提示就另起一行
     x.say(
       [
@@ -446,6 +629,17 @@ export class Pane {
       ],
       o,
     );
+  }
+  // 云散了，圈好的先不丢，朱笔跟着藏起来
+  _hide() {
+    this.bi.classList.remove('on');
+    if (this.quiz) {
+      this.quiz.up = false;
+      this.quiz.laid = '';
+      this.ink.over(-1);
+    }
+    this.opt = -1;
+    if (!this.quiz?.sheet.set.size) this.ink.rest();
   }
   get seal() {
     const s = this.con.cur;

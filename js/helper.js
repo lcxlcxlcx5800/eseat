@@ -1,9 +1,11 @@
 // 本机读日志的小助手。只读 ~/.claude/projects、~/.codex/sessions 和 ~/.gemini/antigravity*，把每一行压成很短的事件交给页面。
 // 一次启动、长期驻留：先补历史，再每秒看一眼谁长大了。Perl是macOS自带的；没有就用Python 3，两份逻辑一致。
-// 输出为制表符分隔： F 新文件 | E 事件 | S 进度
+// 输出为制表符分隔： F 新文件 | E 事件 | S 进度 | K 信箱里来了一问 | k 那一问走了（1是答过了） | p 等着批准的时候，那边新起了一条命令
+// 信箱是E席自己的文件夹：钩子（js/ask.js里那段）把一问放成.ask，自己守着.say那根管子；页面把回执写成.do，这里递进管子。
+// 管子一直捏在这儿，E席一退，管子自己断开，钩子就走，不会有谁一直等着
 export const PERL = String.raw`
-use strict; use warnings; use Time::HiRes qw(sleep time); use Time::Local qw(timegm); use IO::Handle;
- my ($days, $skip, $once) = @ARGV; $days ||= 30; my $H = $ENV{HOME};
+use strict; use warnings; use Time::HiRes qw(sleep time); use Time::Local qw(timegm); use IO::Handle; use Fcntl;
+ my ($days, $skip, $once, $box) = @ARGV; $days ||= 30; my $H = $ENV{HOME};
 my $C = ($ENV{CLAUDE_CONFIG_DIR} || "$H/.claude") . "/projects"; my $X = ($ENV{CODEX_HOME} || "$H/.codex") . "/sessions";
 my %rs; my @A = grep { length && !$rs{$_}++ } ($ENV{ANTIGRAVITY_HOME} || ""), map { "$H/.gemini/$_" } qw(antigravity-cli antigravity antigravity-ide);
 my (%f, %known, %dc, $n); $n = 0; my $cut = time - $days * 86400;
@@ -17,8 +19,10 @@ sub e { my $f = shift; print join("\t", "E", $f->{i}, map { defined $_ ? $_ : ""
 sub arg { my ($n, $in, $l, $at) = @_; my $g = sub { my $k = shift; return $1 if $in =~ /"$k":"($S*+)/; return $1 if $k eq "file_path" && substr($l, $at) =~ /"$k":"($S{0,400})/; return undef; };
   if ($n =~ /^(?:Edit|Write|MultiEdit|NotebookEdit|Read|NotebookRead)$/) { return $g->("file_path") // $g->("notebook_path"); } if ($n eq "Bash") { my $d = $g->("description"); my $c = $g->("command"); return cut($c, 150) . ($d ? "\\u0001" . cut($d, 90) : ""); }
   return $g->("pattern") if $n =~ /^(?:Grep|Glob)$/; return $g->("url") if $n eq "WebFetch"; return $g->("query") if $n eq "WebSearch"; return $g->("description") if $n =~ /^(?:Agent|Task)$/; return $g->("skill") if $n eq "Skill"; return $g->("question") if $n eq "AskUserQuestion"; return ""; }
+# 从{起到配对的}，原样切下来
+sub obj { my $at = $_[1]; my $d = 0; pos($_[0]) = $at; while ($_[0] =~ /"(?:[^"\\]++|\\.)*+"|([{}])/gs) { next unless defined $1; $d += $1 eq "{" ? 1 : -1; my $n = pos($_[0]) - $at; last if $n > 40000; return substr($_[0], $at, $n) unless $d; } return ""; }
 sub claude { my ($f, $l) = @_; my $ty = index($l, '"type":"assistant"') >= 0 ? "a" : index($l, '"type":"user"') >= 0 ? "u" : index($l, '"type":"system"') >= 0 ? "s" : "o";
-  if ($ty eq "o") { if (index($l, '-title"') >= 0 || index($l, '"agent-name"') >= 0) { e($f, "N", 0, cut($1, 160), "") if $l =~ /"(?:customTitle|agentName)":"($S*+)"/; e($f, "N", 0, cut($1, 160), "ai") if $l =~ /"aiTitle":"($S*+)"/; } return; }
+  if ($ty eq "o") { if (index($l, '-title"') >= 0 || index($l, '"agent-name"') >= 0) { e($f, "N", 0, cut($1, 160), "") if $l =~ /"(?:customTitle|agentName)":"($S*+)"/; e($f, "N", 0, cut($1, 160), "ai") if $l =~ /"aiTitle":"($S*+)"/; } elsif (substr($l, 0, 600) =~ /"type":"call-started"/ && $l =~ /"toolUseId":"([^"]*)"/) { my $i = $1; if ($l =~ /"timestamp":"([^"]{10,40})"/) { $f->{cs} = 1; e($f, "S", ts($1), $i); } } return; }
   return if index($l, '"isSidechain":true') >= 0; my $t = $l =~ /"timestamp":"([^"]{10,40})"/ ? ts($1) : 0; return unless $t;
   if (!$f->{cwd} && $l =~ /"cwd":"($S*+)"/) { my $cw = $1; my $en = $l =~ /"entrypoint":"([^"]*)"/ ? $1 : ""; e($f, "M", $t, $cw, $en); $f->{cwd} = 1; }
   if ($ty eq "u") {
@@ -30,7 +34,7 @@ sub claude { my ($f, $l) = @_; my $ty = index($l, '"type":"assistant"') >= 0 ? "
   if (index($l, '"isApiErrorMessage":true') >= 0) { e($f, "X", $t, cut($l =~ /"type":"text","text":"($S{0,260})/ ? $1 : "", 240)); return; }
   if ($l =~ /"id":"(msg_[^"]+)"/ && $1 ne ($f->{mid} || "")) { $f->{mid} = $1; e($f, "K", $t, $1) if $l =~ /"output_tokens":(\d+)/; my $u = 0; for my $k ("input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens") { $u += $1 if $l =~ /"$k":(\d+)/; } e($f, "U", $t, $u, 0) if $u; }
   my $stop = $l =~ /"stop_reason":"([^"]*)"/ ? $1 : ""; my $hit = 0;
-  while ($l =~ /"type":"tool_use","id":"([^"]*)","name":"([^"]*)","input":\{/g) { my ($id, $nm, $at) = ($1, $2, pos $l); $hit = 1; e($f, "T", $t, $nm, cut(arg($nm, substr($l, $at, 1600), $l, $at), 300), $id); }
+  while ($l =~ /"type":"tool_use","id":"([^"]*)","name":"([^"]*)","input":\{/g) { my ($id, $nm, $at) = ($1, $2, pos $l); $hit = 1; e($f, "T", $t, $nm, cut(arg($nm, substr($l, $at, 1600), $l, $at), 300), $id); if ($nm eq "AskUserQuestion") { my $j = $l; my $o = obj($j, $at - 1); e($f, "Q", $t, $o, $id) if $o ne ""; } }
   my $x = $l =~ /"type":"text","text":"((?:[^"\\]++|\\.)*+)"/s ? $1 : ""; e($f, "A", $t, $stop, $stop eq "" || $stop eq "tool_use" ? cut($x, 240) : ht($x)) if !$hit || $x ne ""; }
 sub codex { my ($f, $l) = @_; return unless $l =~ /^\{"timestamp":"([^"]+)"(?:,"ordinal":\d+)?,"type":"([a-z_]+)"/; my ($t, $ty) = (ts($1), $2); return unless $t;
   if ($ty eq "session_meta") { my $src = $l =~ /"source":"([^"]*)"/ ? $1 : index($l, '"source":{') >= 0 ? "sub" : ""; e($f, "M", $t, $1, $src) if $l =~ /"cwd":"($S*+)"/; return; }
@@ -84,12 +88,22 @@ sub find { my $all = shift; my @r; my $now = time; my $add = sub { my ($k, $p) =
   my $dn = $all ? $days + 3 : 3; my %u; for my $i (-1 .. $dn) { my @g = localtime($now - $i * 86400); my $q = sprintf("%s/%04d/%02d/%02d", $X, $g[5] + 1900, $g[4] + 1, $g[3]); next if $u{$q}++; opendir(my $g2, $q) or next; for (grep { /\.jsonl$/ } readdir $g2) { $add->("x", "$q/$_"); } closedir $g2; } for my $R (@A) { opendir(my $g3, "$R/brain") or next; for (grep { /^[0-9a-fA-F]{8}-/ } readdir $g3) { $add->("g", "$R/brain/$_/.system_generated/logs/transcript.jsonl"); } closedir $g3; } return sort { $b->[3] <=> $a->[3] } @r; }
 sub take { my ($k, $p, $z, $m) = @{ $_[0] }; my $f = { k => $k, p => $p, o => 0, i => $n++, seen => $m }; $f{$p} = $f; $tm{new} = 1 if $k eq "g"; (my $q = $p) =~ s/[\t\n]/ /g; print join("\t", "F", $f->{i}, $k, $q, $z, int $m), "\n"; feed($f); my @s = stat $p; print join("\t", "Z", $f->{i}, $f->{o}, @s ? int $s[9] : 0), "\n"; }
 my @a = find(1); my $tot = @a; my $i = 0; print "S\tstart\t$tot\n"; for (@a) { take($_); $i++; if ($i % 5 == 0 || $i == $tot) { print "S\tprog\t$i\t$tot\n"; STDOUT->flush; } } agname(); print "S\tready\t$tot\n"; STDOUT->flush; exit 0 if $once;
-my $k = 0; my $hot = 0; my $ppid = getppid(); while (1) { sleep 1.0; exit 0 if getppid() != $ppid; $k++; my $now = time; for my $f (values %f) { next if $now - $f->{seen} > 3 * 86400; next if $now - $f->{seen} > 3600 && $k % 6; $hot = 4 if feed($f); } for ($k % 3 == 0 ? find(0) : ()) { take($_); $hot = 4; } agname() if $k % 3 == 0; print "S\tbeat\n" if $k % 10 == 0 || $hot-- > 0; $hot = 0 if $hot < 0; STDOUT->flush; }
+# 信箱：来了一问就捏住它的管子，报上去；有了回执就递进去；那头走了也报一声。
+# 只归一个助手管，谁最后来归谁：同时开着两份E席，两边都捏着同一根管子，答案递进去了那头也等不到头。管着的那个走了，剩下的接过来
+sub sign { if (open(my $h, ">", "$box/on.$$")) { print $h "$$\n"; close $h; rename "$box/on.$$", "$box/on"; } } sub mine { my $p = ""; if (open(my $h, "<", "$box/on")) { $p = <$h>; close $h; } $p = "" unless defined $p; $p =~ s/\D//g; return 1 if $p eq $$; return 0 if length $p && kill(0, $p); sign(); return 1; }
+my %ask; sub quit { if ($box && open(my $h, "<", "$box/on")) { my $p = <$h>; close $h; unlink "$box/on" if ($p || 0) == $$; } exit 0; } sub ls { opendir(my $d, $box) or return (); my @l = readdir $d; closedir $d; return @l; }
+if ($box) { $SIG{PIPE} = "IGNORE"; $SIG{TERM} = $SIG{INT} = $SIG{HUP} = \&quit; mkdir $box, 0700; chmod 0700, $box; for (ls()) { unlink "$box/$_" if /^(\d+)-\d+\./ && !kill(0, $1); } sign(); }
+sub box { for (mine() ? sort(ls()) : ()) { next unless /^(\d+-\d+)\.ask$/ && !$ask{$1}; my $id = $1; sysopen(my $w, "$box/$id.say", O_WRONLY | O_NONBLOCK) or next; fcntl($w, F_SETFL, fcntl($w, F_GETFL, 0) & ~O_NONBLOCK); rename("$box/$id.ask", "$box/$id.got") or next; open(my $h, "<", "$box/$id.got") or next; binmode $h; my $b = ""; read $h, $b, 60001; my $at = int((Time::HiRes::stat($h))[9] * 1000); close $h; $ask{$id} = { w => $w, t => time, b => $b =~ /"tool_name":"Bash"/ ? 1 : 0, f => $b =~ /"transcript_path":"([^"]*)"/ ? $1 : "" }; unlink "$box/$id.got"; my $w1 = length($b) > 60000 ? 0 : 1; $b = cut($b, 60000); $b =~ s/ +$//; print "K\t$id\t$w1\t$at\t$b\n"; }
+  for my $id (sort keys %ask) { my ($p) = $id =~ /^(\d+)/; if (open(my $h, "<", "$box/$id.do")) { local $/; my $b = <$h>; close $h; next unless defined $b && $b =~ /\n\z/; unlink "$box/$id.do"; my $w = (delete $ask{$id})->{w}; my $o = $b =~ /\S/ ? 1 : 0; if ($o) { my $n = 0; while ($n < length $b) { my $c = syswrite($w, $b, length($b) - $n, $n); last unless $c; $n += $c; } $o = 0 if $n < length $b; } close $w; print "k\t$id\t$o\n"; } elsif (!kill(0, $p)) { close((delete $ask{$id})->{w}); unlink "$box/$id.say"; print "k\t$id\t0\n"; } } }
+# 老版本的Claude Code不记“开始跑了”那一行：你在终端里点了Yes，只能看它名下是不是新起了一条命令。等久了就看得稀一点
+sub kids { my @i = grep { my $a = $ask{$_}; $a->{b} && !($f{ $a->{f} } && $f{ $a->{f} }{cs}) && (!$a->{s} || $_[0] && $_[0] % (time - $a->{t} > 600 ? 10 : 2) == 0) } sort keys %ask; return unless @i; open(my $h, "-|", "/bin/ps", "-axo", "pid=,ppid=,args=") or return; my (%pp, %ar); while (<$h>) { ($pp{$1}, $ar{$1}) = ($2, $3) if /^\s*(\d+)\s+(\d+)\s+(.*)/; } close $h;
+  for my $id (@i) { my ($p) = $id =~ /^(\d+)/; my $c = $pp{$p} or next; my $old = $ask{$id}{s}; my %n; for my $q (sort keys %pp) { next unless $pp{$q} == $c && index($ar{$q}, "shell-snapshots") >= 0; $n{$q} = 1; print "p\t$id\t" . cut($ar{$q}, 3000) . "\n" if $old && !$old->{$q}; } $ask{$id}{s} = \%n; } }
+my $k = 0; my $hot = 0; my $ppid = getppid(); while (1) { if ($box && %ask) { for (1 .. 4) { sleep 0.25; box(); STDOUT->flush; } kids($k); } else { sleep 1.0; if ($box) { box(); kids(0); } } quit() if getppid() != $ppid; $k++; my $now = time; for my $f (values %f) { next if $now - $f->{seen} > 3 * 86400; next if $now - $f->{seen} > 3600 && $k % 6; $hot = 4 if feed($f); } for ($k % 3 == 0 ? find(0) : ()) { take($_); $hot = 4; } agname() if $k % 3 == 0; print "S\tbeat\n" if $k % 10 == 0 || $hot-- > 0; $hot = 0 if $hot < 0; STDOUT->flush; }
 `;
 
 export const PYTHON = String.raw`
-import os,re,sys,time,calendar
-days=float(sys.argv[1]) if len(sys.argv)>1 and sys.argv[1] else 30; skip=sys.argv[2] if len(sys.argv)>2 else ''; once=len(sys.argv)>3 and sys.argv[3]
+import os,re,sys,time,calendar,fcntl,signal,subprocess
+days=float(sys.argv[1]) if len(sys.argv)>1 and sys.argv[1] else 30; skip=sys.argv[2] if len(sys.argv)>2 else ''; once=len(sys.argv)>3 and sys.argv[3]; box=sys.argv[4] if len(sys.argv)>4 else ''
 H=os.environ.get('HOME','');C=(os.environ.get('CLAUDE_CONFIG_DIR') or H+'/.claude')+'/projects';X=(os.environ.get('CODEX_HOME') or H+'/.codex')+'/sessions'
 A=list(dict.fromkeys([x for x in [os.environ.get('ANTIGRAVITY_HOME')] if x]+[H+'/.gemini/'+x for x in ('antigravity-cli','antigravity','antigravity-ide')]))
 O=sys.stdout.buffer; F={}; known={}; dc={}; cutoff=time.time()-days*86400; n=0
@@ -122,7 +136,7 @@ def b(x): return x if isinstance(x,bytes) else str(x).encode()
 def e(f,*a): O.write(b'\t'.join([b'E',b(f['i'])]+[b(x) if x is not None else b'' for x in a])+b'\n')
 def g1(p,l,at=0):
     m=p.search(l,at); return m[1] if m else None
-R={k:rx(v) for k,v in dict(ts=rb'"timestamp":"([^"]{10,40})"',cwd=rb'"cwd":"($S*)"',ent=rb'"entrypoint":"([^"]*)"',tid=rb'"tool_use_id":"([^"]*)"',uc=rb'"role":"user","content":"($S{0,260})',tx=rb'"type":"text","text":"($S{0,260})',sub=rb'"subtype":"([^"]*)"',dur=rb'"durationMs":(\d+)',pb=rb'"pendingBackgroundAgentCount":(\d+)',model=rb'"model":"([^"<]+)"',mid=rb'"id":"(msg_[^"]+)"',ot=rb'"output_tokens":(\d+)',stop=rb'"stop_reason":"([^"]*)"',tu=rb'"type":"tool_use","id":"([^"]*)","name":"([^"]*)","input":\{',ct=rb'"(?:customTitle|agentName)":"($S*)"',at=rb'"aiTitle":"($S*)"',
+R={k:rx(v) for k,v in dict(ts=rb'"timestamp":"([^"]{10,40})"',cwd=rb'"cwd":"($S*)"',ent=rb'"entrypoint":"([^"]*)"',tid=rb'"tool_use_id":"([^"]*)"',cs=rb'"toolUseId":"([^"]*)"',uc=rb'"role":"user","content":"($S{0,260})',tx=rb'"type":"text","text":"($S{0,260})',sub=rb'"subtype":"([^"]*)"',dur=rb'"durationMs":(\d+)',pb=rb'"pendingBackgroundAgentCount":(\d+)',model=rb'"model":"([^"<]+)"',mid=rb'"id":"(msg_[^"]+)"',ot=rb'"output_tokens":(\d+)',stop=rb'"stop_reason":"([^"]*)"',tu=rb'"type":"tool_use","id":"([^"]*)","name":"([^"]*)","input":\{',ct=rb'"(?:customTitle|agentName)":"($S*)"',at=rb'"aiTitle":"($S*)"',
  xh=rb'^\{"timestamp":"([^"]+)"(?:,"ordinal":\d+)?,"type":"([a-z_]+)"',src=rb'"source":"([^"]*)"',pt=rb'"payload":\{"type":"([A-Za-z_]+)"',lam=rb'"last_agent_message":"($S{0,260})',dms=rb'"duration_ms":(\d+)',msg=rb'"message":"($S{0,260})',tot=rb'"total_token_usage":\{[^}]*"output_tokens":(\d+)',text=rb'"text":"($S{0,260})',name=rb'"name":"([^"]*)"',args=rb'"arguments":"($S{0,420})',cid=rb'"call_id":"([^"]*)"',inp=rb'"input":"($S{0,420})',pf=rb'\*\*\* (?:Update|Add|Delete) File: ((?:[^"\\\n]|\\(?!n).)+)',cmd=rb'"command":\["($S{0,200})',q=rb'"query":"($S{0,200})',bad=rb'exited with code [1-9]|\\"exit_code\\":\s*[1-9]|"success":false').items()}
 ALL={k:re.compile(v+rb'((?:[^"\\]+|\\.)*)"',re.S) for k,v in dict(tx=rb'"type":"text","text":"',lam=rb'"last_agent_message":"',con=rb'"content":"').items()}
 KA={k:rx(b'"'+k.encode()+rb'":"($S*)') for k in ['file_path','notebook_path','command','description','pattern','url','query','skill','question']}; FP=rx(rb'"file_path":"($S{0,400})')
@@ -133,6 +147,16 @@ def arg(nm,l,at):
     if nm==b'Bash':
         d=g('description'); return cut(g('command'),150)+((b'\\u0001'+cut(d,90)) if d else b'')
     k={b'Grep':'pattern',b'Glob':'pattern',b'WebFetch':'url',b'WebSearch':'query',b'Agent':'description',b'Task':'description',b'Skill':'skill',b'AskUserQuestion':'question'}.get(nm); return g(k) if k else b''
+# 从{起到配对的}，原样切下来
+OBJ=re.compile(rb'"(?:[^"\\]+|\\.)*"|([{}])',re.S)
+def obj(l,at):
+    d=0
+    for m in OBJ.finditer(l,at):
+        if m[1] is None: continue
+        d+=1 if m[1]==b'{' else -1
+        if m.end()-at>40000: break
+        if not d: return l[at:m.end()]
+    return b''
 def claude(f,l):
     ty='a' if b'"type":"assistant"' in l else 'u' if b'"type":"user"' in l else 's' if b'"type":"system"' in l else 'o'
     if ty=='o':
@@ -141,6 +165,9 @@ def claude(f,l):
             if v is not None: e(f,'N',0,cut(v,160),'')
             v=g1(R['at'],l)
             if v is not None: e(f,'N',0,cut(v,160),'ai')
+        elif b'"type":"call-started"' in l[:600]:
+            i=g1(R['cs'],l); v=g1(R['ts'],l)
+            if i is not None and v: f['cs']=1; e(f,'S',ts(v),i)
         return
     if b'"isSidechain":true' in l: return
     v=g1(R['ts'],l); t=ts(v) if v else 0
@@ -173,7 +200,11 @@ def claude(f,l):
         u=sum(int(g1(k,l) or 0) for k in CU)
         if u: e(f,'U',t,u,0)
     stop=g1(R['stop'],l) or b''; hit=0
-    for m in R['tu'].finditer(l): hit=1; e(f,'T',t,m[2],cut(arg(m[2],l,m.end()),300),m[1])
+    for m in R['tu'].finditer(l):
+        hit=1; e(f,'T',t,m[2],cut(arg(m[2],l,m.end()),300),m[1])
+        if m[2]==b'AskUserQuestion':
+            o=obj(l,m.end()-1)
+            if o: e(f,'Q',t,o,m[1])
     x=g1(R['tx'],l) or b''
     if not hit or x: e(f,'A',t,stop,cut(x,240) if stop in (b'',b'tool_use',None) else ht(g1(ALL['tx'],l) or b''))
 CU=[re.compile(b'"%s":(\\d+)'%k) for k in (b'input_tokens',b'cache_read_input_tokens',b'cache_creation_input_tokens')]; LU=re.compile(rb'"last_token_usage":\{[^}]*"total_tokens":(\d+)'); MW=re.compile(rb'"model_context_window":(\d+)')
@@ -396,10 +427,99 @@ for x in a:
     if i%5==0 or i==tot: O.write(b'S\tprog\t%d\t%d\n'%(i,tot)); O.flush()
 agname(); O.write(b'S\tready\t%d\n'%tot); O.flush()
 if once: sys.exit(0)
+# 信箱：来了一问就捏住它的管子，报上去；有了回执就递进去；那头走了也报一声
+ASK={}
+def quit(*_):
+    try:
+        if box and int(open(box+'/on').read() or 0)==os.getpid(): os.unlink(box+'/on')
+    except (OSError,ValueError): pass
+    os._exit(0)
+def rm(p):
+    try: os.unlink(p)
+    except OSError: pass
+def here(p):
+    try: os.kill(int(p),0); return True
+    except OSError: return False
+def ls():
+    try: return sorted(os.listdir(box))
+    except OSError: return []
+def sign():
+    try:
+        with open(box+'/on.%d'%os.getpid(),'w') as h: h.write('%d\n'%os.getpid())
+        os.rename(box+'/on.%d'%os.getpid(),box+'/on')
+    except OSError: pass
+def mine():
+    try:
+        with open(box+'/on') as h: p=h.read().strip()
+    except OSError: p=''
+    if p==str(os.getpid()): return True
+    if p.isdigit() and here(p): return False
+    sign(); return True
+if box:
+    for g in (signal.SIGTERM,signal.SIGINT,signal.SIGHUP): signal.signal(g,quit)
+    try: os.mkdir(box,0o700)
+    except OSError: pass
+    try: os.chmod(box,0o700)
+    except OSError: pass
+    for x in ls():
+        m=re.match(r'(\d+)-\d+\.',x)
+        if m and not here(m[1]): rm(box+'/'+x)
+    sign()
+def post():
+    for x in ls() if mine() else ():
+        m=re.match(r'(\d+-\d+)\.ask$',x)
+        if not m or m[1] in ASK: continue
+        i=m[1]; got=box+'/'+i+'.got'
+        try: w=os.open(box+'/'+i+'.say',os.O_WRONLY|os.O_NONBLOCK)
+        except OSError: continue
+        try:
+            fcntl.fcntl(w,fcntl.F_SETFL,fcntl.fcntl(w,fcntl.F_GETFL)&~os.O_NONBLOCK); os.rename(box+'/'+x,got)
+            with open(got,'rb') as h: t=h.read(60001); at=int(os.fstat(h.fileno()).st_mtime*1000)
+        except OSError: os.close(w); continue
+        tp=re.search(rb'"transcript_path":"([^"]*)"',t); ASK[i]=dict(w=w,t=time.time(),b=b'"tool_name":"Bash"' in t,f=tp[1].decode('utf-8','replace') if tp else ''); rm(got); w1=0 if len(t)>60000 else 1; O.write(b'K\t%s\t%d\t%d\t%s\n'%(b(i),w1,at,cut(t,60000).rstrip(b' ')))
+    for i in sorted(ASK):
+        try:
+            with open(box+'/'+i+'.do','rb') as h: t=h.read()
+        except OSError: t=None
+        if t is not None:
+            if not t.endswith(b'\n'): continue
+            rm(box+'/'+i+'.do'); w=ASK.pop(i)['w']; ok=1 if t.strip() else 0
+            if ok:
+                try:
+                    n=0
+                    while n<len(t): n+=os.write(w,t[n:])
+                except OSError: ok=0
+            os.close(w); O.write(b'k\t%s\t%d\n'%(b(i),ok))
+        elif not here(i.split('-')[0]):
+            os.close(ASK.pop(i)['w']); rm(box+'/'+i+'.say'); O.write(b'k\t%s\t0\n'%b(i))
+# 老版本的Claude Code不记“开始跑了”那一行：你在终端里点了Yes，只能看它名下是不是新起了一条命令。等久了就看得稀一点
+def kids(k):
+    L=[i for i in sorted(ASK) if ASK[i]['b'] and not F.get(ASK[i]['f'],{}).get('cs') and ('s' not in ASK[i] or k and k%(10 if time.time()-ASK[i]['t']>600 else 2)==0)]
+    if not L: return
+    try: out=subprocess.run(['/bin/ps','-axo','pid=,ppid=,args='],stdout=subprocess.PIPE,stderr=subprocess.DEVNULL).stdout
+    except OSError: return
+    P={}
+    for l in out.split(b'\n'):
+        m=re.match(rb'\s*(\d+)\s+(\d+)\s+(.*)',l)
+        if m: P[int(m[1])]=(int(m[2]),m[3])
+    for i in L:
+        c=P.get(int(i.split('-')[0]),(0,))[0]
+        if not c: continue
+        old=ASK[i].get('s'); n=set()
+        for q in sorted(P,key=str):
+            if P[q][0]!=c or b'shell-snapshots' not in P[q][1]: continue
+            n.add(q)
+            if old is not None and q not in old: O.write(b'p\t%s\t%s\n'%(b(i),cut(P[q][1],3000)))
+        ASK[i]['s']=n
 k=0; hot=0; pp=os.getppid()
 while True:
-    time.sleep(1.0)
-    if os.getppid()!=pp: sys.exit(0)
+    if box and ASK:
+        for _ in range(4): time.sleep(0.25); post(); O.flush()
+        kids(k)
+    else:
+        time.sleep(1.0)
+        if box: post(); kids(0)
+    if os.getppid()!=pp: quit()
     k+=1; now=time.time()
     for f in list(F.values()):
         if now-f['seen']>3*86400 or (now-f['seen']>3600 and k%6): continue

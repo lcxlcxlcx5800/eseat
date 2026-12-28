@@ -16,8 +16,35 @@ stop() {
   pkill -9 -x eseat 2>/dev/null || true
 }
 
+# 在Claude Code的设置里加过钩子的，一起撤走，别的原样留着。撤不掉也不碍事：没了ask.sh，那一行什么也不做
+unhook() {
+  rm -f "$HOME/Library/Application Support/eseat/ask.sh"
+  f="$HOME/.claude/settings.json"
+  { [ -f "$f" ] && grep -q 'eseat/ask\.sh' "$f"; } || return 0
+  if /usr/bin/osascript -l JavaScript - "$f" >/dev/null 2>&1 <<'JS'
+function run(argv) {
+  ObjC.import('Foundation')
+  const f = $(argv[0]).stringByResolvingSymlinksInPath,
+    raw = $.NSString.stringWithContentsOfFileEncodingError(f, 4, null).js,
+    o = JSON.parse(raw),
+    mine = (h) => /eseat\/ask\.sh/.test((h && h.command) || '')
+  let L = o.hooks.PermissionRequest
+  L = L.map((g) => (Array.isArray(g.hooks) ? Object.assign({}, g, { hooks: g.hooks.filter((h) => !mine(h)) }) : g))
+  L = L.filter((g) => !Array.isArray(g.hooks) || g.hooks.length)
+  if (L.length) o.hooks.PermissionRequest = L
+  else delete o.hooks.PermissionRequest
+  if (!Object.keys(o.hooks).length) delete o.hooks
+  const pad = (/^\s*\{\s*\n([ \t]+)/.exec(raw) || [])[1] || 2
+  if (!$(JSON.stringify(o, null, pad) + '\n').writeToFileAtomicallyEncodingError(f, false, 4, null)) throw new Error('写不进')
+}
+JS
+  then say "Claude Code设置里的那条钩子也撤走了。"
+  else say "Claude Code设置里还留着一条钩子（$f里带eseat/ask.sh的那一行），它已经不起作用，想删就手动删掉。"; fi
+}
+
 remove() {
   stop
+  unhook
   for d in /Applications "$HOME/Applications"; do
     if [ -d "$d/$NAME" ]; then rm -rf "${d:?}/$NAME"; say "已经从${d}删掉。"; fi
   done

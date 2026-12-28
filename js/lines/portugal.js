@@ -436,6 +436,7 @@ function sign(g, W, H, C) {
 export default {
   id: 'portugal',
   name: '葡萄牙',
+  wait: [1.0, 0.76, 0.12], // 白天那盏“候”灯也点着，瓷砖上的黄
   route: '杜罗河线',
   art: '蓝瓷砖',
   base: 'art/portugal/',

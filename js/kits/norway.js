@@ -5,6 +5,8 @@ const RED = '#ad262c',
 export default {
   id: 'norway',
   cord: '#b3282e',
+  // 圈选用的笔：刻刀，一刀一个尖核
+  brush: { color: '#b3282e', night: '#ff625c', w: 3.7, cut: 11, turn: 360, wob: 0.02, out: 0, vary: 0 },
   css: wares({
     zhu: '#b3282e',
     cloth: 'url(art/norway/cloth.webp)',
@@ -38,7 +40,7 @@ export default {
     'shi-trail': '#76593a',
     'shi-line': 'rgba(122,74,34,.6)',
     'shi-pen': '#1f3a66',
-    'shi-ph': '#94754f',
+    'shi-ph': '#735b3d',
     rod: 'linear-gradient(90deg, #5d3816, #dcb27a 30%, #a87440 62%, #4b2c10)',
     rodcap: 'linear-gradient(#cf3f42, #7d171c)',
   }),

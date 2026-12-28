@@ -981,7 +981,13 @@ export class Scene {
     this.dec = (v * v) / (2 * (d - 2));
     this.mode = 'brake';
     this.sig = this._it('sig', this.at(this.lx, 10.5, this.goal), 10.5, { y: HC - 3.9, st: 1, nf: 1, ac: 4 });
-    this.lan = this._it('lan', this.sig.x + 0.74, 10.49, { y: HC - 3.9 + 3.54, st: 1, nf: 1, ac: 5 });
+    this.lan = this._it('lan', this.sig.x + 0.74, 10.49, {
+      y: HC - 3.9 + 3.54,
+      st: 1,
+      nf: 1,
+      ac: 5,
+      tint: this.line?.wait,
+    });
     this.ev.push(this.sig, this.lan);
     this.wait = 0;
   } // 红灯：路边一盏写着“候”的红灯笼
@@ -1567,7 +1573,7 @@ export class Scene {
         let k = on;
         if (o.hs === 2 && o.born > -50) k = ss(0.1, 0.24, px);
         li = k * mix(0.2, 1, N) * (o.hs === 2 ? 1.12 : 0.95);
-      } else li = o.li * mix(0.55, 1, N);
+      } else li = o.li * mix(o === this.lan && this.line?.wait ? 1 : 0.55, 1, N); // “候”那盏灯白天也点着
       const tc = o.tint || lamp;
       let rot = 0,
         ox = 0;
@@ -1659,7 +1665,7 @@ export class Scene {
       } // 白天看不出灯，就升一缕炊烟
       if (o === this.lan) {
         const g = 0.9 + 0.1 * Math.sin(this.t * 1.7) * Math.sin(this.t * 0.9 + 1),
-          q = 0.3 + 0.7 * N,
+          q = mix(this.line?.wait ? 0.52 : 0.3, 1, N),
           X0 = dx + ox * 0.5,
           Y0 = o.y + 0.96;
         put(X0, o.z - 0.02, Y0 - 0.62, 1.24, 1.24, null, 0, 3, 0, 1, 0.46, 0.18, 0.62 * g * q, 1, 0, 0, 0);

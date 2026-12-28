@@ -143,7 +143,9 @@ if (!only) {
   await p.waitForFunction(() => window.eseat.here === 'portugal' && !document.querySelector('.bore'), null, {
     timeout: 60e3,
   });
-  assert.equal(await p.evaluate(() => document.querySelectorAll('#glass canvas').length), 1);
+  // 换来换去，画布还是那一张；朱笔那一层没在问的时候是空的
+  assert.equal(await p.evaluate(() => document.querySelectorAll('#glass canvas:not(.bi)').length), 1);
+  assert.equal(await p.evaluate(() => document.querySelector('#glass .bi').width), 0);
   assert.equal(await p.evaluate(() => localStorage.getItem('eseat.line')), '"portugal"');
   // 立轴展着的时候换线：中国那两句诗不能留在葡萄牙的画上
   await p.evaluate(() => {
@@ -207,7 +209,7 @@ if (!only) {
     await q.evaluate(() => [
       window.eseat.here,
       document.documentElement.dataset.line,
-      document.querySelectorAll('#glass canvas').length,
+      document.querySelectorAll('#glass canvas:not(.bi)').length,
       window.eseat.scene.gl.isContextLost(),
     ]),
     ['swiss', 'swiss', 1, false],
@@ -238,7 +240,7 @@ if (!only) {
     null,
     { timeout: 60e3 },
   );
-  assert.equal(await q.evaluate(() => document.querySelectorAll('#glass canvas').length), 1);
+  assert.equal(await q.evaluate(() => document.querySelectorAll('#glass canvas:not(.bi)').length), 1);
 }
 await b.close();
 console.log('七条线通过');

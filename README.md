@@ -126,11 +126,19 @@ E席是Mac上的一扇车窗：开在桌面上，挂在屏幕顶上，铺满整�
 <br>
 <h4><img src="readme/slip-tags.svg" alt="名签"></h4>
 
-<img src="readme/tags.webp" width="100%" alt="全屏开着编辑器，屏幕顶上挂着一幅立轴，题签是“给接口补测试”：画里雪夜小站，有人撑着红伞在路灯下等；画下一张洒金纸，写着“补了31个测试，有两个接口的返回和文档对不上，按哪边改？”。鼠标点到纸上，写下“按文档那边改”，回车，盖上一枚“寄”字朱印，立轴卷上去，顶上只剩一小截红流苏。接着写代码；过一会儿，一张名签从顶上垂下来晃了晃，签尾盖着“到”，鼠标停上去，立轴又展开了">
+<img src="readme/tags.webp" width="100%" alt="全屏开着编辑器，屏幕顶上挂着一幅立轴，题签是“给接口补测试”：画里雪夜小站，亮着一盏写着“候”的红灯笼；画下一张洒金纸，写着“有两个接口的返回和文档对不上，按哪边改？”，下面三条：按文档，按接口，两边都留。朱笔的笔尖跟着鼠标从第三条滑到第一条，点下去绕成一个圈，盖上“寄”，立轴卷上去，顶上只剩一小截红流苏。接着写代码；过一会儿，一张名签从顶上垂下来晃了晃，鼠标停上去，另一幅立轴展开：要跑一条命令，清掉旧的构建，重新打包，框里摆着原样的命令。点下去，一方“准”印落在命令上，立轴又卷了上去">
 
 挂在屏幕顶上，全屏写代码的时候也在。平时只露一小截流苏；哪一趟跑完了、有事问你，哪张签才垂下来。
 
 停在签上，展开一幅立轴：上面是那趟车的窗外，下面是它留的话。点一下，就在纸上写回话，回车寄出去，它自己卷起来，你接着写代码。流苏往下拽，请勿打扰；往旁边拖，挪个地方。
+
+**它问你选哪个，就在纸上圈。** 选项一条条写好了，朱笔跟着鼠标走，点下去绕成一个圈，盖上“寄”，车接着开。几条都要，就都圈上；都不合适，就自己写一句。
+
+**它要跑命令，就盖“准”。** 命令原样摆在纸上，一个字不少，没看到底盖不下去。盖“不准”也行，可以写上怎么改，它照着接着做。
+
+<img src="readme/pens.webp" width="100%" alt="七幅小立轴并排，每条线一幅，各裱着当地的料子。上面一个数字，用那条线自己的笔圈上；下面盖着那条线自己的印“准”。日本是带飞白的朱墨，方印；中国是蘸足的朱砂，圆角的石印；瑞士是石版印的正圆，一颗红心；挪威是一刀一刀刻的尖核，八角星；法国是绕了两圈的蜡笔，火漆；葡萄牙是青花，一块花砖；美国是丝网印的圆，国家公园的圆戳">
+
+每条线有自己的一支笔、一方印。头一回点，它会先问你：要在这儿替你答，得往Claude Code的设置里加一条钩子。加不加都行；加了，它自己窗口里的框也照常在，哪边先答算哪边的。眼下只有Claude Code能这样答，Codex和Antigravity还得点一下画，过去选。
 
 <br>
 <h4><img src="readme/slip-desk.svg" alt="桌面"></h4>
@@ -233,6 +241,10 @@ E席是Mac上的一扇车窗：开在桌面上，挂在屏幕顶上，铺满整�
 <td valign="top"><img src="readme/back.webp" alt="法国的薰衣草田，往回拖到十六点零八分，云上写着：改了checkout.test.ts"><br><b>往回拖</b><br>两指横划，风景倒着走。改过的文件、跑过的命令、出过的错，按先后一处处回来。用鼠标的，按住⇧滚滚轮。</td>
 </tr>
 <tr>
+<td valign="top"><img src="readme/pick.webp" alt="日本，雪夜的小站，路边一盏写着“候”的红灯笼。一朵云从右边伸进来，题着：第三方登录的按钮，放在哪儿？下面三条，表单下面，表单上面，单独一页，第二条的序号上圈了一笔朱红"><br><b>它问你，就圈一条</b><br>停下来问你选哪个的时候，选项一条条题在云上。点一条，朱笔绕着序号画一圈，整朵云化成光点寄过去，车接着开。也可以按数字键，或者自己写一句。</td>
+<td valign="top"><img src="readme/nod.webp" alt="中国，竹帘裱的立轴，宣纸上写着：要跑一条命令，清掉旧的构建，重新打包。框里是原样的命令，上面斜斜盖着一方朱砂印“准”，纸脚是青绿的山"><br><b>等你点头，就盖“准”</b><br>要跑命令、改文件，立轴上原样摆着，看完了盖“准”，它就去跑；盖“不准”，它就停下，等你说怎么改。这两样要先加一条钩子，头一回点的时候它会问你。</td>
+</tr>
+<tr>
 <td valign="top"><img src="readme/shade.webp" alt="挪威，冬天的峡湾，顶上的毛线帘子拉下来一截，红底织着驯鹿和杉树"><br><b>拉下帘子</b><br>勿扰。顶上垂着一根坠子，往下一拽，帘子就放下来：画面停住，铃声和通知也不响。</td>
 <td valign="top"><img src="readme/rest.webp" alt="美国，百衲被做的帘子全放下来，正中挂着一张行李牌：请勿打扰，底下一行小字：点一下，帘子收上去"><br><b>收起帘子</b><br>放下以后，帘上挂着“请勿打扰”。点一下就收上去，车接着开。</td>
 </tr>
@@ -271,7 +283,7 @@ curl -fsSL https://raw.githubusercontent.com/lcxlcxlcx5800/eseat/main/install.sh
 把E席装到这台Mac上，照这里说的做：https://github.com/lcxlcxlcx5800/eseat/blob/main/AGENTS.md
 ```
 
-要macOS 13或更新的系统，小组件要14以上；在15、26、27上试过。Apple芯片和Intel都能跑。车窗和名签占两百兆上下的内存，整张桌面不到四百兆，看不见的时候还会再放掉一些。以前从Claude里装过E席的，把那一扇退掉，不然两扇一起响铃。
+要macOS 13或更新的系统，小组件要14以上；在15、26、27上试过。Apple芯片和Intel都能跑。名签平时占一百多兆内存，车窗、展开的立轴两百兆上下，整张桌面三百多兆，看不见的时候还会再放掉一些。以前从Claude里装过E席的，把那一扇退掉，不然两扇一起响铃。
 
 <details>
 <summary>自己编译</summary>
@@ -328,14 +340,18 @@ curl -fsSL https://raw.githubusercontent.com/lcxlcxlcx5800/eseat/main/install.sh
 
 画卷留在`~/Library/Application Support/eseat`，不想要了就把这个文件夹也删掉。
 
+往Claude Code里加过钩子的，用上面这行命令会一起撤走；要是用拖的，先在设置里关掉“在立轴上直接答”。忘了也不碍事，那条钩子找不到E席，立刻就退出。
+
 </details>
 <br>
 
-**只读，不联网。** 它读这台Mac上的`~/.claude/projects`、`~/.codex/sessions`和`~/.gemini/antigravity*`，不改设置，不装hooks。它自己只写两处：`~/Library/Application Support/eseat`里的画卷记录、到站旋律和小组件的画，和你点“存成图”时的`~/Pictures/E席`。
+**只读，不联网。** 它读这台Mac上的`~/.claude/projects`、`~/.codex/sessions`和`~/.gemini/antigravity*`，别人的东西一概不改。它自己只写两处：`~/Library/Application Support/eseat`里的画卷记录、到站旋律和小组件的画，和你点“存成图”时的`~/Pictures/E席`。
+
+**只有你点了“加上”，才动一处设置。** 往`~/.claude/settings.json`里添一条[PermissionRequest钩子](https://code.claude.com/docs/en/hooks)，好把你圈的、盖的递给Claude Code。一问一答只在这台Mac上走，不留底；E席没开、没人看着的任务、子代理来问的，钩子都立刻让开，不耽误事。在设置里关掉“在立轴上直接答”就撤走，卸载时也会一起撤。
 
 **接进快捷指令。** `eseat://shade/down`落帘，`eseat://shade/up`收帘，`eseat://session/会话号`翻到那一趟，`eseat://line/norway`换到挪威，`eseat://season/spring`留在春天（`auto`是跟着日子走）。在快捷指令里用“打开URL”，就能让它跟着专注模式一起安静。
 
-**有一处看不出来。** 弹窗里等你批准的那一下，日志里不写，窗外会一直像在跑。
+**有一处要接上才看得出来。** 弹窗里等你批准的那一下，日志里不写，窗外会一直像在跑。加了上面那条钩子，Claude Code一等你点头，车就停下来；子代理来问的，还有Codex，还看不出来。
 
 <br>
 <h3 id="inside"><picture><source media="(prefers-color-scheme: dark)" srcset="readme/inside-dark.svg"><img src="readme/inside-light.svg" alt="仓库里有什么"></picture></h3>
@@ -358,6 +374,8 @@ curl -fsSL https://raw.githubusercontent.com/lcxlcxlcx5800/eseat/main/install.sh
 | `js/conductor.js` | 列车长：会话里发生什么，窗外就发生什么 |
 | `js/slips.js`、`js/tags.js` | 名签：纸、红绳、竖写的名字、朱印，和挂在屏幕顶上的那一排 |
 | `js/hang.js`、`js/scroll.js`、`js/poem.js` | 点开签的立轴，一趟一幅的横卷，停下来题在天上的诗 |
+| `js/ask.js`、`js/pick.js` | 它问、你答：挂在Claude Code上的那段钩子，纸上的选项和“准”“不准” |
+| `js/ring.js`、`js/ink.js` | 圈选的那一笔：笔锋、飞白、刻痕、网点，每条线一支笔 |
 | `js/sessions.js`、`js/helper.js`、`js/stubs.js` | 读Claude Code、Codex和Antigravity的日志，认出每个会话在做什么；跑过的每一趟压成一张存根，展开横卷时才取出来 |
 | `js/desk.js` | 窗口、权限、菜单栏、快捷键，跳到Orca或终端 |
 | `js/words.js` | 窗上所有的话 |

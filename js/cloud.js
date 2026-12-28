@@ -134,6 +134,33 @@ export class Cloud {
   lines(l) {
     return this._wrap(l).length;
   }
+  // 一行一行都摆得下，一个字不省吗
+  whole(L, top = 30) {
+    const max = this.w - 2 * this.M - 26 * this.k,
+      set = L.flatMap((l) => this._wrap(l));
+    return (
+      set.length < ROWS - 1 &&
+      set.every((l) => this._fit(l, max).t === l.t) &&
+      top * this.k + set.reduce((a, l) => a + (l.z * 0.5 + 7.4) * this.k * 1.84, 0) < this.h - 8 * this.k
+    );
+  }
+  // 指着的是第几条选项
+  which(x, y) {
+    if (!this.want) return -1;
+    for (const r of this.rows) {
+      if (r.opt === undefined || r.out0 || Math.abs(y - r.y) > r.r * 0.92) continue;
+      const m = this.M + r.w + 22 * this.k;
+      if (this.side === 'r' ? x > this.w - m : x < m) return r.opt;
+    }
+    return -1;
+  }
+  // 每条选项打头那个字的中心
+  get heads() {
+    return this.rows
+      .filter((r) => r.opt !== undefined && !r.out0)
+      .sort((a, b) => a.opt - b.opt)
+      .map((r) => [(this.side === 'r' ? this.w - this.M - r.w : this.M) + r.fs * 0.5, r.y]);
+  }
   // 一句话太长就分两行：断在标点后面，两行尽量一样长
   _wrap(l) {
     const { k, w } = this,
@@ -249,11 +276,14 @@ export class Cloud {
       return q;
     });
     if (o.foot !== undefined) for (const q of set) q.y += this.h - o.foot * k - y; // 贴着下沿摆
+    // 几条选项打头对齐
+    const wide = Math.max(0, ...set.map((q) => (q.opt === undefined ? 0 : q.w)));
+    for (const q of set) if (q.opt !== undefined) q.w = wide;
     for (const q of set) {
       const had = live.find((r) => r.id === q.id && !r.taken);
       if (had) {
         had.taken = true;
-        Object.assign(had, { y: q.y, r: q.r, i: q.i, a: q.a });
+        Object.assign(had, { y: q.y, r: q.r, i: q.i, a: q.a, w: q.w, opt: q.opt });
         continue;
       }
       const was = !wake && live.find((r) => !r.taken && r.ink === undefined && r.i === q.i && r.z === q.z),
@@ -300,7 +330,7 @@ export class Cloud {
     const { k } = this,
       M = this.M;
     set.forEach((q, i) => {
-      const to = M + q.w + q.r * 1.35,
+      const to = M + q.w + q.r * (q.opt === undefined ? 1.35 : 2.1), // 选项打头要留出画圈的地方
         b = this.bars[i];
       if (b) Object.assign(b, { to, ty: q.y, tr: q.r, end: false });
       else this.bars[i] = { x: -40 * k, v: 0, y: q.y, r: q.r, to, ty: q.y, tr: q.r, d: 0.05 * i, s: i * 1.7 };
@@ -459,6 +489,7 @@ export class Cloud {
     for (const r of this.rows) {
       r.yy = r.yy === undefined ? r.y : r.yy + (r.y - r.yy) * (1 - Math.exp(-dt * 11));
       if (r.dx) r.dx = Math.abs(r.dx) < 0.05 ? 0 : r.dx * Math.exp(-dt * 11);
+      r.aa = r.aa === undefined ? r.a : r.aa + (r.a - r.aa) * (1 - Math.exp(-dt * 13));
     }
     this.rows = this.rows.filter((r) => !r.out0 || this.t - r.out0 < 0.62);
     if (!this.want && this.go >= 1 && this.bars.length) {
@@ -558,7 +589,7 @@ export class Cloud {
       g: [
         this.calm ? 9 : this.t - r.t0,
         r.out0 ? clamp((this.t - r.out0) / 0.6) : 0,
-        r.a * (1 - ss(0.35, 1, this.go)),
+        (r.aa ?? r.a) * (1 - ss(0.35, 1, this.go)),
         r.fs * px,
       ],
     };

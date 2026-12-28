@@ -488,6 +488,7 @@ function sign(g, W, H, C) {
 export default {
   id: 'france',
   name: '法国',
+  wait: [1.0, 0.66, 0.16], // 白天那盏“候”灯也点着，琥珀色
   route: '普罗旺斯',
   art: '厚油彩',
   base: 'art/france/',

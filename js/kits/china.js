@@ -28,6 +28,8 @@ const PEBBLE = [
 export default {
   id: 'china',
   cord: '#a8351f',
+  // 圈选用的笔：蘸足了朱砂，厚，少飞白
+  brush: { color: RED, night: '#ff7350', w: 3.5, dry: 0.4, head: 0.62, vary: 0.62, fade: 0.12, hair: 14 },
   css: wares({
     zhu: RED,
     cloth: 'url(art/china/cloth.webp)',
@@ -64,10 +66,10 @@ export default {
     shi: '#f5f1e5',
     'shi-ink': INK,
     'shi-when': '#a8321d',
-    'shi-trail': '#6b726f',
+    'shi-trail': '#666d6a',
     'shi-line': 'rgba(70,104,112,.42)',
     'shi-pen': '#205272',
-    'shi-ph': '#8f938a',
+    'shi-ph': '#6a6e66',
     rod: 'linear-gradient(90deg, #1f150a, #8b6d44 30%, #4a3720 62%, #171007)',
     rodcap: 'linear-gradient(90deg, #a9c4b8, #eef4ee 40%, #8fb0a3)',
   }),

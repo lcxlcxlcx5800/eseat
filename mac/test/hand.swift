@@ -112,6 +112,12 @@ case "drag":
   go(at(3), .leftMouseDragged, 420)
   usleep(60000)
   post(.leftMouseUp, at(3))
+case "down": // 按住不放，拖，再松开：中间可以停一停
+  go(at(1))
+  usleep(60000)
+  post(.leftMouseDown, at(1))
+case "pull": go(at(1), .leftMouseDragged, 300)
+case "up": post(.leftMouseUp, at(1))
 case "wheel":
   let e = CGEvent(
     scrollWheelEvent2Source: src, units: .pixel, wheelCount: 2, wheel1: Int32(a[2])!, wheel2: Int32(a[1])!, wheel3: 0)!

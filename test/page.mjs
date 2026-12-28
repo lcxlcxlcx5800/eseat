@@ -56,6 +56,26 @@ assert.equal(
   '回了一句，那趟车就开走',
 );
 console.log('名签', q[2]);
+// 问你选哪个的那一趟：圈一条就答过去了
+await p.waitForFunction(() =>
+  [...eseat.tags.it.values()].some((i) => i.at === 'full' && i.d > 0.97 && i.s.state === 'ask'),
+);
+q = await p.evaluate(() => {
+  const i = [...eseat.tags.it.values()].find((i) => i.at === 'full' && i.s.state === 'ask'),
+    r = i.el.getBoundingClientRect();
+  return [r.x + r.width / 2, r.y + r.height / 2, i.s.title];
+});
+await p.mouse.click(q[0], q[1]);
+await p.waitForFunction('eseat.hang.up && eseat.hang.o > .98', null, { timeout: 15000 });
+await p.waitForTimeout(600);
+await p.locator('#zhou .tiao >> nth=1').click();
+await p.waitForFunction('!eseat.hang.up && !eseat.hang.s', null, { timeout: 15000 });
+assert.equal(
+  await p.evaluate((t) => eseat.con.sessions.find((s) => s.title === t).state, q[2]),
+  'run',
+  '圈了一条，那趟车就开走',
+);
+console.log('圈了一条', q[2]);
 // 桌面
 await p.locator('#where [data-f=desk]').click();
 await p.waitForFunction(() => {

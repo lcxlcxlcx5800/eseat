@@ -7,7 +7,9 @@ const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x)),
   Z = 1.24, // 签在屏幕上比画里略大
   GAP = 11,
   TAS = { w: 26, h: 31, tip: 15 }, // 流苏：全长，平时露出来多少
-  PEEK = 25; // 看过的签缩上去，只留签尾那方印
+  PEEK = 25, // 看过的签缩上去，只留签尾那方印
+  // 独立版的窗口：流苏那一点左边留多宽、右边留多宽，至少这么多，再按这一格取整
+  SIDE = { l: 390, r: 200, step: 40, air: 46 };
 export class Tags {
   constructor(o) {
     Object.assign(this, { k: 1, mb: 0, on: false }, o);
@@ -18,7 +20,7 @@ export class Tags {
     this.eye = null; // 指着它的时候，鼠标在屏幕上的位置
     this.nap = false; // 帘子放下了
     this.t = { x: 0, vx: 0, tx: 0, y: TAS.tip, vy: 0, ty: TAS.tip, a: 0, va: 0, pull: 0 };
-    this.size = { w: 0, h: 0 };
+    this.size = { w: 0, h: 0, l: 0, r: 0 };
     this._bind();
   }
   // 收起来以后鼠标还停在原地，就不算又指上来；挪开十来个像素再说
@@ -129,12 +131,22 @@ export class Tags {
     this.wv = setTimeout(() => !this.near && this._over(false), ms);
   }
   // 流苏旁边垂下一张字条，过一会儿自己收上去。左边放不下，就挂到最后一张签的右边
+  // 和签一样竖着写，一句一行，窄窄一条，不去压别人窗口的标题栏
   memo(t, ms = 7000) {
     const m = this.slip,
       k = this.k;
+    this.late = '';
+    if (this.hang.up) return void (this.late = t); // 立轴正展开着，等它收了再说
     clearTimeout(this.mt);
-    m.textContent = t;
+    this.told = { t, at: T() };
+    m.replaceChildren(
+      ...t
+        .split(/[，。]/)
+        .filter(Boolean)
+        .map((x) => Object.assign(document.createElement('span'), { textContent: x })),
+    );
     m.hidden = false;
+    this.sync(); // 窗口先留够高
     // 等一下再量：整排正要垂下来，流苏还会往旁边让
     this.mt = setTimeout(() => {
       const left = this.t.tx - 24 * k,
@@ -143,11 +155,24 @@ export class Tags {
       m.style.right = fit ? `${-left}px` : '';
       m.style.left = fit ? '' : `${Math.max(this.t.tx, ...ends) + 22 * k}px`;
       m.classList.add('on');
-      this.mt = setTimeout(() => {
-        m.classList.remove('on');
-        this.mt = setTimeout(() => (m.hidden = true), 700);
-      }, ms);
+      this.mt = setTimeout(() => this._lift(), ms);
     }, 160);
+  }
+  _lift() {
+    this.told = null;
+    clearTimeout(this.mt);
+    this.slip.classList.remove('on');
+    this.mt = setTimeout(() => {
+      this.slip.hidden = true;
+      this.sync();
+    }, 700);
+  }
+  // 立轴一展开，字条就让开，不然两样叠在一起。才垂下来没几秒的，等立轴收了再说一遍
+  _yield() {
+    if (this.hang.up && this.told) {
+      if (T() - this.told.at < 4500) this.late = this.told.t;
+      this._lift();
+    } else if (this.late && !this.hang.up && !this.hang.s) this.memo(this.late, 5000);
   }
   // ── 该挂哪几张 ──
   _list(now) {
@@ -175,9 +200,11 @@ export class Tags {
   }
   sync(now = Date.now()) {
     if (!this.on) return;
+    this._yield();
     const L = this._list(now),
       fresh = [];
-    this.paint.set(L.map((q) => q.s));
+    this.row = L.map((q) => q.s);
+    this.paint.set(this.row);
     for (const { s, at } of L) {
       const q = this.paint.at.get(s);
       if (!q) continue;
@@ -247,6 +274,13 @@ export class Tags {
     this.rack.append(el);
     return i;
   }
+  // 摘下来：画布当场还掉，不等浏览器哪天想起来收拾
+  _drop(i) {
+    i.el.remove();
+    i.cv.width = i.cv.height = 0;
+    this.it.delete(i.s);
+    if (this.hold?.i === i) this.hold = null;
+  }
   _draw(i) {
     const n = 3,
       { q, cv } = i,
@@ -305,23 +339,56 @@ export class Tags {
     });
     for (const i of this.it.values()) if (i.at === 'hide') i.td = 0;
     this.t.ty = this.over || this.nap ? TAS.h : this.tuck ? 0 : TAS.tip;
-    // 要多大的窗口
-    const edge =
-        Math.max(...[this.t.tx, ...A.map((i) => i.tx)].map((x, n) => Math.abs(x) + W[n] / 2), 20) + 20 * this.k,
+    // 要多大的窗口，流苏旁边挂着字条的，连它一起算
+    const m = this.slip.hidden ? null : this.slip,
+      side = (d) =>
+        Math.max(
+          ...[this.t.tx, ...A.map((i) => i.tx)].map((x, n) => x * d + W[n] / 2),
+          m ? Math.abs(this.t.tx) + 24 * this.k + m.offsetWidth : 0,
+          20,
+        ),
       h =
         o >= 0
-          ? BOX.h * this.hang.k + 46
+          ? (this.hang.box || BOX.h) * this.hang.k + 46
           : A.some((i) => i.at === 'full') || this.over
             ? CELL.h * Z * this.k + 26
             : 52 * this.k;
-    this.need = { w: Math.ceil(edge) * 2, h: Math.ceil(h + this.mb) };
-    if (this.need.w > this.size.w || this.need.h > this.size.h)
-      this.fits = this._size({ w: Math.max(this.need.w, this.size.w), h: Math.max(this.need.h, this.size.h) });
+    // 立轴一展开，鼠标多半要进来，整排会跟着全垂下来。先照那时候留够宽，省得刚展开、正要点，窗口又变一回
+    const full = (d) => {
+        if (o < 0) return 0;
+        const row = [...this.it.values()].filter((i) => i.q),
+          n = row.indexOf(A[o]),
+          more = this.row.filter((s) => !this.it.has(s)).map((s) => this.paint.at.get(s)), // 还没做出来的，会接在最右
+          near = d < 0 ? row.slice(0, n) : [...row.slice(n + 1), ...more];
+        return near.reduce(
+          (w, i) => w + ((i?.w || 0) * Z + GAP) * this.k,
+          A[o].tx * d + wide(A[o]) / 2 + (d < 0 ? TAS.w * this.k : 0),
+        );
+      },
+      L = Math.max(side(-1), full(-1)),
+      R = Math.max(side(1), full(1)),
+      // 网页按窗口的大小占内存，所以够用就行。独立版里左边那一截轻易不动：左边一动，窗口的原点就挪，签会跟着闪一下
+      span = (v, k) => Math.ceil((Math.max(v + SIDE.air * this.k, SIDE[k] * this.k) + 1) / SIDE.step) * SIDE.step;
+    this.need = {
+      w: Math.ceil(Math.max(L, R) + 20 * this.k) * 2,
+      h: Math.ceil(Math.max(h, m ? m.offsetHeight + 34 * this.k : 0) + this.mb),
+      l: span(L, 'l'),
+      r: span(R, 'r'),
+    };
+    const S = this.size,
+      N = this.need,
+      all = this.sides ? ['l', 'r', 'h'] : ['w', 'h'];
+    if (all.some((k) => N[k] > S[k])) {
+      const z = { ...N };
+      for (const k in z) z[k] = Math.max(z[k], S[k]);
+      this.fits = this._size(z);
+    }
   }
   async _size(z) {
     clearTimeout(this.st);
+    this.due = '';
     this.size = z;
-    await this.grow?.(z.w, z.h);
+    await this.grow?.(z);
   }
   // 立轴展开之前，先等窗口长够
   async room() {
@@ -366,8 +433,7 @@ export class Tags {
       i.a += i.va * dt;
       e = Math.max(e, Math.abs(i.a) * 2 + Math.abs(i.va) * 0.2);
       if (i.d < 0.004 && i.td === 0 && i.at === 'hide') {
-        i.el.remove();
-        this.it.delete(i.s);
+        this._drop(i);
         continue;
       }
       const H = (i.h * Z + 4) * this.k,
@@ -382,7 +448,11 @@ export class Tags {
     e = Math.max(e, Math.abs(s.a) * 2 + Math.abs(s.va) * 0.2, s.pull ? 1 : 0);
     const y = this.mb + (s.y + s.pull - TAS.h) * this.k;
     this.tas.style.transform = `translate3d(${s.x.toFixed(2)}px,${y.toFixed(2)}px,0) rotate(${(this.still ? 0 : s.a).toFixed(3)}deg)`;
-    if (this.heat && !(this.nf = ((this.nf || 0) + 1) % 7)) this.heat(this.rects());
+    // 哪儿接鼠标，按时间报，不按帧数报：机器慢的时候帧少，签落下来了也得马上点得着
+    if (this.heat && T() - (this.ht || 0) > 90) {
+      this.ht = T();
+      this.heat(this.rects());
+    }
     const o = [...this.it.values()].find((i) => i.at === 'open');
     if (o) this.hang.el.style.setProperty('--x', `${o.x.toFixed(2)}px`);
     return e > 0.12;
@@ -400,16 +470,27 @@ export class Tags {
     if (this.hang.up) add(this.hang.el, 12);
     return R;
   }
-  // 都停稳了，窗口再缩回去
+  // 都停稳了，窗口再缩回去：网页按窗口的大小占内存，展开过的立轴收了，那一大块要还。
+  // 平时一秒理好几遍，要的大小没变，就别把钟重新拨一遍，不然永远轮不到它。
+  // 立轴还展开着就不缩：正点着纸上的字，窗口一动，这一下就落空了
   _rest() {
-    clearTimeout(this.st);
-    if (!this.on) return;
+    if (!this.on) return clearTimeout(this.st);
     this.heat?.(this.rects());
-    const n = this.need;
-    if (n && (n.w < this.size.w || n.h < this.size.h))
-      this.st = setTimeout(() => {
-        if (!this.go && this.need === n && !(this.hang.o > 0.01 && !this.hang.up)) this._size(n);
-      }, 260);
+    // 要多大。左边那一截，有签挂着的时候不缩
+    const fit = () => ({ ...this.need, l: this.it.size ? Math.max(this.need.l, this.size.l) : this.need.l }),
+      name = (z) => (this.sides ? [z.l, z.r, z.h] : [z.w, z.h]).join('×'),
+      z = this.need && fit(),
+      idle = () => !this.hang.up && this.hang.o < 0.01,
+      key = z && idle() && name(z) !== name(this.size) ? name(z) : '';
+    if (key === this.due) return;
+    clearTimeout(this.st);
+    this.due = key;
+    if (!key) return;
+    this.st = setTimeout(() => {
+      this.due = '';
+      const m = fit();
+      if (!this.go && this.on && idle() && name(m) === key) this._size(m);
+    }, 260);
   }
   sway(v) {
     this.t.va += v;
@@ -417,11 +498,11 @@ export class Tags {
   }
   show(on) {
     this.on = on;
-    this.size = { w: 0, h: 0 };
+    this.size = { w: 0, h: 0, l: 0, r: 0 };
     if (!on) {
-      for (const i of this.it.values()) i.el.remove();
-      this.it.clear();
+      for (const i of [...this.it.values()]) this._drop(i);
       clearTimeout(this.st);
+      this.due = '';
       return;
     }
     this.sync();

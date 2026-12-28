@@ -12,12 +12,19 @@ export const dice = (s) => {
   let r = hash(s);
   return () => (r = (Math.imul(r, 1664525) + 1013904223) >>> 0) / 4294967296;
 };
-// 印章画成一小张图，给CSS用
-export function chop(k, w = 96, h = w) {
+// 印章画成一小张图，给CSS用。hollow：朱文，只留一圈边，字是红的
+export function chop(k, w = 96, h = w, hollow = 0) {
   const c = Object.assign(document.createElement('canvas'), { width: w, height: h }),
     g = c.getContext('2d', { willReadFrequently: true });
   g.scale(w / 24, w / 24);
   k.seal(g, 0, 0, 24, (24 * h) / w);
+  if (hollow) {
+    const z = 1 - hollow * 2;
+    g.globalCompositeOperation = 'destination-out';
+    g.translate(12 * (1 - z), 12 * (1 - z));
+    g.scale(z, z);
+    k.seal(g, 0, 0, 24, 24);
+  }
   return `url(${c.toDataURL()})`;
 }
 // 长卷的几样颜色，按时辰分
@@ -39,6 +46,7 @@ export function dress(line) {
       '--cord': k.cord,
       '--chop': chop(k),
       '--chop2': chop(k, 96, 176),
+      '--chop3': chop(k, 144, 144, 0.055),
       '--yinzi': k.sealInk,
       '--yz': k.sealFont || 0.76,
       '--yd': Math.max(0, -2 * (k.sealDrop || 0)),

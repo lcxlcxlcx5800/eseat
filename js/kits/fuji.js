@@ -15,6 +15,8 @@ export const gold = (g, W, H, R, n, a = 1) => {
 export default {
   id: '',
   cord: '#b5382a',
+  // 圈选用的笔：朱墨，写到后头出飞白
+  brush: { color: '#b8352a', night: '#ff6c50' },
   // 名签：head是第一个字离签头多远，foot是签尾留多少（不盖印、盖印），mark是来历那个字的高低
   slip: {
     w: [22, 36],

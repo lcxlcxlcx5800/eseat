@@ -156,7 +156,7 @@ const gist = (s, n = 96) => {
   return [...s].slice(0, n - 1).join('') + '…';
 };
 // 立轴上那张纸：什么时候，它说了什么，刚才做过什么
-export function letter(s, now, here) {
+export function letter(s, now, here, ask) {
   if (here) {
     const [when, body] = note(here);
     return { when, body, trail: '' };
@@ -181,6 +181,39 @@ export function letter(s, now, here) {
     ago = d < 60e3 ? '刚刚' : how(d) + '前';
   if (s.state === 'wait')
     return { when: d < 60e3 ? '刚到站' : `到了${how(d)}了`, body: gist(T.final) || '跑完了，没有留话。', trail: '' };
+  if (s.state === 'ask' && ask?.k?.kind === 'let') {
+    const { k, way, seen, deep } = ask;
+    return {
+      when: `${ago}停下来，等你点头`,
+      body: k.why ? `${k.title}：${k.why}` : k.title,
+      trail: [
+        ...k.marks,
+        way !== 'go' || k.long
+          ? (k.long ? '太长，没摆全。' : '') + '点上面的画，去那边定'
+          : deep && !seen
+            ? '往下看到底，才能盖准'
+            : '',
+      ]
+        .filter(Boolean)
+        .join('，'),
+    };
+  }
+  if (s.state === 'ask' && ask?.k) {
+    const { page, way, sheet } = ask,
+      { multi, opts } = sheet.q;
+    return {
+      when: page || `${ago}停下来问你`,
+      body: sheet.q.q,
+      trail:
+        way === 'there'
+          ? '点上面的画，去那边选'
+          : opts.some((o) => o.view)
+            ? '它还附了样子，点上面的画能看'
+            : multi
+              ? '可以圈几条，圈好了点右下角的印'
+              : '',
+    };
+  }
   if (s.state === 'ask')
     return { when: `${ago}停下来问你`, body: gist(s.now?.q) || '有几个选项等你挑。', trail: '点上面的画，去那边选' };
   if (s.state === 'err') return { when: `${ago}停在红灯前`, body: say(s, now)[1], trail: gist(s.err, 60) };

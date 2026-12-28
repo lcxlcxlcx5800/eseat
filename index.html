@@ -833,9 +833,23 @@
         inherits: true;
         initial-value: 608px;
       }
+      #eave {
+        --mb: 0px;
+        display: contents;
+      }
+      /* 有菜单栏时，签从它的下沿滑出来，不穿到菜单后面去。用这个盒子来裁：写成clip-path的话，网页会照整扇窗的大小再开几层，白占内存 */
+      html.app #eave {
+        display: block;
+        position: fixed;
+        z-index: 60;
+        inset: var(--mb) 0 0;
+        overflow: hidden;
+        overflow: clip;
+        pointer-events: none;
+      }
       #top {
         --k: 1;
-        --mb: 0px;
+        pointer-events: auto;
         position: fixed;
         z-index: 60;
         top: 0;
@@ -849,9 +863,9 @@
       #top.on {
         display: block;
       }
-      /* 有菜单栏时，签从它的下沿滑出来，不穿到菜单后面去 */
       html.app #top {
-        clip-path: inset(var(--mb) -6000px -6000px -6000px);
+        position: absolute;
+        top: calc(var(--mb) * -1);
       }
       #tas {
         position: absolute;
@@ -912,15 +926,17 @@
         opacity: 1;
         scale: 1;
       }
-      /* 流苏旁边临时垂下来的一张字条 */
+      /* 流苏旁边临时垂下来的一张字条，和签一样竖着写 */
       #memo {
         position: absolute;
         z-index: 1;
-        top: calc(var(--mb) + var(--k) * 9px);
+        top: calc(var(--mb) + var(--k) * 11px);
         margin: 0;
-        padding: 0 calc(var(--k) * 14px);
-        font: 400 calc(var(--k) * 15px) / calc(var(--k) * 30px) var(--zi);
-        letter-spacing: 0.05em;
+        padding: calc(var(--k) * 13px) calc(var(--k) * 8px) calc(var(--k) * 11px);
+        font: 400 calc(var(--k) * 15px) / calc(var(--k) * 24px) var(--zi);
+        letter-spacing: 0.08em;
+        writing-mode: vertical-rl;
+        text-orientation: upright;
         white-space: nowrap;
         color: #221c1a;
         background: linear-gradient(#f6ebcd, #e6d1a0);
@@ -934,6 +950,18 @@
       }
       #memo.on {
         translate: 0 0;
+      }
+      #memo::before {
+        content: '';
+        position: absolute;
+        left: calc(50% - 0.9px);
+        bottom: 100%;
+        width: 1.8px;
+        height: calc(var(--k) * 12px);
+        background: var(--cord, #b5322a);
+      }
+      #memo span {
+        display: block;
       }
       .tag {
         position: absolute;
@@ -979,7 +1007,7 @@
         transform-origin: 50% 0;
         visibility: hidden;
         transition: --H 0.35s;
-        filter: drop-shadow(0 18px 26px rgba(1, 3, 12, 0.5)) drop-shadow(0 3px 7px rgba(1, 3, 12, 0.4));
+        --ying: 0 18px 52px rgba(1, 3, 12, 0.66), 0 3px 14px rgba(1, 3, 12, 0.32);
       }
       #zhou.on {
         visibility: visible;
@@ -988,8 +1016,18 @@
       #zhou .drop {
         transform: translateY(calc(min(0, var(--o) * 9 - 1) * (64px + var(--mb))));
       }
+      /* 影子垫在整幅后面。不套投影滤镜：那样每卷一帧都要把整幅重算一遍，还得另开好几张一样大的面 */
+      #zhou .drop::before {
+        content: '';
+        position: absolute;
+        z-index: -1;
+        inset: 16px 0 0;
+        border-radius: 2px;
+        box-shadow: var(--ying);
+      }
       #zhou .rope {
         display: block;
+        filter: drop-shadow(0 3px 7px rgba(1, 3, 12, 0.4));
         margin: 0 auto;
         width: 120px;
         height: 16px;
@@ -1071,11 +1109,16 @@
           0 0 0 6px #a5803f;
       }
       #zhou .hua {
-        height: 318px;
+        height: var(--hua, 318px);
         overflow: hidden;
         background: linear-gradient(#0b1530, #1c3056 62%, #132344);
         cursor: pointer;
         touch-action: pan-y;
+      }
+      #zhou .hua .view {
+        top: var(--up, 0);
+        bottom: auto;
+        height: 318px;
       }
       #zhou .hua:focus-visible {
         outline: 2px solid #f3dca4;
@@ -1106,7 +1149,7 @@
       #zhou .when {
         font-size: 13.5px;
         line-height: 19px;
-        color: #855f25;
+        color: #775521;
       }
       #zhou .body {
         margin-top: 3px !important;
@@ -1129,10 +1172,292 @@
         margin-top: 4px !important;
         font-size: 13px;
         line-height: 19px;
-        color: #7d6335;
+        color: #6f582f;
       }
       #zhou .trail:empty {
         display: none;
+      }
+      /* 云上那几条选项，也用朱笔圈 */
+      #glass > .bi {
+        position: absolute;
+        z-index: 2;
+        pointer-events: none;
+        opacity: 0;
+        transition: opacity 0.22s;
+      }
+      #glass > .bi.on {
+        opacity: 1;
+        transition: opacity 0.5s 0.45s;
+      }
+      /* 它问你的时候：选项一条一条写在纸上，朱笔圈选 */
+      #zhou .juan {
+        position: relative;
+        flex: none;
+        margin: 0 -12px;
+        padding: 0 12px;
+        overflow: hidden;
+      }
+      #zhou .juan.ask {
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        scrollbar-width: none;
+      }
+      #zhou .juan.ask::-webkit-scrollbar {
+        display: none;
+      }
+      #zhou .juan.more {
+        -webkit-mask: linear-gradient(#000 calc(100% - 26px), transparent);
+        mask: linear-gradient(#000 calc(100% - 26px), transparent);
+      }
+      #zhou .juan.past {
+        -webkit-mask: linear-gradient(transparent, #000 22px);
+        mask: linear-gradient(transparent, #000 22px);
+      }
+      #zhou .juan.past.more {
+        -webkit-mask: linear-gradient(transparent, #000 22px, #000 calc(100% - 26px), transparent);
+        mask: linear-gradient(transparent, #000 22px, #000 calc(100% - 26px), transparent);
+      }
+      #zhou :is(.xuan, .ling, .yue, .zhun, .hui)[hidden] {
+        display: none;
+      }
+      #zhou .xuan {
+        position: relative;
+        margin: 7px -5px 0;
+        padding-bottom: 2px;
+      }
+      #zhou .bi {
+        position: absolute;
+        left: -6px;
+        top: 0;
+        pointer-events: none;
+        mix-blend-mode: multiply;
+      }
+      #zhou .tiao {
+        display: grid;
+        grid-template-columns: 34px 1fr;
+        column-gap: 6px;
+        width: 100%;
+        padding: 6px 4px 6px 0;
+        border: 0;
+        background: none;
+        color: inherit;
+        text-align: left;
+        font: 400 15.5px/21px var(--zi);
+        cursor: pointer;
+        transition: opacity 0.35s;
+      }
+      #zhou .tiao b {
+        grid-row: 1 / span 2;
+        height: 24px;
+        margin-top: -1px;
+        display: grid;
+        place-items: center;
+        font-weight: 400;
+        font-size: 15.5px;
+        line-height: 1;
+      }
+      #zhou .tiao span {
+        overflow-wrap: anywhere;
+        -webkit-text-stroke: 0.2px;
+      }
+      #zhou .tiao small {
+        grid-column: 2;
+        margin-top: 1px;
+        font-size: 12.5px;
+        line-height: 17.5px;
+        color: #6f582f;
+        overflow-wrap: anywhere;
+      }
+      #zhou .xuan.some .tiao:not(.on) {
+        opacity: 0.62;
+      }
+      #zhou .tiao:focus-visible {
+        outline: 1px dashed currentColor;
+        outline-offset: -2px;
+        border-radius: 3px;
+      }
+      #zhou .xuan.flip .tiao {
+        animation: fan 0.42s ease-out both;
+      }
+      @keyframes fan {
+        from {
+          opacity: 0;
+          translate: 14px 0;
+        }
+      }
+      #zhou .hui {
+        position: absolute;
+        right: 14px;
+        top: 12px;
+        padding: 2px 3px;
+        border: 0;
+        background: none;
+        font: 400 13px/19px var(--zi);
+        color: #6f582f;
+        cursor: pointer;
+      }
+      #zhou .hui:hover {
+        color: inherit;
+      }
+      /* 要你批准的：原样摆在格子里，一个字不改 */
+      #zhou .ling {
+        margin: 9px 0 3px;
+        padding: 9px 11px 10px;
+        border: 1px solid var(--shi-line, rgba(180, 147, 79, 0.75));
+        outline: none;
+        background: rgba(120, 84, 30, 0.07);
+        font:
+          400 12px/18px ui-monospace,
+          'SF Mono',
+          Menlo,
+          Consolas,
+          monospace;
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+        tab-size: 2;
+        user-select: text;
+        -webkit-user-select: text;
+      }
+      #zhou .ling i {
+        font-style: normal;
+      }
+      #zhou .ling .cut {
+        color: #a92f22;
+        opacity: 0.82;
+      }
+      #zhou .ling .add {
+        color: #1f5a46;
+      }
+      #zhou .ling span {
+        display: inline-block;
+        max-width: 100%;
+      }
+      #zhou .zhun {
+        position: absolute;
+        right: 14px;
+        bottom: 12px;
+        display: flex;
+        gap: 7px;
+      }
+      #zhou .zhun button {
+        width: 44px;
+        height: 44px;
+        padding: 0;
+        border: 0;
+        display: grid;
+        place-items: center;
+        font: 400 27px/1 var(--zi);
+        color: #fbf1e2;
+        background: #b8352a;
+        border-radius: 4px;
+        cursor: pointer;
+        filter: url(#carve);
+        transition:
+          scale 0.2s,
+          opacity 0.3s;
+      }
+      #zhou .zhun .n {
+        font-size: var(--nf, 17px);
+        line-height: 18px;
+        writing-mode: var(--nw, vertical-rl);
+        letter-spacing: 0.02em;
+        color: #b8352a;
+        background: none;
+        box-shadow: inset 0 0 0 2.2px #b8352a;
+      }
+      #zhou .zhun button:hover {
+        scale: 1.06;
+      }
+      #zhou .zhun button:active {
+        scale: 0.94;
+      }
+      #zhou .zhun.wait .y {
+        opacity: 0.36;
+      }
+      #zhou .zhun.ok .n,
+      #zhou .zhun.nay .y {
+        opacity: 0;
+      }
+      /* 盖章：印抬起来，落在那条命令上 */
+      #zhou .zhun.ok .y,
+      #zhou .zhun.nay .n {
+        --to: -20px -47px;
+        --lean: -8deg;
+        mix-blend-mode: multiply;
+        animation: thump 0.5s both;
+      }
+      #zhou .zhun.nay .n {
+        --to: 33px -47px;
+        --lean: 7deg;
+      }
+      @keyframes thump {
+        0% {
+          animation-timing-function: cubic-bezier(0.3, 0, 0.2, 1);
+        }
+        46% {
+          translate: var(--to);
+          scale: 1.62;
+          rotate: calc(var(--lean) * 0.3);
+          animation-timing-function: cubic-bezier(0.7, 0, 1, 0.7);
+        }
+        68% {
+          translate: var(--to);
+          scale: 0.94;
+          rotate: var(--lean);
+        }
+        100% {
+          translate: var(--to);
+          scale: 1;
+          rotate: var(--lean);
+        }
+      }
+      #zhou[data-ask='let'] :is(.yin, .ji) {
+        display: none;
+      }
+      #zhou[data-ask='let'] .line {
+        margin-right: 100px;
+        padding-right: 0;
+        min-height: 47px;
+      }
+      #zhou .yin.send {
+        scale: 1.16;
+      }
+      /* 还没接上的时候，先把要加什么说清楚 */
+      #zhou .yue {
+        display: none;
+        margin-top: 8px;
+      }
+      #zhou.bond .yue {
+        display: block;
+      }
+      #zhou.bond :is(.xuan, .trail) {
+        display: none;
+      }
+      #zhou .yue p {
+        font-size: 14px;
+        line-height: 21px;
+      }
+      #zhou .yue .s {
+        margin-top: 4px;
+        font-size: 12.5px;
+        line-height: 18px;
+        color: #6f582f;
+        overflow-wrap: anywhere;
+      }
+      #zhou .yue button {
+        margin: 9px 10px 4px 0;
+        padding: 3px 13px 4px;
+        border: 1px solid currentColor;
+        border-radius: 2px;
+        background: none;
+        font: 400 14px/20px var(--zi);
+        color: inherit;
+        cursor: pointer;
+      }
+      #zhou .yue button + button {
+        border-color: #b8352a;
+        color: #fbf1e2;
+        background: #b8352a;
       }
       #zhou .line {
         position: relative;
@@ -1168,7 +1493,7 @@
         -webkit-user-select: text;
       }
       #zhou .pen::placeholder {
-        color: #957643;
+        color: #6f5832;
         font-size: 14.5px;
         -webkit-text-stroke: 0;
         opacity: 1;
@@ -1242,6 +1567,7 @@
         margin-top: -9.5px;
         border-radius: 4px;
         background: linear-gradient(#fffaf0, #eadcbc 50%, #b79f72);
+        box-shadow: var(--ying);
         left: -14px;
       }
       #zhou .zhu::after {
@@ -1555,8 +1881,32 @@
       html[data-line] #zhou .when {
         color: var(--shi-when);
       }
-      html[data-line] #zhou .trail {
+      html[data-line] #zhou :is(.trail, .tiao small, .hui, .yue .s) {
         color: var(--shi-trail);
+      }
+      html[data-line] #zhou .zhun .y {
+        --a: 46px;
+        width: 46px;
+        height: 46px;
+        color: var(--yinzi);
+        background: var(--chop) 50% 50%/100% 100% no-repeat;
+        border-radius: 0;
+        font-size: calc(var(--a) * var(--yz) * 0.86);
+        padding-bottom: calc(var(--a) * var(--yd));
+      }
+      html[data-line] #zhou .zhun .n {
+        --a: 46px;
+        width: 46px;
+        height: 46px;
+        color: var(--zhu);
+        background: var(--chop3) 50% 50%/100% 100% no-repeat;
+        box-shadow: none;
+        border-radius: 0;
+        padding-bottom: calc(var(--a) * var(--yd));
+      }
+      html[data-line] #zhou .yue button + button {
+        border-color: var(--zhu);
+        background: var(--zhu);
       }
       html[data-line] #zhou .line::before {
         border-color: var(--shi-line);
@@ -1659,51 +2009,69 @@
         <button data-f="pane">车窗</button><button data-f="tags">名签</button><button data-f="desk">桌面</button>
       </nav>
       <!-- 名签架和立轴。流苏的样子从上面那根照搬 -->
-      <div id="top">
-        <button id="tas" aria-label="流苏：指上来，所有会话的名签都垂下来；往下拽，请勿打扰"><i>歇</i></button>
-        <div id="rack"></div>
-        <p id="memo" hidden></p>
-        <article id="zhou" inert>
-          <div class="drop">
-            <svg class="rope" viewBox="0 0 120 16" aria-hidden="true">
-              <path d="M60 -60V3M60 3L18 16M60 3L102 16" fill="none" stroke="#c9402f" stroke-width="2.2" />
-              <circle cx="60" cy="2.6" r="3.4" fill="#c9402f" />
-            </svg>
-            <i class="gan"></i>
-            <div class="cloth">
-              <div class="mo">
-                <header>
-                  <i class="yan"></i><i class="yan"></i>
-                  <h2 class="qian"></h2>
-                </header>
-                <div class="xin">
-                  <div class="hua" role="button" tabindex="0" aria-label="跳到它的窗口">
-                    <p class="ti" aria-hidden="true"></p>
-                  </div>
-                  <div class="shi">
-                    <canvas class="gold" aria-hidden="true"></canvas>
-                    <p class="when"></p>
-                    <p class="body"></p>
-                    <p class="trail"></p>
-                    <div class="line">
-                      <textarea
-                        class="pen"
-                        rows="1"
-                        aria-label="写一句给它"
-                        spellcheck="false"
-                        autocomplete="off"
-                      ></textarea>
+      <div id="eave">
+        <div id="top">
+          <button id="tas" aria-label="流苏：指上来，所有会话的名签都垂下来；往下拽，请勿打扰"><i>歇</i></button>
+          <div id="rack"></div>
+          <p id="memo" hidden></p>
+          <article id="zhou" inert>
+            <div class="drop">
+              <svg class="rope" viewBox="0 0 120 16" aria-hidden="true">
+                <path d="M60 -60V3M60 3L18 16M60 3L102 16" fill="none" stroke="#c9402f" stroke-width="2.2" />
+                <circle cx="60" cy="2.6" r="3.4" fill="#c9402f" />
+              </svg>
+              <i class="gan"></i>
+              <div class="cloth">
+                <div class="mo">
+                  <header>
+                    <i class="yan"></i><i class="yan"></i>
+                    <h2 class="qian"></h2>
+                  </header>
+                  <div class="xin">
+                    <div class="hua" role="button" tabindex="0" aria-label="跳到它的窗口">
+                      <p class="ti" aria-hidden="true"></p>
                     </div>
-                    <i class="ji">寄</i>
-                    <button class="yin" aria-label="展开横卷">到</button>
+                    <div class="shi">
+                      <canvas class="gold" aria-hidden="true"></canvas>
+                      <p class="when"></p>
+                      <button class="hui" type="button" hidden>上一问</button>
+                      <div class="juan">
+                        <p class="body"></p>
+                        <div class="xuan" role="group" aria-label="选项" hidden></div>
+                        <pre class="ling" tabindex="0" aria-label="原样" hidden></pre>
+                      </div>
+                      <div class="yue">
+                        <p>
+                          要在这儿替你答，得先跟Claude
+                          Code打个招呼，在它的设置里加一个钩子。往后它问你选哪个、要跑命令等你点头，都能在这张纸上答。它自己窗口里的框照常在，哪边先答算哪边的。
+                        </p>
+                        <p class="s">加在~/.claude/settings.json，E席的设置里随时能撤。</p>
+                        <button type="button">先不用</button><button type="button">加上</button>
+                      </div>
+                      <p class="trail"></p>
+                      <div class="line">
+                        <textarea
+                          class="pen"
+                          rows="1"
+                          aria-label="写一句给它"
+                          spellcheck="false"
+                          autocomplete="off"
+                        ></textarea>
+                      </div>
+                      <div class="zhun" hidden>
+                        <button type="button" class="n">不准</button><button type="button" class="y">准</button>
+                      </div>
+                      <i class="ji">寄</i>
+                      <button class="yin" aria-label="展开横卷">到</button>
+                    </div>
                   </div>
+                  <footer></footer>
                 </div>
-                <footer></footer>
               </div>
+              <i class="zhu"></i>
             </div>
-            <i class="zhu"></i>
-          </div>
-        </article>
+          </article>
+        </div>
       </div>
       <p
         id="live"
@@ -2338,7 +2706,8 @@
           >日本是鹤，瑞士是热气球，中国是鱼灯。几只在飞，就是几个在跑；哪一只有事，会飞到窗边来。</span
         ><span
           ><b>只读，不外传。</b
-          >它读这台Mac上的~/.claude/projects、~/.codex/sessions和~/.gemini/antigravity*，不改设置，不装hooks，画卷也只存在本机。</span
+          >它读这台Mac上的~/.claude/projects、~/.codex/sessions和~/.gemini/antigravity*，画卷也只存在本机。只有你点头，才往Claude
+          Code的设置里加一条钩子，好在立轴上替你答；关掉就撤走。</span
         >
       </footer>
     </main>

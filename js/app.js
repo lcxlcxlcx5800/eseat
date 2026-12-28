@@ -69,6 +69,7 @@ const set = {
   tuck: store.get('tuck', false), // 没事时连流苏也收起来
   every: store.get('every', false), // 桌面形式：每块屏幕都画
   screen: store.get('screen', null), // 名签挂在哪块屏幕
+  bond: store.get('bond', null), // 在立轴上直接答：没问过，答应了，还是说了先不用
 };
 const put = (k, v) => {
   set[k] = v;
@@ -226,7 +227,7 @@ function rebuild(by) {
 let parked = null,
   offAt = 0;
 const REST = 60e3, // 看不见多久就歇
-  LINGER = 180e3; // 立轴常常刚收又展，多留一会儿
+  WARM = 40e3; // 猜你要看、先备好的画，这么久还没人来展开，就先收了
 let boarding = false; // 刚打开，还没决定放在哪儿：是名签就用不着先画一扇窗
 // 眼下有没有人在看窗外
 const idleView = () =>
@@ -284,9 +285,14 @@ setInterval(() => {
   if (!idleView()) offAt = 0;
   else if (!parked) {
     offAt ||= Date.now();
-    if (Date.now() - offAt > (form === 'tags' && awake() ? LINGER : REST)) park();
+    if (Date.now() - offAt > REST) park();
   }
 }, 5000);
+// 签垂下来了，或者鼠标刚碰到签，多半就要展开：画先备好
+function warm() {
+  wake();
+  offAt = Math.max(offAt, Date.now() - REST + WARM);
+}
 document.addEventListener('visibilitychange', () => {
   if (parked && !idleView()) wake();
 });
@@ -562,13 +568,20 @@ function hush() {
     b.setAttribute('aria-pressed', soundOn());
   }
 }
-let vp = 0;
+let vp = 0,
+  hushAt = 0; // 从什么时候起没人在听
 setInterval(() => {
   if (!cabin.c) return;
   const s = scene,
     off = !s || !awake() || dnd() || scroll.on;
   cabin.muted = !soundOn() || dnd();
   cabin.near = mode === 'web' ? 0.8 : hover || pane.writing ? 1 : 0;
+  // 三分钟没人凑近听，声音那一套就整个收掉：几段底噪和混响占着十来兆，还一直在算。再凑近再搭起来
+  if (cabin.near && !cabin.muted) hushAt = 0;
+  else if (Date.now() - (hushAt ||= Date.now()) > 180e3) {
+    hushAt = 0;
+    return cabin.quit();
+  }
   cabin.update(off ? { v: 0 } : { v: s.v, tunnel: s.inTunnel, rain: s.rain, roof: 0, acc: clamp((s.v - vp) * 4) });
   vp = s ? s.v : 0;
 }, 100);
@@ -576,20 +589,22 @@ async function ring(name, ask) {
   if (!soundOn() || !set.bells || dnd()) return;
   if (cabin.chime(name, ask)) return;
   if (desk && mode === 'app')
-    desk.play(await Cabin.wav(name, ask, here), here + (ask ? 'ask' : hash(name).toString(36)));
+    desk.play(() => Cabin.wav(name, ask, here), here + (ask ? 'ask' : hash(name).toString(36)));
 }
 
 // ── 报站 ──
+const asks = (s) => {
+  const b = s.box,
+    q = String((b ? (b.kind === 'let' ? s.now?.q : b.qs[0].q) : s.now?.q) || '').slice(0, 110);
+  return q ? (b?.kind === 'let' ? `等你点头，${q}` : `问你，${q}`) : '有事问你，车停在红灯前';
+};
 con.notify = (s, kind, ev) => {
   refresh();
   const need = kind !== 'arrive',
     t = s.turns[s.turns.length - 1];
   $('#live').textContent = `${s.title}：${kind === 'ask' ? '有事问你' : kind === 'err' ? '停在红灯前' : '到站了'}`;
   if (dnd() || (!need && !ev.loud)) return;
-  if (form === 'tags' && awake()) {
-    wake(); // 签垂下来了，多半就要点开：画先备好
-    offAt = 0;
-  }
+  if (form === 'tags' && awake()) warm();
   ring(s.project, need);
   if (!desk || mode !== 'app') return;
   if (set.voice && soundOn())
@@ -597,7 +612,7 @@ con.notify = (s, kind, ev) => {
   if (set.note && may.notifications && document.visibilityState !== 'visible')
     desk.say(
       kind === 'ask'
-        ? `${s.title}：有事问你，车停在红灯前`
+        ? `${s.title}：${asks(s)}`
         : need
           ? `${s.title}：红灯停车，${(s.err || '请求没通').slice(0, 80)}`
           : `${s.title}：到站了，走了${how(ev.ms)}${t?.final ? `。${t.final.slice(0, 110)}` : ''}`,
@@ -776,11 +791,19 @@ const pane = new Pane({
     const s = con.cur;
     return !s || !s.live
       ? ['线上没有车', '等它开起来再写']
-      : s.state === 'ask' && mode === 'app'
-        ? ['它给了几个选项', '点一下，去那边选']
-        : null;
+      : s.state !== 'ask' || mode === 'web' || s.box?.kind === 'pick'
+        ? null
+        : s.box
+          ? ['它等你点头', '点一下，去那边定']
+          : ['它给了几个选项', '点一下，去那边选'];
   },
   send: (t) => post(con.cur, t),
+  ask: (s) => asking(s),
+  answer: (s, k, json) => reply(s, k, json),
+  join: () => bond(true),
+  decline: () => put('bond', false),
+  still,
+  dark: () => hand.dataset.mood === 'night',
   tap: (s) => {
     if (s) {
       pane.pick(s);
@@ -821,6 +844,56 @@ async function post(s, t) {
       kept ? '字替你抄好了，点一下过去贴' : '点一下过去写',
     ],
   };
+}
+// ── 在这儿替你答 ──
+let bonded = false; // 跟Claude Code打过招呼没有
+// 它在问什么，能不能在这儿答：go能；join还没打过招呼；there只能去那边
+function asking(s) {
+  const k = s.ask;
+  if (!k) return null;
+  if (mode === 'web' || k.live) return { k, way: 'go' };
+  if (!bonded) return { k, way: set.bond === false ? 'there' : 'join' };
+  return { k, way: Date.now() - s.since < 4000 ? 'go' : 'there' }; // 信比日志晚一步到
+}
+async function bond(on) {
+  const r = await desk.bond(on);
+  bonded = await desk.bonded();
+  put('bond', on ? true : false);
+  trayK = '';
+  refresh();
+  return r;
+}
+const told = (b) => (b ? { id: b.id, kind: b.kind, tool: b.tool, title: b.title, why: b.why, qs: b.qs } : {});
+// 把圈好的、盖好的递回去，等它收下
+async function reply(s, k, json) {
+  if (mode === 'web') {
+    if (cabin.c) cabin.air();
+    demo.auto = false;
+    demo.answer(s);
+    return { ok: true };
+  }
+  let b = s.box;
+  for (let i = 0; i < 14 && !b; i++) {
+    await wait(250);
+    b = s.box;
+  }
+  const lost = { ok: false, lines: ['这一问递不过去', '点上面的画，去那边答'] };
+  if (!b || b.kind !== k.kind || (k.id && b.id !== k.id)) return lost;
+  b.halt = /"interrupt":true/.test(json);
+  try {
+    await desk.reply(b.id, json);
+  } catch {
+    return lost;
+  }
+  for (let i = 0; i < 30; i++) {
+    if (s.box !== b) {
+      con.seen(s);
+      cabin.air();
+      return { ok: true };
+    }
+    await wait(120);
+  }
+  return lost;
 }
 con.quiet = () =>
   hang.up || pane.writing || scroll.on || !!pane.down || (pane.on && performance.now() - pane.mv < 3500);
@@ -916,8 +989,20 @@ const hang = new Hang({
     still,
     con: () => (form === 'desk' && con2) || con,
     can: (s) =>
-      !s?.live ? '这趟车已经收了' : s.state === 'ask' && mode === 'app' ? '选项在它的窗口里，点画过去选' : true,
+      !s?.live
+        ? '这趟车已经收了'
+        : s.state !== 'ask' || mode === 'web' || s.box
+          ? true
+          : s.ask
+            ? '想自己写，点上面的画过去'
+            : '选项在它的窗口里，点画过去选',
     send: (s, t) => post(s, t),
+    ask: (s) => asking(s),
+    answer: reply,
+    join: () => bond(true),
+    decline: () => put('bond', false),
+    room: () => Math.min(800, ((mode === 'web' ? innerHeight : spot.tall) - 24) / hang.k - 50),
+    grown: () => hang.up && tags.sync(),
     jump: async (s) => {
       if (mode === 'web') return hang.note('装好以后，点这幅画会直接跳到它的窗口');
       hang.note('在找它的窗口');
@@ -966,14 +1051,13 @@ const hang = new Hang({
     rack: $('#rack'),
     slip: $('#memo'),
     free: () => spot.free,
-    warm: () => form === 'tags' && (wake(), (offAt = 0)), // 鼠标刚碰到签，就先把画备好
+    warm: () => form === 'tags' && warm(),
     hang,
     still,
     con: () => con,
     drop: (on) => draw(on ? 1 : 0),
-    grow: async (w, h) => {
-      // 独立版里空处的点击会漏到后面去，窗口就横贯整块屏幕，不必跟着签伸缩
-      if (mode === 'app' && shell) stand(await desk.strip(N ? 1e5 : w, h, set.rackX, set.screen));
+    grow: async (z) => {
+      if (mode === 'app' && shell) stand(await desk.strip(N ? z : z.w, z.h, set.rackX, set.screen));
     },
     // 展开的那幅不能有一半在屏幕外面
     keep: (x, half) => clamp(x, spot.free[0] + half, spot.free[1] - half),
@@ -983,11 +1067,7 @@ const hang = new Hang({
       if (way !== 'end') set.rackX = clamp(slid + dx / W, 0.03, 0.97);
       else store.set('rackX', set.rackX);
       if (mode === 'web') stand();
-      else if (N) {
-        const w = spot.wide,
-          x = w * set.rackX;
-        stand({ ...spot, off: x - w / 2, free: [-x, w - x] });
-      } else if (way !== 'start') tags.grow(tags.size.w, tags.size.h);
+      else if (way !== 'start') tags.grow(tags.size);
       tags.sway(way === 'move' ? (dx - (slide.dx || 0)) * -1.4 : 0);
       slide.dx = way === 'move' ? dx : 0;
     },
@@ -1002,8 +1082,9 @@ function stand(z) {
     spot = { mb: 0, off: 0, free: [-x, w - x], tall: innerHeight, wide: w };
     roof.style.setProperty('--tx', x + 'px');
   }
-  if (mode === 'app') roof.style.setProperty('--tx', `calc(50% + ${spot.off}px)`);
-  roof.style.setProperty('--mb', spot.mb + 'px');
+  if (mode === 'app')
+    roof.style.setProperty('--tx', spot.at === undefined ? `calc(50% + ${spot.off}px)` : spot.at + 'px');
+  roof.parentNode.style.setProperty('--mb', spot.mb + 'px');
   if (tags.mb !== spot.mb) {
     tags.mb = spot.mb;
     tags.wake();
@@ -1229,6 +1310,7 @@ addEventListener('keydown', (e) => {
     // 光标不在纸上的时候（问你选哪个、没地方写），这几个键照样管用
     const d = { ArrowUp: -1, ArrowDown: 1 }[e.key];
     if (e.key === 'Escape') hang.close(true);
+    else if (hang.pick.key4(e)); // 问着的时候，数字和上下键是挑选项
     else if (d) hang.next(d);
     else return;
     e.preventDefault();
@@ -1237,7 +1319,8 @@ addEventListener('keydown', (e) => {
   if (pane.writing || (mode === 'web' && !glass.contains(document.activeElement)) || e.metaKey || e.ctrlKey || e.altKey)
     return;
   const k = e.key;
-  if (k === 'ArrowLeft' || k === 'ArrowRight') {
+  if (pane.key4(e)) e.preventDefault();
+  else if (k === 'ArrowLeft' || k === 'ArrowRight') {
     e.preventDefault();
     con.scrub(k === 'ArrowLeft' ? 1 : -1);
   } else if ((k === 'ArrowUp' || k === 'ArrowDown') && mode === 'app') {
@@ -1291,6 +1374,10 @@ const DO = {
     if (on) desk.speak('下一站，由你决定');
   },
   note: (on) => put('note', on),
+  bond: async (on) => {
+    const r = await bond(on);
+    if (!r.ok) N?.bus({ state: { ...state(), oops: r.t } });
+  },
   top: async (on) => {
     put('top', on);
     await desk.remember();
@@ -1497,6 +1584,7 @@ const state = () => ({
   shade: dnd(),
   login: !!alone.login,
   dock: alone.dock !== false,
+  bond: bonded,
   app: alone.info?.app || '',
 });
 async function resize(k) {
@@ -1599,7 +1687,15 @@ let trayK = '',
 function refresh() {
   if (!desk || mode !== 'app' || !may['menu-bar']) return;
   const C = con.counts(),
-    k = JSON.stringify([C.all.map((s) => [s.title, s.state]), con.cur?.id, dnd(), scroll.on, set, here]);
+    k = JSON.stringify([
+      C.all.map((s) => [s.title, s.state]),
+      con.cur?.id,
+      dnd(),
+      scroll.on,
+      set,
+      here,
+      desk.scr?.map((d) => d.id), // 接上、拔掉一块屏幕，菜单里也要跟着变
+    ]);
   if (k === trayK || Date.now() - trayAt < 900) return;
   trayK = k;
   trayAt = Date.now();
@@ -1970,6 +2066,7 @@ async function pressroom() {
 
 // ── 独立版 ──
 function alone() {
+  tags.sides = true;
   tags.heat = (R) => {
     const k = String(R);
     if (k !== alone.hot && form !== 'pane') N.hot(R);
@@ -1977,7 +2074,7 @@ function alone() {
   };
   N.hear('screens', () => {
     desk.scr = null;
-    if (form !== 'pane') tags.grow(tags.size.w, tags.size.h);
+    if (form !== 'pane') tags.grow(tags.size);
   });
   N.hear('dropped', () => desk.remember());
   // 点了程序坞里的图标：有事就展开最该看的那一幅，没事就整排垂下来亮个相
@@ -2111,6 +2208,11 @@ async function wall() {
       travel();
     }
     if ('season' in m) stay(m.season);
+    if (m.box) {
+      const s = by(m.box.sid),
+        ev = m.box.id ? s?.knock({ ...m.box }) : s?.unknock(s.box?.id, true);
+      if (ev) con.event(s, ev);
+    }
     if (m.look && by(m.look)) con.look(by(m.look));
     for (const id of m.gone || []) by(id)?.gone();
     if (m.seen && by(m.seen)) con.seen(by(m.seen));
@@ -2219,6 +2321,7 @@ function checkin(P) {
 }
 async function ride() {
   await desk.loadHistory();
+  desk.rebond().then((on) => (bonded = on));
   const first = !store.get('rode', 0);
   let ok = false;
   scan = [0, 0];
@@ -2230,7 +2333,10 @@ async function ride() {
     event: (s, ev) => {
       con.event(s, ev);
       if (ev.e === 'arrive' || ev.e === 'cut') keep();
+      if (N && (ev.e === 'ask' || ev.e === 'depart')) N.bus({ box: { sid: s.sid, ...told(s.box) } }); // 桌面那扇自己看不见信箱
+      if (ev.e === 'ask' && !s.box) desk.bonded().then((on) => (bonded = on)); // 设置可能在别处被改过
     },
+    free: (id) => desk.reply(id).catch(() => {}),
     open: () => {},
     loaded: (s, live) => {
       s.settle(Date.now());

@@ -99,6 +99,11 @@ enum Env {
       a.activate(options: [.activateIgnoringOtherApps])
     }
   }
+  // 把键盘还给刚才那个应用：撤下来再摆回去，中间不隔一帧
+  private func unkey(_ g: Page) {
+    if g.win.isKeyWindow { g.win.orderOut(nil); g.win.orderFrontRegardless() }
+    if g.role == "main" { handBack() }
+  }
   // 换了显示器、换了桌面，或者哪个应用进出全屏：菜单栏在不在、多高，都再量一遍
   @objc private func screens() {
     Wall.shared.layout()
@@ -207,9 +212,8 @@ enum Env {
       g.win.makeKey()
       g.win.makeFirstResponder(g.web)
       r(nil, nil)
-    case "win.unkey": // 把键盘还给刚才那个应用：撤下来再摆回去，中间不隔一帧
-      if g.win.isKeyWindow { g.win.orderOut(nil); g.win.orderFrontRegardless() }
-      if g.role == "main" { handBack() }
+    case "win.unkey":
+      unkey(g)
       r(nil, nil)
     case "win.drag":
       g.grab()
@@ -271,8 +275,11 @@ enum Env {
       if let i = item { NSStatusBar.system.removeStatusItem(i); item = nil }
       r(nil, nil)
     case "menu":
-      let m = build(g, a.first as? [[String: Any]] ?? [])
+      let m = build(g, a.first as? [[String: Any]] ?? []), had = g.win.isKeyWindow
       m.popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
+      g.release()
+      // 出菜单的时候，系统把键盘也交了过来。本来没要的，菜单收了就还回去；选的那一项要用键盘，它自己会再要
+      if g.hung, !had { unkey(g) }
       r(nil, nil)
     case "key": r(key(g, s, a.count > 1 ? a[1] as? String ?? "" : ""), nil)
     case "notify":

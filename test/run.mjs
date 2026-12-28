@@ -28,6 +28,8 @@ try {
   fresh();
   await run('读日志', 'parser.mjs');
   await run('读Antigravity', 'antigravity.mjs');
+  await run('问的、答的、那段钩子', 'ask.mjs');
+  await run('页面和本机的接头', 'shim.mjs');
   await run('装好以后的一整天', 'app.mjs', './flow.mjs');
   fresh();
   await run('上下滑换会话', 'app.mjs', './swipe.mjs');
@@ -35,6 +37,8 @@ try {
   await run('召鹤换车，拉帘子', 'app.mjs', './cranes.mjs');
   fresh();
   await run('换放法：名签、立轴、再换回车窗', 'app.mjs', './forms.mjs');
+  fresh();
+  await run('在立轴上直接答', 'app.mjs', './answer.mjs');
   await run('七条线', 'lines.mjs');
   await run('云上的字', 'cloud.mjs');
   await run('网页上当场试', 'page.mjs');

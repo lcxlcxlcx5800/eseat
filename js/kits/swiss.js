@@ -5,8 +5,24 @@ const K = '#17191f',
 export default {
   id: 'swiss',
   cord: '#b32a28',
+  // 圈选用的笔：海报上印的，一个正圆
+  brush: {
+    color: '#c8262c',
+    night: '#ff5f58',
+    w: 2.7,
+    dry: 0,
+    wob: 0.01,
+    out: 0,
+    turn: 361,
+    vary: 0,
+    head: 0,
+    tail: 0,
+    fade: 0,
+  },
   css: wares({
     zhu: '#c8262c',
+    nw: 'horizontal-tb', // 心形的印上宽下窄，“不准”横着写
+    nf: '14px',
     cloth: 'url(art/swiss/cloth.webp)',
     cw1: '144px',
     cw2: '104px',
@@ -38,7 +54,7 @@ export default {
     'shi-trail': '#5d6470',
     'shi-line': 'rgba(23,25,31,.45)',
     'shi-pen': '#1f4781',
-    'shi-ph': '#8b8f97',
+    'shi-ph': '#6d717a',
     rod: 'linear-gradient(90deg, #4c2d15, #c08a50 30%, #8a5a2e 62%, #3f2410)',
     rodcap: 'linear-gradient(#e2433f, #8c1719)',
   }),

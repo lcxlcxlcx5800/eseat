@@ -302,6 +302,7 @@ function sign(g, W, H, C, season) {
 export default {
   id: 'norway',
   name: '挪威',
+  wait: [1.0, 0.74, 0.3], // 白天那盏“候”灯也点着
   route: '奥福滕线',
   art: '木刻',
   base: 'art/norway/',

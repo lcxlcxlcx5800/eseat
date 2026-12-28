@@ -1,4 +1,5 @@
 // 把事件还原成"一趟一趟的车"。纯逻辑，不碰页面，方便测试。
+import { questions, parse, knock } from './ask.js';
 export const MIN = 60e3,
   HOUR = 3600e3;
 const J = (s) => {
@@ -105,6 +106,28 @@ function bash(c, d) {
   };
 }
 
+// 一步动作的记号：信箱里那一问，说的是日志里的哪一步
+const sig = (n, o) => {
+    const s =
+      n === 'Bash'
+        ? o?.command
+        : n === 'WebFetch'
+          ? o?.url
+          : n === 'AskUserQuestion'
+            ? o?.questions?.[0]?.question
+            : (o?.file_path ?? o?.notebook_path);
+    return String(s || '')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, 60);
+  },
+  sig0 = (n, raw) => {
+    const s = J(raw).split('\u0001')[0];
+    return /^(Bash|WebFetch|Edit|Write|MultiEdit|NotebookEdit|AskUserQuestion)$/.test(n)
+      ? sig(n, { command: s, url: s, file_path: s, questions: [{ question: s }] })
+      : '';
+  };
+
 const WIN = new Map(); // 每个模型见过的最大上下文，用来推断窗口有多大
 // 三家的会话：名字，和名签上的一个字
 export const WHO = {
@@ -137,6 +160,8 @@ export class Session {
     this.tok = 0;
     this.now = null;
     this.bg = 0;
+    this.box = null; // 信箱里等着你答的那一封
+    this.freed = ''; // 你先在终端里答了的那一封，该放它走
     this.mt = mt;
     this.base = null; // 收过一回又跑起来的：以前那些，只剩一张存根
     this.stub = null; // 收着的时候，去哪儿取那张存根
@@ -204,10 +229,84 @@ export class Session {
     return this.cur;
   }
   _set(s, t) {
+    if (this.box && s === 'run')
+      s = 'ask'; // 别的动作还在走，可它等着你点头
+    else if (s !== 'ask') this._free();
     if (this.state !== s) {
       this.state = s;
       this.since = t;
     }
+  }
+  // 信箱里来了一封。日志里那一步可能先到，也可能后到
+  knock(k, t = Date.now()) {
+    const was = this.state,
+      { qs, input } = k,
+      name = (L) => L.map((q) => q.key).join('|'),
+      // 日志里先说了的，正是这一问。对不上，就是又停下来问了一回：上一问看过了，不等于这一问也看过
+      same =
+        was === 'ask' &&
+        k.kind === 'pick' &&
+        this.now?.k === 'ask' &&
+        (!this.now.qs || name(this.now.qs) === name(qs)) &&
+        t - this.since < 20e3;
+    this.box = k;
+    if (same) Object.assign(this.now, { label: '在等你回答', q: qs[0].q, qs, input });
+    else {
+      this.now =
+        k.kind === 'let'
+          ? { k: 'ask', label: '在等你点头', q: k.why ? `${k.title}：${k.why}` : k.title, t }
+          : { k: 'ask', label: '在等你回答', q: qs[0].q, qs, input, t };
+      if (was === 'ask') this.since = t;
+    }
+    this.last = Math.max(this.last, t);
+    this._set('ask', t);
+    return same ? null : { e: 'ask', k: this.now };
+  }
+  // 那一封走了。done：是在这儿答的
+  unknock(id, done, t = Date.now()) {
+    if (this.box?.id !== id) return null;
+    const { halt } = this.box;
+    this.box = null;
+    if (!done && [...this.pend.values()].some((p) => p.k === 'ask')) return null; // 钩子先走了，那边还问着
+    if (this.state !== 'ask') return null;
+    // 说了不准，又没说怎么改：它就停在那儿等你开口，和在终端里点No一样
+    if (done && halt) {
+      this.pend.clear();
+      this.now = null;
+      if (this.cur) this.cur.done = true;
+      this._set('idle', t);
+      return { e: 'cut' };
+    }
+    return this._go(t);
+  }
+  _go(t) {
+    const p = [...this.pend.values()].filter((p) => p.k !== 'ask').pop();
+    this.now = p ? { ...p } : null;
+    this._set('run', t);
+    return { e: 'depart' };
+  }
+  _free() {
+    if (this.box) this.freed = this.box.id;
+    this.box = null;
+  }
+  // 日志里这一步开始了、做完了：信箱里要是正为它等着，就是你已经在终端里答过了
+  _mine(id, t) {
+    const p = this.pend.get(id),
+      k = this.box;
+    if (!k || !p || p.n !== k.tool || t < (k.at || 0)) return false; // 投信以前的事，说的是上一回
+    const a = p.g,
+      b = sig(k.tool, k.input);
+    return !a || !b || a.startsWith(b) || b.startsWith(a);
+  }
+  // 老版本不记“开始跑了”：看它新起的那条命令，是不是等着批准的这一条
+  began(id, args, t = Date.now()) {
+    const k = this.box;
+    if (k?.id !== id || k.kind !== 'let') return null;
+    const c = String(k.input?.command || ''),
+      bit = c.split(/['"\\\s]+/).sort((x, y) => y.length - x.length);
+    if (!c || !bit.slice(0, 3).every((x) => args.includes(x))) return null;
+    this._free();
+    return this._go(t);
   }
   // 返回给导演用的即时事件
   apply(op, t, a, b, c) {
@@ -298,18 +397,36 @@ export class Session {
         this.pend.set(c || 'x' + t, {
           ...k,
           t,
+          n: a,
+          g: sig0(a, b),
           e: k.k === 'read' || k.k === 'other' ? null : this._ev({ t, k: k.commit ? 'commit' : k.k, l: k.label, d: 0 }),
         });
-        this.now = { ...k, t };
-        if (k.k === 'ask') {
-          this._set('ask', t);
-          return { e: 'ask', k };
-        }
         const was = this.state;
+        if (k.k === 'ask') {
+          if (!this.box) this.now = { ...k, t };
+          this._set('ask', t);
+          return was === 'ask' ? null : { e: 'ask', k };
+        }
+        if (!this.box) this.now = { ...k, t };
         this._set('run', t);
-        return { e: 'tool', k, resumed: was !== 'run' };
+        return { e: 'tool', k, resumed: was !== 'run' && this.state === 'run' };
+      }
+      // 问你的那几个选项，原样
+      case 'Q': {
+        const o = parse(a),
+          qs = questions(o);
+        if (qs && this.pend.has(b) && this.now?.k === 'ask' && !this.now.qs) Object.assign(this.now, { qs, input: o });
+        return null;
+      }
+      // 开始跑了：要批准的，这就是批准了
+      case 'S': {
+        if (!this._mine(a, t)) return null;
+        this._free();
+        return this._go(t);
       }
       case 'R': {
+        const mine = this._mine(b, t);
+        if (mine) this._free();
         const p = this.pend.get(b);
         this.pend.delete(b);
         if (T) T.t1 = t;
@@ -319,10 +436,8 @@ export class Session {
           T.errs++;
           this._ev({ t, k: 'err', l: p?.label || '' });
         }
-        if (this.state === 'ask' && p?.k === 'ask') {
-          this._set('run', t);
-          return { e: 'depart' };
-        }
+        // 信箱里还有一封，那就是紧接着又问了一句，车不开
+        if (this.state === 'ask' && !this.box && (p?.k === 'ask' || mine)) return this._go(t);
         return { e: 'result', k: p, err: a === 'e', ms: p ? t - p.t : 0 };
       }
       case 'A': {
@@ -334,6 +449,7 @@ export class Session {
           this._ev({ t, k: 'stop', l: one(x, 60) });
           this.pend.clear();
           this.now = null;
+          this._free();
           T2.done = true;
           this._set(this.bg > 0 ? 'run' : 'wait', t);
           return { e: 'arrive' };
@@ -355,6 +471,7 @@ export class Session {
         }
         this.pend.clear();
         this.now = null;
+        this._free();
         if (this.state === 'err') return null;
         const was = this.state;
         this._set(this.bg > 0 ? 'run' : 'wait', was === 'wait' ? this.since : t);
@@ -403,6 +520,13 @@ export class Session {
   get live() {
     return this.state !== 'idle';
   }
+  // 它在问什么。有信箱里那一封，就能在这儿答；没有，日志里的也能看
+  get ask() {
+    if (this.state !== 'ask') return null;
+    if (this.box) return this.box;
+    const { qs, input } = this.now || {};
+    return qs ? { id: '', kind: 'pick', tool: 'AskUserQuestion', qs, input } : null;
+  }
   longest(now) {
     let m = null;
     for (const p of this.pend.values()) if (p.k === 'bash' && (!m || p.t < m.t)) m = p;
@@ -411,7 +535,8 @@ export class Session {
   // 装箱寄给另一扇窗，那边照着画
   pack() {
     const o = { tl: this.tl.slice(-70), turns: this.turns.slice(-1).map((t) => ({ ...t, files: [...t.files] })) };
-    for (const k of 'id kind path sid cwd entry model name state since last used err bg now'.split(' ')) o[k] = this[k];
+    for (const k of 'id kind path sid cwd entry model name state since last used err bg'.split(' ')) o[k] = this[k];
+    if (this.now) o.now = { ...this.now, qs: undefined, input: undefined }; // 选项和原样只在这一扇里用
     o.ai = this.ai || this.title;
     o.win = this.used ? Math.round(this.used / Math.max(0.001, 1 - this.left)) : 0;
     return o;
@@ -504,6 +629,7 @@ export class Reader {
     this.cb = cb;
     this.buf = '';
     this.byId = new Map();
+    this.box = new Map();
     this.live = false;
     this.total = 0;
     this.done = 0;
@@ -517,6 +643,17 @@ export class Reader {
       if (l) this._line(l);
     }
   }
+  // 信箱里的一封，交给它那趟车；车还没认出来就先放着
+  _post(k) {
+    if (k.s) return;
+    for (const s of this.byId.values())
+      if (s.kind === 'c' && !s.loading && (s.sid === k.sid || s.path === k.path)) {
+        k.s = s;
+        const ev = s.knock(k);
+        if (ev && this.live) this.cb.event && this.cb.event(s, ev);
+        return;
+      }
+  }
   _line(l) {
     const a = l.split('\t');
     if (a[0] === 'E') {
@@ -525,6 +662,10 @@ export class Reader {
       // 补历史的时候，读完就收成存根的不必抄；眼下在跑的，和最近还动过的，要留着
       const w = (this.live || s.keep) && /^[MNGPTAX]$/.test(a[2]) ? own : (x) => x,
         ev = s.apply(a[2], +a[3], w(a[4] || ''), w(a[5] || ''), w(a[6] || ''));
+      if (s.freed) {
+        this.cb.free && this.cb.free(s.freed);
+        s.freed = '';
+      }
       if (ev && this.live && !s.loading) this.cb.event && this.cb.event(s, ev);
       return;
     }
@@ -543,7 +684,33 @@ export class Reader {
         s.size = +a[2] || s.size;
         s.loading = false;
         this.cb.loaded && this.cb.loaded(s, this.live);
+        for (const k of this.box.values()) this._post(k);
       }
+      return;
+    }
+    if (a[0] === 'K') {
+      const k = knock(a[1], a[4] || '', a[2] === '1');
+      if (!k) return this.cb.free && this.cb.free(a[1]); // 看不懂的，不占着它
+      k.at = +a[3] || 0; // 几时投的
+      this.box.set(k.id, k);
+      this._post(k);
+      return;
+    }
+    if (a[0] === 'p') {
+      const s = this.box.get(a[1])?.s,
+        ev = s?.began(a[1], a[2] || '');
+      if (s?.freed) {
+        this.cb.free && this.cb.free(s.freed);
+        s.freed = '';
+      }
+      if (ev && this.live) this.cb.event && this.cb.event(s, ev);
+      return;
+    }
+    if (a[0] === 'k') {
+      const k = this.box.get(a[1]),
+        ev = k?.s?.unknock(k.id, a[2] === '1');
+      this.box.delete(a[1]);
+      if (ev && this.live) this.cb.event && this.cb.event(k.s, ev);
       return;
     }
     if (a[0] === 'S') {

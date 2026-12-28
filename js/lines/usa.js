@@ -366,6 +366,7 @@ function sign(g, W, H, C, season) {
 export default {
   id: 'usa',
   name: '美国',
+  wait: [0.93, 0.27, 0.13], // 道口那盏“候”灯是红的，白天也亮
   route: '加州微风号',
   art: '丝网海报',
   base: 'art/usa/',

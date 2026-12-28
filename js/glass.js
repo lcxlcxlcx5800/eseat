@@ -14,6 +14,7 @@ export class Glass {
   // 出了隧道，这几张画布就不留着
   free() {
     this.rc.width = this.rc.height = 1;
+    if (this.cb) this.cb.width = this.cb.height = 0;
     this.cb = null;
     this.on = this.rd = false; // on：上面有倒影；rd：画过了，还没交给显卡
   }

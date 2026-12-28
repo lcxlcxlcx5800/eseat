@@ -12,11 +12,13 @@
     subs = new Map(), // 正在跑的命令
     fns = new Map(), // 菜单项和快捷键点下去要做的事
     hear = {}; // 本机主动告诉页面的事
+  // 几扇窗的命令、菜单项，在本机那边放在同一张表里。各带一个自己的前缀，不然桌面那扇数到主窗读日志的那个号，就把它顶掉了
+  const me = Math.random().toString(36).slice(2, 8) + '-';
   let n = 0,
     top = true,
     early = null; // 页面还没准备好的时候就有链接要开，先记着
   const keep = (f) => {
-    const id = 'f' + ++n;
+    const id = 'f' + me + ++n;
     fns.set(id, f);
     if (fns.size > 6000) for (const k of [...fns.keys()].slice(0, 3000)) if (!k.startsWith('key')) fns.delete(k);
     return id;
@@ -35,16 +37,17 @@
   let path = [],
     over = null,
     lx = 0,
-    ly = 0;
-  const fire = (t, type, x, y) =>
+    ly = 0,
+    at = null; // 在屏幕上的哪儿。窗口自己会挪、会伸缩，屏幕上的位置才说得清鼠标动没动
+  const fire = (t, type, x, y, s) =>
     t.dispatchEvent(
       new PointerEvent(type, {
         clientX: x,
         clientY: y,
-        screenX: x,
-        screenY: y,
-        movementX: x - lx,
-        movementY: y - ly,
+        screenX: s[0],
+        screenY: s[1],
+        movementX: at ? s[0] - at[0] : 0,
+        movementY: at ? s[1] - at[1] : 0,
         bubbles: !/enter|leave/.test(type),
         cancelable: true,
         composed: true,
@@ -53,27 +56,31 @@
         isPrimary: true,
       }),
     );
-  let real = -1e4; // 网页自己收得到鼠标的时候，就不必补
-  addEventListener('pointermove', (e) => e.isTrusted && (real = performance.now()), true);
-  const ghost = (x, y) => {
+  let real = [-1e4, 0, 0]; // 网页自己收得到鼠标的时候，就不必补
+  addEventListener('pointermove', (e) => e.isTrusted && (real = [performance.now(), e.clientX, e.clientY]), true);
+  const ghost = (x, y, sx, sy) => {
     const out = x === null || x === undefined,
+      s = out ? at : [sx, sy],
       t = out ? null : document.elementFromPoint(x, y),
       P = [];
     for (let e = t; e; e = e.parentElement) P.push(e);
-    if (!out && performance.now() - real < 150) {
-      [path, over, lx, ly] = [P, t, x, y];
+    // 网页刚刚自己收到过：说的是同一个点，那就真收得到，不必补；说的是别处，等一拍再看，它要是没跟上，照补。
+    // 不能一概算它收得到：鼠标快到流苏时它收到过一下，真到了反而没有，就谁也没说“进来了”
+    if (!out && performance.now() - real[0] < 150) {
+      if (Math.hypot(x - real[1], y - real[2]) < 3) [path, over, lx, ly, at] = [P, t, x, y, s];
       return;
     }
     if (out) [x, y] = [lx, ly];
-    if (over && over !== t) fire(over, 'pointerout', x, y);
-    for (const e of path) if (!P.includes(e)) fire(e, 'pointerleave', x, y);
-    if (t && over !== t) fire(t, 'pointerover', x, y);
-    for (const e of [...P].reverse()) if (!path.includes(e)) fire(e, 'pointerenter', x, y);
+    if (over && over !== t) fire(over, 'pointerout', x, y, s);
+    for (const e of path) if (!P.includes(e)) fire(e, 'pointerleave', x, y, s);
+    if (t && over !== t) fire(t, 'pointerover', x, y, s);
+    for (const e of [...P].reverse()) if (!path.includes(e)) fire(e, 'pointerenter', x, y, s);
     path = P;
     over = t;
-    if (t && (x !== lx || y !== ly)) fire(t, 'pointermove', x, y);
+    if (t && (x !== lx || y !== ly)) fire(t, 'pointermove', x, y, s);
     lx = x;
     ly = y;
+    at = s;
   };
 
   window.__eseat = {
@@ -179,7 +186,7 @@
     shell: { showItemInFolder: (p) => call('reveal', p) },
     childProcess: {
       spawn(cmd, args, o) {
-        const id = 'p' + ++n,
+        const id = 'p' + me + ++n,
           s = { out: [], err: [], error: [], exit: [], close: [] };
         subs.set(id, s);
         const up = call('proc.spawn', id, cmd, args || [], o || {});

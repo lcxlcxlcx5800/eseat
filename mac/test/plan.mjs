@@ -62,28 +62,55 @@ export default async (E) => {
       ),
     // 慢的机器上，拖窗的时候先别画，不然鼠标的动静要排半天队
     calm = (on) => process.env.SLOW && js(`window.__calm = ${on}; return 1`),
-    // 立轴刚收起，那一排还在往回挪：等流苏站稳了再说它在哪儿
+    // 立轴刚收起，那一排还在往回挪，窗口也还要缩：等都停了，再说流苏在屏幕的哪儿
     tassel = async () => {
       let was;
-      for (let i = 0; i < 40; i++, await sleep(150)) {
-        const at = JSON.parse(
-          await js(
-            `const b = eseat.tags.tas.getBoundingClientRect(); return JSON.stringify([b.x + b.width / 2, b.bottom - 6])`,
+      for (let i = 0; i < 60; i++, await sleep(process.env.SLOW ? 500 : 150)) {
+        const f = main(await state()).frame,
+          [x, y, on] = JSON.parse(
+            await js(
+              `const b = eseat.tags.tas.getBoundingClientRect(), t = eseat.tags.t; return JSON.stringify([b.x + b.width / 2, b.bottom - 6, (eseat.hang.up || !eseat.hang.s) && Math.abs(t.x - t.tx) < 0.6])`,
+            ),
           ),
-        );
-        if (was && Math.hypot(at[0] - was[0], at[1] - was[1]) < 0.6) return at;
+          at = [f.x + x, f.y + y, x, y];
+        if (on && was && Math.hypot(at[0] - was[0], at[1] - was[1]) < 0.6) return at;
+        was = at;
+      }
+      return was;
+    },
+    // 一张签在屏幕的哪儿。整排正垂下来、正往回收、立轴刚让出位置，签都还在挪：等站稳了再说，
+    // 不然点下去它已经走开，这一下就落到后面的应用上
+    firm = async (t) => {
+      let was;
+      for (let i = 0; i < 60; i++, await sleep(process.env.SLOW ? 500 : 150)) {
+        const f = main(await state()).frame,
+          q = await tag(t),
+          on = await js(
+            `return !eseat.hang.s && !eseat.tags.over && [...eseat.tags.it.values()].every((i) => Math.abs(i.x - i.tx) < 0.6 && Math.abs(i.d - i.td) < 0.02) ? 1 : 0`,
+          ),
+          at = q && [f.x + q[0], f.y + q[1], q[0], q[1]];
+        if (on === 1 && at && was && Math.hypot(at[0] - was[0], at[1] - was[1]) < 0.6) return at;
         was = at;
       }
       return was;
     },
     // 看过的签只露个尾巴：先指一下流苏，整排都垂下来，再挪过去
     reach = async (t) => {
-      const f = main(await state()).frame,
-        u = await tassel();
-      hand('move', f.x + u[0], f.y + u[1]);
-      if (!(await down(t))) return false;
+      const u = await tassel();
+      hand('move', u[0], u[1]);
+      if (!(await down(t))) {
+        const m = main(await state());
+        log('指着流苏', JSON.stringify(u), '窗口', JSON.stringify(m.frame), '接鼠标的', JSON.stringify(m.hot));
+        log(
+          '这会儿',
+          JSON.stringify([m.inside, m.through]),
+          await js(`const t = eseat.tags; return JSON.stringify([t.over, t.near, t.nap, !!t.shy])`),
+        );
+        return false;
+      }
       await sleep(500);
-      const q = await tag(t);
+      const f = main(await state()).frame,
+        q = await tag(t);
       hand('move', f.x + q[0], f.y + Math.max(4, q[1]));
       return true;
     },
@@ -381,10 +408,8 @@ export default async (E) => {
   });
 
   await step('立轴', async () => {
-    const f = main(await state()).frame;
     if (!(await down('docs-site'))) return;
-    await sleep(process.env.SLOW ? 1800 : 300); // 一排签站稳了再指，不然指到旁边那张
-    const q = await tag('docs-site');
+    const q = await firm('docs-site');
     await js(
       `window.__x = [];
        const i = [...eseat.tags.it.values()].find((i) => i.s.title === 'docs-site');
@@ -392,7 +417,7 @@ export default async (E) => {
        f();
        return 1;`,
     );
-    hand('move', f.x + q[0], f.y + q[1]);
+    hand('move', q[0], q[1]);
     await soon((v) => '停在签上，立轴展开：' + v, OPEN);
     const xs = JSON.parse(await js(`return JSON.stringify([...new Set(__x)])`));
     ok(Math.max(...xs) - Math.min(...xs) < 3, '别的签垂下来时，鼠标底下这张不动');
@@ -401,9 +426,11 @@ export default async (E) => {
     await away();
     await soon('移开就卷起来', SHUT);
     await sleep(500);
+    // 鼠标移开时路过旁边那几张，慢的机器上会停久了，算看过了、收上去。这里当作都没看过
+    await js(`eseat.con.ack.clear(); eseat.tags.sync(); return 1`);
     if (!(await down('login-refactor'))) return;
-    const r = await tag('login-refactor');
-    hand('click', f.x + r[0], f.y + r[1]);
+    const r = await firm('login-refactor');
+    hand('click', r[0], r[1]);
     await soon('点开就能写', `return eseat.hang.up && document.activeElement === eseat.hang.pen`);
     let s = await state();
     ok(main(s).key && s.front === 'neighbour', `键盘在它这里，但没有切走应用（最前面还是${s.front}）`);
@@ -422,6 +449,13 @@ export default async (E) => {
     hand('type', 'xyz');
     await sleep(600);
     ok(/xyz/.test(next.said()), '接着写刚才的东西');
+    // 网页按窗口的大小占内存：立轴收了，窗口也得缩回去，宽也只留够用的
+    await soon(
+      (v) => '窗口缩回去：' + v,
+      `return innerHeight < 300 && innerWidth < screen.width && innerWidth + '×' + innerHeight`,
+      '',
+      process.env.SLOW ? 60000 : 12000,
+    );
   });
 
   await step('从程序坞点出立轴', async () => {
@@ -454,30 +488,38 @@ export default async (E) => {
   });
 
   await step('流苏', async () => {
-    const f = main(await state()).frame,
-      t = await tassel(),
-      x0 = await js(`return eseat.set.rackX`);
-    hand('click', f.x + t[0], f.y + t[1]);
+    const t = await tassel();
+    hand('click', t[0], t[1]);
     await soon('点一下流苏，请勿打扰', `return eseat.tags.nap`);
     ok(next.is().key, '键盘没被抢走');
     await look('08-请勿打扰', 900);
-    hand('click', f.x + t[0], f.y + t[1]);
+    hand('click', t[0], t[1]);
     await soon('再点一下，收回去', `return !eseat.tags.nap`);
     await away(900);
-    hand('drag', f.x + t[0], f.y + t[1], f.x + t[0] - 200, f.y + t[1] + 4);
+    hand('drag', t[0], t[1], t[0] - 200, t[1] + 4);
     await sleep(900);
-    const x1 = await js(`return eseat.set.rackX`);
-    ok(Math.abs((x1 - x0) * f.width + 200) < 14, `往旁边拖，整排跟着挪：${((x1 - x0) * f.width).toFixed(0)}`);
     await away(900);
-    const u = await tassel();
+    // 窗口跟着签一起挪，流苏在屏幕上挪了多少，就是多少
+    const u = await tassel(),
+      d = u[0] - t[0];
+    ok(Math.abs(d + 200) < 14, `往旁边拖，整排跟着挪：${d.toFixed(0)}`);
     if (!blank) {
-      hand('right', f.x + u[0], f.y + u[1]);
+      hand('right', u[0], u[1]);
       await look('09-右键菜单', 1200);
       hand('key', 53);
-      await sleep(500);
+      await sleep(700);
+      ok(next.is().key && !main(await state()).key, '菜单收了，键盘还在原来的应用里');
     }
-    hand('drag', f.x + u[0], f.y + u[1], f.x + u[0] + 200, f.y + u[1] + 4);
+    // 右键出过菜单，头一下按下去也得算数。拖到一半停一停：整排得老老实实待在手底下，不能自己跳走
+    hand('down', u[0], u[1]);
+    hand('pull', u[0] + 90, u[1] + 3);
+    await sleep(process.env.SLOW ? 4000 : 900);
+    const m = await tassel();
+    ok(Math.abs(m[0] - u[0] - 90) < 14, `拖到一半停住，整排待在手底下：${(m[0] - u[0]).toFixed(0)}`);
+    hand('pull', u[0] + 200, u[1] + 4);
+    hand('up', u[0] + 200, u[1] + 4);
     await away(900);
+    ok(next.is().key && !main(await state()).key, '拖完了，键盘也还在原来的应用里');
   });
 
   await step('别的应用全屏', async () => {
@@ -548,6 +590,238 @@ export default async (E) => {
     await soon('从链接打开一个会话', `return eseat.hang.up && eseat.hang.s.title === 'login-refactor'`);
     hand('key', 53);
     await sleep(900);
+  });
+
+  // 它问你的时候，直接在纸上答。钩子是真的那一段，由这台Mac自己的sh去跑；问的人是这里扮的
+  await step('在立轴上答', async () => {
+    const S = `eseat.con.sessions.find((s) => s.title === 'docs-site')`,
+      file = await js(`return ${S}.path`),
+      sid = file.split('/').pop().replace('.jsonl', ''),
+      set = `${home}/.claude/settings.json`,
+      box = `${home}/Library/Application Support/eseat/ask`,
+      say = (o) =>
+        fs.appendFileSync(
+          file,
+          JSON.stringify({
+            isSidechain: false,
+            cwd: '/Users/me/Projects/docs-site',
+            sessionId: sid,
+            entrypoint: 'cli',
+            timestamp: new Date().toISOString(),
+            ...o,
+          }) + '\n',
+        ),
+      got = (id) =>
+        say({
+          type: 'user',
+          message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: id, content: 'ok' }] },
+        }),
+      use = (id, name, input) =>
+        say({
+          type: 'assistant',
+          message: {
+            id: 'msg_' + id,
+            role: 'assistant',
+            stop_reason: 'tool_use',
+            content: [{ type: 'tool_use', id, name, input }],
+          },
+        }),
+      call = (tool, input) => {
+        const h = JSON.parse(fs.readFileSync(set, 'utf8'))
+            .hooks.PermissionRequest.flatMap((g) => g.hooks)
+            .find((h) => /eseat/.test(h.command)),
+          c = spawn('/bin/sh', ['-c', h.command], {
+            env: { ...process.env, HOME: home, CLAUDE_CODE_ENTRYPOINT: 'cli', CLAUDE_CODE_SESSION_ATTENDED: '1' },
+          }),
+          r = { pid: c.pid, out: '', done: false };
+        c.stdout.on('data', (d) => (r.out += d));
+        c.on('close', () => (r.done = true));
+        c.stdin.end(JSON.stringify({ session_id: sid, transcript_path: file, tool_name: tool, tool_input: input }));
+        return r;
+      },
+      over = async (h, what) => {
+        for (const t = Date.now(); !h.done && Date.now() - t < 9000;) await sleep(60);
+        return ok(h.done, what);
+      },
+      said = (h) => {
+        try {
+          return JSON.parse(h.out).hookSpecificOutput.decision;
+        } catch {
+          return {};
+        }
+      },
+      // 屏幕上哪一点：立轴、车窗里的一样东西的正中
+      at = async (q) => {
+        const f = main(await state()).frame,
+          b = JSON.parse(
+            await js(
+              `const b = document.querySelectorAll(${JSON.stringify(q[0])})[${q[1] || 0}].getBoundingClientRect(); return JSON.stringify([b.x + b.width / 2, b.y + b.height / 2])`,
+            ),
+          );
+        return [f.x + b[0], f.y + b[1]];
+      },
+      open = async (again) => {
+        if (!(await down('docs-site'))) return false;
+        const q = await firm('docs-site');
+        hand('click', q[0], q[1]);
+        const v = await soon((v) => '点签，立轴展开' + (v ? '：' + v : ''), OPEN);
+        // 特别慢的机器上，量好了位置，整排又挪了一下，点到旁边那张：记一笔，收了再点一次
+        if (v && v !== 'docs-site' && !again) {
+          log('点偏了', v, JSON.stringify(q));
+          hand('key', 53);
+          await soon('收起', SHUT);
+          await away(3000);
+          return open(true);
+        }
+        if (!v)
+          log(
+            '没展开的时候',
+            await js(
+              `return JSON.stringify([eseat.hang.up, eseat.hang.o, eseat.hang.s?.title, eseat.tags.over, eseat.tags.size])`,
+            ),
+            JSON.stringify([q, main(await state()).frame, main(await state()).hot]),
+          );
+        await sleep(700);
+        return v;
+      },
+      // 鼠标挪过去停在一条上。人的手一路都在动，这里也多动两下，慢的机器上头一下可能赶不上
+      point = async (q, what, code) => {
+        for (let i = 0; i < 3; i++) {
+          const [x, y] = await at(q);
+          hand('move', x + i * 3, y + (i % 2) * 2);
+          for (const t = Date.now(); Date.now() - t < (process.env.SLOW ? 9000 : 1500); await sleep(120)) {
+            const v = await js(code);
+            if (v && !/^JS:/.test(v)) return ok(true, what);
+          }
+        }
+        return soon(what, code);
+      },
+      Q = {
+        questions: [
+          {
+            question: '第三方登录的按钮，放在哪儿？',
+            header: '登录',
+            multiSelect: false,
+            options: [
+              { label: '表单下面', description: '先填账号，再看别的办法' },
+              { label: '表单上面', description: '多数人直接点它，省一步' },
+              { label: '单独一页', description: '最清爽，多点一下' },
+            ],
+          },
+        ],
+      },
+      B = { command: 'rm -rf dist && npm run build -- --mode production', description: '清掉旧的构建，重新打包' };
+    await js(`await eseat.choose('tags'); return 1`);
+    await away(process.env.SLOW ? 9000 : 4500); // 刚换成名签，整排要亮个相，等它收回去
+    fs.mkdirSync(home + '/.claude', { recursive: true });
+    await js(`await eseat.act('bond', true); return 1`);
+    ok(fs.existsSync(set) && /eseat\/ask\.sh/.test(fs.readFileSync(set, 'utf8')), 'Claude Code的设置里挂上了钩子');
+    await soon('信箱开着', `return !!eseat.desk.reader?.live`);
+    ok(fs.existsSync(box + '/on') && (fs.statSync(box).mode & 0o777) === 0o700, '信箱只有自己能看');
+    // 一、圈一条
+    got('toolu_ask');
+    await sleep(1500);
+    use('q2', 'AskUserQuestion', Q);
+    let h = call('AskUserQuestion', Q);
+    // 铺过桌面、开过设置以后，主窗读日志的那一个还得好好的
+    if (!(await soon('信到了', `return !!${S}.box`)))
+      log(
+        '读日志的',
+        await js(`return JSON.stringify([eseat.desk.tries, (Date.now() - eseat.desk.reader?.beat) / 1000])`),
+        sh(`ps -axo pid,ppid,stat,etime,command | grep 'perl -e' | grep -v grep | cut -c1-60`).stdout.trim(),
+      );
+    log(
+      '等着的时候',
+      sh(
+        `ps -o pid=,rss=,%cpu=,command= -g $(ps -o pgid= -p ${h.pid}) | grep -i 'ask\\|cat ' | cut -c1-90`,
+      ).stdout.trim(),
+    );
+    if (await open()) {
+      await look('07b-选项');
+      await point(
+        ['#zhou .tiao', 1],
+        '笔尖停在第二条',
+        `return eseat.hang.pick.ink.dot.on && eseat.hang.pick.ink.dot.i === 1`,
+      );
+      hand('click', ...(await at(['#zhou .tiao', 1])));
+      await sleep(560);
+      await look('07c-圈上');
+      await over(h, '圈好的答案，钩子收到了');
+      ok(said(h).updatedInput?.answers['第三方登录的按钮，放在哪儿？'] === '表单上面', h.out.trim().slice(-60));
+      await soon('答完自己卷起来', SHUT);
+      got('q2');
+    }
+    await soon('车接着走', `return ${S}.state === 'run'`);
+    ok(!fs.readdirSync(box).filter((x) => x !== 'on').length, '信箱收拾干净');
+    // 二、准一条命令；桌面那一扇也知道它停下来了。画不动画的机器上不铺桌面
+    await away(1500);
+    if (!blank) {
+      await js(`await eseat.choose('desk'); return 1`);
+      await woke('wall');
+    }
+    use('b1', 'Bash', B);
+    h = call('Bash', B);
+    await soon('要你点头', `return ${S}.box?.kind === 'let'`);
+    if (!blank) await soon('垫在桌面上的那扇也停下来', `return ${S}?.state === 'ask'`, 'wall');
+    if (await open()) {
+      await look('07d-要批准');
+      hand('click', ...(await at(['#zhou .zhun .y'])));
+      await sleep(620);
+      await look('07e-准');
+      await over(h, '准了，钩子收到了');
+      ok(said(h).behavior === 'allow', h.out.trim());
+      await soon('答完自己卷起来', SHUT);
+      got('b1');
+    }
+    await soon('车接着走', `return ${S}?.state === 'run'`);
+    if (!blank) await soon('桌面那扇接着开', `return ${S}?.state === 'run'`, 'wall');
+    // 三、人先在终端里答了：钩子不声不响地走
+    await away(1200);
+    use('b2', 'Bash', B);
+    h = call('Bash', B);
+    await soon('要你点头', `return ${S}.box?.kind === 'let'`);
+    say({ type: 'call-started', toolUseId: 'b2', name: 'Bash', input: B });
+    await over(h, '在终端里点了，钩子就走');
+    ok(h.out === '' && (await js(`return ${S}.state`)) === 'run', '没有替你答');
+    got('b2');
+    // 四、车窗的云上也能圈
+    await js(`await eseat.choose('pane'); return 1`);
+    await sleep(2500);
+    await js(`eseat.con.look(${S}); return 1`);
+    await soon('看着这一趟', `return eseat.con.cur === ${S} && !eseat.con.busy`);
+    use('q3', 'AskUserQuestion', Q);
+    h = call('AskUserQuestion', Q);
+    await soon('信到了', `return !!${S}.box`);
+    if (!blank) {
+      const g = await at(['#glass']);
+      hand('move', g[0] + 60, g[1] + 100);
+      await soon('选项题在云上', `return eseat.pane.quiz?.up && eseat.pane.x.heads.length === 3`);
+      await sleep(1800);
+      await look('07f-云上的选项');
+      const f = main(await state()).frame,
+        c = JSON.parse(
+          await js(
+            `const b = document.querySelector('#glass').getBoundingClientRect(), z = eseat.pane.x.heads[2]; return JSON.stringify([b.x + z[0] + 50, b.y + z[1]])`,
+          ),
+        );
+      hand('move', f.x + c[0], f.y + c[1]);
+      await soon('指着第三条', `return eseat.pane.opt === 2`);
+      await sleep(500);
+      hand('click', f.x + c[0], f.y + c[1]);
+      await sleep(600);
+      await look('07g-云上圈了');
+      await over(h, '云上圈的，钩子也收到了');
+      ok(said(h).updatedInput?.answers['第三方登录的按钮，放在哪儿？'] === '单独一页', h.out.trim().slice(-60));
+    }
+    // 五、摘下来，设置和原来一样；没答的那一问放它走
+    await js(`await eseat.act('bond', false); return 1`);
+    ok(!/eseat/.test(fs.readFileSync(set, 'utf8')), '关掉以后，设置里那一条撤走了');
+    got('q3');
+    await over(h, '问的人都散了');
+    use('toolu_ask2', 'AskUserQuestion', { questions: [{ question: '用哪个主题？' }] });
+    await soon('又停下来问你', `return ${S}.state === 'ask'`);
+    await js(`await eseat.choose('tags'); return 1`);
+    await away();
   });
 
   await step('印小组件', async () => {
@@ -639,12 +913,14 @@ export default async (E) => {
       log('选', await pick('挂在哪块屏幕/' + (o.label || '第二块屏幕')));
       await sleep(3500);
       const f = main(await state()).frame;
-      ok(f.x === o.x && f.width === o.width, `签挪到另一块屏幕：${f.x}，${f.width}`);
+      ok(f.x >= o.x && f.x + f.width <= o.x + o.width, `签挪到另一块屏幕：${f.x}，${f.width}`);
       if (!blank) sh(`screencapture -x -D 1 "${out}/19-主屏.png"; screencapture -x -D 2 "${out}/20-另一块屏幕.png"`);
       two.kill('SIGKILL');
       await sleep(6000);
       ok((await walls()) === 1, '拔掉以后，只剩一扇');
-      ok(main(await state()).frame.x === 0, '签自己回到主屏');
+      const b = main(await state()).frame,
+        [W] = JSON.parse(await js(`return JSON.stringify([screen.width])`));
+      ok(b.x >= 0 && b.x + b.width <= W, `签自己回到主屏：${b.x}，${b.width}`);
     }
     two.kill('SIGKILL');
     await pick('放在哪儿/车窗');

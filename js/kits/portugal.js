@@ -6,6 +6,8 @@ const BLUE = '#23479c',
 export default {
   id: 'portugal',
   cord: '#23479c',
+  // 圈选用的笔：瓷砖上的青花，釉走到后头就淡了
+  brush: { color: '#23479c', night: '#eef3ff', w: 3.4, dry: 0.16, vary: 0.8, head: 0.6, turn: 386, fade: 0.5 },
   css: wares({
     zhu: '#23479c',
     cloth: 'url(art/portugal/cloth.webp)',
@@ -34,11 +36,11 @@ export default {
     fr3: '#23479c',
     shi: '#f8f8f4',
     'shi-ink': '#1a2f66',
-    'shi-when': '#b57a14',
+    'shi-when': '#966510',
     'shi-trail': '#5a6f9e',
     'shi-line': 'rgba(35,71,156,.45)',
     'shi-pen': '#b5302f',
-    'shi-ph': '#8494b8',
+    'shi-ph': '#5c709f',
     rod: 'linear-gradient(90deg, #0c1530, #5b72a8 30%, #263a70 62%, #0a1128)',
     rodcap: 'linear-gradient(#f3cd74, #9a6c1c)',
   }),

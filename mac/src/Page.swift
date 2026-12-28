@@ -222,10 +222,10 @@ final class Page: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDelegat
     else { return r(nil, "EINVAL: 看不懂") }
     App.me.call(self, op, b["a"] as? [Any] ?? [], r)
   }
-  // ── 鼠标 ──这扇窗多半不是当前窗口，系统不会把鼠标移动告诉它，得自己看着
+  // ── 鼠标 ──这扇窗多半不是当前窗口，系统不会把鼠标移动告诉它，得自己看着。
+  // 按着的时候系统自己会送，再补一份，拖到一半就会乱跳
   func mouse(_ p: NSPoint) {
-    guard win.isVisible, role == "main" else { return }
-    if drag != nil { return }
+    guard win.isVisible, role == "main", drag == nil, NSEvent.pressedMouseButtons == 0 else { return }
     let f = win.frame, x = p.x - f.minX, y = f.maxY - p.y
     var on = NSMouseInRect(p, f, false)
     if let h = hot {
@@ -234,7 +234,21 @@ final class Page: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDelegat
     } else if win.ignoresMouseEvents {
       win.ignoresMouseEvents = false
     }
-    if on { inside = true; send("mouse", [x, y]) } else if inside { inside = false; send("mouse", [nil, nil]) }
+    if on { inside = true; point(x, y, p) } else if inside { inside = false; send("mouse", [nil, nil]) }
+  }
+  // 窗口里的位置，和屏幕上的位置，都告诉它。屏幕上的从这块屏的左上角数起，和网页自己收到的一样
+  func point(_ x: CGFloat, _ y: CGFloat, _ p: NSPoint) {
+    send("mouse", [x, y, p.x, (win.screen?.frame.maxY ?? Geo.top) - p.y])
+  }
+  // 菜单开着的时候，右键抬起的那一下被菜单收走了。网页会一直以为右键还按着，下一次按下就不算数。补给它
+  func release() {
+    if let e = NSEvent.mouseEvent(
+      with: .rightMouseUp, location: win.mouseLocationOutsideOfEventStream, modifierFlags: [],
+      timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: win.windowNumber, context: nil, eventNumber: 0,
+      clickCount: 1, pressure: 0)
+    {
+      web.rightMouseUp(with: e)
+    }
   }
   func windowWillClose(_ n: Notification) { if role == "set" { Bar.me.closed(self) } }
   private var settled: Timer?

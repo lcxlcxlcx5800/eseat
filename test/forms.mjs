@@ -198,11 +198,37 @@ export default async ({ p, st, fs, path, assert, TMP, HOME, calls, sleep, log, s
   await until('落帘，签都收上去', () => eseat.tags.nap && [...eseat.tags.it.values()].every((i) => i.at === 'hide'));
   await p.evaluate(() => eseat.draw(0));
   await until('收帘，看过的露出签尾', () => [...eseat.tags.it.values()].some((i) => i.at === 'tuck' && i.d > 0.1));
-  // 快捷键展开最该看的那一幅
+  // 垂着字条的时候展开立轴，字条得让开，不然叠在一起；立轴收了，再说一遍
+  const slip = () => document.querySelector('#memo').classList.contains('on');
+  await p.evaluate(() => eseat.tags.memo('说一句，看得见'));
+  await until('字条垂下来', slip);
   await p.evaluate('window.__key()');
-  await until('快捷键展开', () => eseat.hang.up && eseat.hang.o > 0.98);
+  await until('展开了', () => eseat.hang.up && eseat.hang.o > 0.98);
+  assert.equal(await p.evaluate(slip), false, '字条让开了');
   await p.keyboard.press('Escape');
   await until('收起', () => !eseat.hang.up && eseat.hang.o < 0.02);
+  await until('字条又垂下来', slip);
+  await p.evaluate(() => eseat.tags._lift());
+  await until('字条收了', () => document.querySelector('#memo').hidden);
+  // 快捷键展开最该看的那一幅
+  await p.evaluate(() => (eseat.con.ack.clear(), eseat.tags.sync()));
+  await p.evaluate('window.__key()');
+  await until('快捷键展开', () => eseat.hang.up && eseat.hang.o > 0.98);
+  // 立轴开着，别的签收上去了，窗口也不许缩：正点着纸上的字，窗口一动就点空了
+  await p.evaluate(() => eseat.tags._over(true));
+  const down = () => [...eseat.tags.it.values()].filter((i) => i.at === 'full').length;
+  await until('整排垂下来', `(${down})() > 3`);
+  await sleep(900);
+  const wide = await p.evaluate(() => innerWidth);
+  await p.evaluate(() => eseat.tags._over(false));
+  await until('别的签收上去', `(${down})() < 3`);
+  await until('都停稳了', () => !eseat.tags.go, null, 20e3);
+  await sleep(600);
+  assert.deepEqual(await p.evaluate(() => [eseat.hang.up, innerWidth]), [true, wide], '立轴开着，窗口不动');
+  await p.keyboard.press('Escape');
+  await until('收起', () => !eseat.hang.up && eseat.hang.o < 0.02);
+  // 网页按窗口的大小占内存：立轴收了，窗口也得缩回去，只留签那么高
+  await until('窗口缩回去', () => innerHeight < 300, null, 12e3);
   // 横卷从屏幕顶上展开，卷起来还是名签
   await p.evaluate(() => eseat.unroll());
   await until('横卷', () => eseat.scroll.on && document.documentElement.classList.contains('rolled'));

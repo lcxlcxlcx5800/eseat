@@ -282,6 +282,15 @@ export class Cabin {
     this.br = bq('peaking', 340, 1.4, 1);
     this.master.gain.setTargetAtTime(this.vol, c.currentTime, 0.4);
   }
+  // 好一阵没人听：整个收掉，用的时候再搭
+  quit() {
+    const c = this.c;
+    if (!c) return;
+    this.c = null;
+    this.next = 0;
+    for (const k of 'master bus wet tw twg amb rf rg hf hg wf wg wm nf ng m1 m2 mg br pb'.split(' ')) this[k] = null;
+    c.close().catch(() => {});
+  }
   // 每帧喂一次窗外状态
   update(o) {
     if (!this.ready) return;

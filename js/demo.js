@@ -1,5 +1,6 @@
 // 演示列车：用和真实会话完全相同的事件喂给列车长。内容是编的。
 import { Session } from './sessions.js';
+import { knock } from './ask.js';
 const MIN = 60e3,
   FILES = [
     'LoginForm.tsx',
@@ -13,6 +14,26 @@ const MIN = 60e3,
   ];
 let n = 0;
 const id = () => 'd' + n++;
+// 编出来的三问，和Claude Code真问的是同一种写法
+const ASK = {
+  side: {
+    question: '第三方登录的按钮，放在哪儿？',
+    options: [
+      { label: '表单下面', description: '先填账号，再看别的办法' },
+      { label: '表单上面', description: '多数人直接点它，省一步' },
+      { label: '单独一页', description: '最清爽，多点一下' },
+    ],
+  },
+  doc: {
+    question: '有两个接口的返回和文档对不上，按哪边改？',
+    options: [
+      { label: '按文档', description: '改接口，老客户端要跟着升' },
+      { label: '按接口', description: '改文档，谁也不用动' },
+      { label: '两边都留', description: '新旧字段一起返回，下个大版本再删' },
+    ],
+  },
+};
+const RUN = { command: 'rm -rf dist && npm run build -- --mode production', description: '清掉旧的构建，重新打包' };
 // 沿途十景：[动作, 短名, 画题, 说明]
 export const TEN = [
   ['edit', '添灯', '雪野添灯', '每改一个文件，路边多亮起一户人家；白天是一缕炊烟。'],
@@ -74,6 +95,7 @@ export class Demo {
     this.d.apply('U', 0, '61000', '200000');
     this.list = [a, this.b, this.d, this.e];
     this.i = 5;
+    this.nth = 0;
     this.q = [];
     this.auto = true;
     this.t0 = performance.now();
@@ -85,7 +107,8 @@ export class Demo {
     if (e) this.c.event(s, e);
   }
   _go(s = this.a) {
-    if (s.state !== 'run') {
+    if (s.box) this.answer(s);
+    else if (s.state !== 'run') {
       this._ev(s, 'P', Date.now(), '好，继续', '');
       s.apply('U', 0, '104000', '200000');
     }
@@ -127,7 +150,7 @@ export class Demo {
       );
     } else if (k === 'ask') {
       this._go();
-      this._ev(this.a, 'T', Date.now(), 'AskUserQuestion', '', id());
+      this.ask(this.a, this.nth++ % 2 ? RUN : ASK.side);
     } else if (k === 'crane') {
       this._go();
       const s = this.d;
@@ -146,15 +169,40 @@ export class Demo {
     this.do(k);
     this.cap && this.cap(k);
   }
-  // 名签要有事才垂下来：让两趟车各有一件
+  // 停下来问你：给几个选项，或者要跑一条命令等你点头。和真的一样，日志一行，信箱一封
+  ask(s, q) {
+    const t = Date.now(),
+      k = id(),
+      run = q.command,
+      input = run ? q : { questions: [q] },
+      tool = run ? 'Bash' : 'AskUserQuestion',
+      b = knock(k, JSON.stringify({ session_id: s.sid, tool_name: tool, tool_input: input }));
+    this._ev(s, 'T', t, tool, run ? `${run}\\u0001${q.description}` : '', k);
+    s.asked = k;
+    const e = s.knock(b, t);
+    if (e) this.c.event(s, e);
+  }
+  // 你在纸上答了
+  answer(s) {
+    const e = s.box && s.unknock(s.box.id, true);
+    s.last = Date.now();
+    if (e) this.c.event(s, e);
+    this.later(1400, () => this._ev(s, 'R', Date.now(), '', s.asked));
+    this.later(5200, () => {
+      if (s === this.a && s.state === 'run') this.tool('Edit', '/x/' + FILES[this.i++ % FILES.length], 900);
+    });
+  }
+  // 名签要有事才垂下来：一趟问你选哪个，一趟到了站等你回话
   need() {
     this.auto = false;
     const t = Date.now(),
       { d, e } = this;
-    if (d.state === 'run') this._ev(d, 'A', t, 'end_turn', '补了31个测试，有两个接口的返回和文档对不上，按哪边改？');
-    if (e.state === 'run') this._ev(e, 'T', t, 'ag:ask_question', '图标的圆角，按新规范还是保持原来的？', id());
+    if (d.state === 'run') this.ask(d, ASK.doc);
+    if (e.state === 'run')
+      this._ev(e, 'A', t, 'end_turn', '二十四个图标都重画好了，圆角按新规范。旧的那套要一起删掉吗？');
   }
   reply(s) {
+    if (s.box) return this.answer(s);
     this._ev(s, 'P', Date.now(), '好', '');
     s.last = Date.now();
     this.later(5200, () => {

@@ -2,6 +2,7 @@
 import { letter, SEAL } from './words.js';
 import { kit, dice } from './kits/index.js';
 import { inscribe } from './poem.js';
+import { Pick } from './pick.js';
 const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x)),
   T = () => performance.now(),
   soft = (k) => 1 - (1 - k) ** 3;
@@ -14,6 +15,11 @@ export const ART = {
   lantern: 0.74,
 }; // 画心多大，按多大一幅取景，红灯笼停在哪儿才在画里
 export const BOX = { w: 340, h: 664 }; // 整幅展开以后的大小，连两头的轴
+const PAPER = 176, // 纸至少多高
+  RODS = 56, // 绳子和两根轴
+  EASE = 196, // 纸长了，画心先让到这么矮；再不够，整幅就长一点
+  LEAST = 150, // 屏幕也不够高了，画心最矮让到这儿
+  LOW = 0.86; // 让的是天，不是站台上的人
 export class Hang {
   constructor(o) {
     Object.assign(this, { k: 1 }, o);
@@ -26,16 +32,36 @@ export class Hang {
     this.pen = $('.pen');
     this.ti = $('.ti');
     this.mo = $('.mo');
+    this.shi = $('.shi');
     this.p = { name: $('.qian'), when: $('.when'), body: $('.body'), trail: $('.trail'), seal: $('.yin') };
+    this.juan = $('.juan');
+    this.pick = new Pick({
+      juan: this.juan,
+      xuan: $('.xuan'),
+      ling: $('.ling'),
+      zhun: $('.zhun'),
+      still: this.still,
+      zoom: () => this.k,
+      tall: () => this._tall(),
+      clear: () => this.up && this.o > 0.98,
+      say: (t) => (t ? this.note(t, 3200) : this._text(true)),
+      send: (k, json) => this._answer(k, json),
+      join: () => this._bond(true),
+      there: () => this.jump(this.s),
+      wipe: () => {
+        this.pen.value = '';
+        this._grow();
+      },
+    });
     this._bind();
     this._fleck();
   }
-  // 纸上的底子：日本洒金，别的线各有各的
+  // 纸上的底子：日本洒金，别的线各有各的。纸多高就画多高，不拉长；收起来就还掉，不占着
   _fleck(c = this.el.querySelector('.gold')) {
-    const g = c.getContext('2d'),
-      W = (c.width = 552),
-      H = (c.height = 400);
-    kit().sheet.fleck?.(g, W, H, dice('立轴'));
+    const h = (this.fh = this.up ? this.shi.offsetHeight : 0);
+    c.width = h && 552;
+    c.height = h && Math.max(400, h * 2);
+    if (h) kit().sheet.fleck?.(c.getContext('2d'), c.width, c.height, dice('立轴'));
   }
   _bind() {
     const a = this.art,
@@ -58,7 +84,7 @@ export class Hang {
     });
     a.addEventListener('pointercancel', () => (d = null));
     a.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter' && this.s) this.jump(this.s);
+      if (e.key === 'Enter' && this.s && !this.pick.ink.dot.on) this.jump(this.s);
     });
     this.el.addEventListener(
       'wheel',
@@ -73,10 +99,15 @@ export class Hang {
       this.hold();
       this.key?.();
     });
-    this.p.seal.onclick = () => this.unroll && this.unroll(this.s);
-    // 点纸上哪儿都能写；正在选字、点朱印的不算
-    this.el.querySelector('.shi').addEventListener('click', (e) => {
-      if (e.target !== this.p.seal && !String(getSelection())) this.focus();
+    // 右下角那方印：平时展开横卷；圈好了几条，它就变成“寄”
+    this.p.seal.onclick = () => (this.pick.ripe ? this.pick.next() : this.unroll && this.unroll(this.s));
+    const [no, yes] = this.el.querySelectorAll('.yue button');
+    yes.onclick = () => this._bond('yes');
+    no.onclick = () => this._bond(false);
+    this.el.querySelector('.hui').onclick = () => this.pick.turn(-1);
+    // 点纸上哪儿都能写；正在选字、点朱印、点选项的不算
+    this.shi.addEventListener('click', (e) => {
+      if (!e.target.closest('button, .ling, .yue') && !String(getSelection())) this.focus();
     });
     p.addEventListener('input', () => this._grow());
     p.addEventListener('focus', () => this.hold());
@@ -89,7 +120,8 @@ export class Hang {
       } else if (e.key === 'Enter' && !e.shiftKey) {
         e.preventDefault();
         this._send();
-      } else if (!p.value && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
+      } else if (!p.value && this.pick.key4(e)) e.preventDefault();
+      else if (!p.value && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
         e.preventDefault();
         this.next && this.next(e.key === 'ArrowUp' ? -1 : 1);
       }
@@ -109,9 +141,34 @@ export class Hang {
     this.el.classList.toggle('wrote', !!p.value.trim());
     this._tall();
   }
+  // 纸要是长了，画心让一让，整幅还是那么高；让到头还不够，纸上那一块自己卷
   _tall() {
-    const h = this.mo.offsetHeight;
-    if (h > 100 && h !== this.th) this.el.style.setProperty('--H', (this.th = h) + 'px');
+    const { mo, art, shi, juan } = this,
+      all = mo.offsetHeight;
+    if (all < 100) return;
+    const rest = all - art.offsetHeight - shi.offsetHeight, // 裱的那几道边
+      paper = shi.offsetHeight - juan.offsetHeight + juan.scrollHeight,
+      most = Math.max(rest + ART.h + PAPER, (this.room?.() || 0) - RODS), // 屏幕够高，就许它长一点
+      hua = clamp(most - rest - paper, LEAST, clamp(ART.h + PAPER - paper, EASE, ART.h)),
+      cut = Math.max(0, rest + hua + paper - most),
+      h = rest + hua + paper - cut;
+    if (hua !== this.hh) {
+      this.el.style.setProperty('--hua', (this.hh = hua) + 'px');
+      this.el.style.setProperty('--up', ((ART.h - hua) * -LOW).toFixed(1) + 'px');
+    }
+    const j = cut > 1 ? juan.scrollHeight - cut + 'px' : '';
+    if (j !== this.jh) juan.style.height = this.jh = j;
+    this.pick._seen();
+    if (Math.abs(shi.offsetHeight - this.fh) > 3) this._fleck();
+    if (h !== this.th) {
+      this.el.style.setProperty('--H', (this.th = h) + 'px');
+      this.grown?.();
+    }
+  }
+  // 连两头的轴一共多高，窗口照着它留。都按最高的那一档：选项多一条少一条，窗口一样大，网页就一直用同一块内存。
+  // 一回一个尺寸的话，每换一个就得另备一套，旧的那套还挂着不还
+  get box() {
+    return Math.max(BOX.h, (this.th || 0) + RODS, Math.round(this.room?.() || 0));
   }
   // 挂出一幅。how：peek只是看看，pin是要写
   async open(s, how = 'peek') {
@@ -133,7 +190,9 @@ export class Hang {
     this.memo = null;
     this.pen.value = '';
     this._grow();
-    this.el.classList.remove('sent', 'fail');
+    this.el.classList.remove('sent', 'fail', 'bond');
+    this.done = false;
+    this.pick.show(null);
     await this.ready(s); // 窗口先长到够大，画先铺好
     if (this.id !== id) return;
     inscribe(this.ti, ''); // 画展开了再题
@@ -142,6 +201,7 @@ export class Hang {
     this.el.inert = false;
     if (this.pin) this.focus(); // 等窗口的工夫里点下来的，也算
     await this._roll(1, 640, id);
+    if (this.id === id) this.pick.bare();
   }
   focus() {
     this.pin = true;
@@ -169,9 +229,12 @@ export class Hang {
     this.el.inert = true;
     await this._roll(0, 380, id);
     if (this.id !== id) return;
-    this.el.classList.remove('on');
+    this.el.classList.remove('on', 'sent', 'fail', 'bond');
     this.was = this.s;
     this.s = null;
+    this.done = false;
+    this.pick.rest();
+    this._fleck();
     this.gone && this.gone();
   }
   // 卷开、卷起：底下那根轴带着画走
@@ -207,10 +270,14 @@ export class Hang {
       c = this.con(),
       now = Date.now(),
       here = c.cur === s && c.back ? c.here : null,
-      L = letter(s, now, here),
       m = this.memo && T() < this.memo.until ? this.memo.t : (this.memo = null),
-      can = this.can(s),
-      k = JSON.stringify([s.title, s.state, L, can, m]);
+      can = this.can(s);
+    if (this.done) return; // 已经寄出去了，等着收起来，纸上别再变
+    const A = here ? null : this.ask?.(s) || null,
+      K = this.pick;
+    if (K.show(A?.k || null, A?.way)) this.el.classList.remove('bond');
+    const L = letter(s, now, here, K),
+      k = JSON.stringify([s.title, s.state, L, can, m, K.ripe, A?.way]);
     if (k === this.said && !hard) return;
     this.said = k;
     const P = this.p;
@@ -220,18 +287,41 @@ export class Hang {
     const n = [...L.body].length;
     P.body.className = 'body' + (n > 66 ? ' l' : n > 40 ? ' m' : '');
     P.trail.textContent = m || L.trail;
-    P.seal.textContent = SEAL[s.state] || '行';
+    const send = K.ripe && (K.sheet.q.multi || !K.sheet.last);
+    P.seal.textContent = send ? (K.sheet.last ? '寄' : '下') : SEAL[s.state] || '行';
+    P.seal.classList.toggle('send', send);
+    this.el.querySelector('.hui').hidden = !(K.sheet?.i > 0);
+    this.el.dataset.ask = K.k?.kind || '';
     this.el.dataset.s = here ? 'back' : s.state;
     inscribe(this.ti, here ? '' : s.state);
     this.pen.placeholder =
-      can === true ? (s.state === 'run' ? '写一句给它，回车寄出' : '写一句回它，回车寄出') : can || '';
+      can !== true
+        ? can || ''
+        : K.k?.kind === 'let'
+          ? '不准，就写怎么改'
+          : K.k
+            ? '都不合适，就自己写一句'
+            : s.state === 'run'
+              ? '写一句给它，回车寄出'
+              : '写一句回它，回车寄出';
     this.pen.disabled = can !== true;
     this.el.setAttribute('aria-label', `${s.title}。${L.when}，${L.body}`);
     this._tall();
   }
   async _send() {
     const t = this.pen.value.trim();
-    if (!t || this.sending) return;
+    if (!t || this.sending || this.done) return;
+    // 正问着呢：写的就是答案；要批准的，写了就是不准
+    if (this.pick.k) {
+      if (this.pick.k.kind === 'let') return this.pick.let(false, t);
+      const more = !this.pick.sheet.last;
+      this.pick.next(t);
+      if (more) {
+        this.pen.value = '';
+        this._grow();
+      }
+      return;
+    }
     this.sending = true;
     this.el.classList.add('sending');
     const r = await this.send(this.s, t);
@@ -246,5 +336,41 @@ export class Hang {
     }
     this.el.classList.add('fail');
     this.p.trail.textContent = (r.lines || ['没能送到']).join('，');
+  }
+  // 把圈好的、盖好的递回去
+  async _answer(k, json) {
+    this.hold();
+    this.el.classList.add('sending');
+    this.done = true;
+    const r = await this.answer(this.s, k, json);
+    this.el.classList.remove('sending');
+    if (r.ok) {
+      this.el.classList.add('sent');
+      setTimeout(() => {
+        if (this.el.classList.contains('sent')) this.close(true);
+      }, 1250);
+      return;
+    }
+    this.done = false;
+    this.pick.undo();
+    this.note((r.lines || ['没递过去，点上面的画，去那边答']).join('，'), 9000);
+  }
+  // 还没跟Claude Code打过招呼：先说清楚要加什么，点了才加
+  async _bond(go) {
+    const E = this.el;
+    this.hold();
+    if (go === 'yes') {
+      const r = await this.join();
+      E.classList.remove('bond');
+      this.pick.undo();
+      this.note(r.ok ? '加好了。下一问起就能在这儿答，这一问还得点上面的画，过去选' : r.t, 12e3);
+    } else {
+      E.classList.toggle('bond', !!go);
+      if (!go) {
+        this.pick.undo();
+        this.decline?.(); // 说过先不用，就不再每回都问；设置里还能打开
+      }
+    }
+    this._tall();
   }
 }

@@ -121,7 +121,7 @@ assert.deepEqual(await p.evaluate(() => [window.gls.length, window.gls[0].has.Pr
 await p.waitForTimeout(1800);
 assert.deepEqual(
   await p.evaluate(() => [
-    document.querySelectorAll('#glass canvas').length,
+    document.querySelectorAll('#glass canvas:not(.bi)').length,
     document.querySelectorAll('#glass img.view').length,
   ]),
   [1, 0],

@@ -2,7 +2,9 @@
 import { PERL, PYTHON } from './helper.js';
 import { Reader, base, own } from './sessions.js';
 import { Stubs } from './stubs.js';
-const DIR = '~/Library/Application Support/eseat';
+import { HOOK, hook, hooked, parse } from './ask.js';
+const DIR = '~/Library/Application Support/eseat',
+  CC = '~/.claude/settings.json'; // Claude Code自己的设置
 const WANT = { c: 'claude', x: 'codex', g: 'antigravity' }, // Orca里各家的叫法
   COMM = { c: /claude|^\d+\.\d+\.\d+/i, x: /codex/i, g: /^agy/i }, // 进程名
   gui = (s) => s.kind === 'g' && /^antigravity(-ide)?$/.test(s.entry); // 开在Antigravity桌面版里的会话
@@ -191,10 +193,20 @@ export class Desk {
       d = L.find((x) => x.id === id) || L.find((x) => x.primary) || L[0],
       W = d?.workArea || { x: 0, y: 25, width: screen.availWidth, height: screen.availHeight },
       B = d?.bounds || { x: W.x, y: 0, width: W.width, height: W.y + W.height };
-    w = Math.min(Math.round(w), B.width);
     h = Math.min(Math.round(h), B.height - 6);
-    const cx = B.x + B.width * fx,
+    let cx = B.x + B.width * fx,
+      x,
+      at;
+    if (w.l) {
+      // 流苏那一点左右各多宽，到屏幕边上为止
+      cx = Math.round(cx);
+      at = Math.min(w.l, cx - B.x);
+      x = cx - at;
+      w = at + Math.min(w.r, B.x + B.width - cx);
+    } else {
+      w = Math.min(Math.round(w), B.width);
       x = Math.round(Math.max(B.x, Math.min(B.x + B.width - w, cx - w / 2)));
+    }
     let y = B.y;
     try {
       await this.D.window.setBounds({ x, y, width: w, height: h });
@@ -202,6 +214,7 @@ export class Desk {
     } catch {}
     return {
       mb: Math.max(0, W.y - y),
+      at,
       off: cx - (x + w / 2),
       free: [B.x - cx, B.x + B.width - cx],
       tall: B.height,
@@ -308,6 +321,57 @@ export class Desk {
     }, 2500);
   }
 
+  // ── 在这儿替你答 ──
+  // Claude Code的设置里挂上那个钩子没有。没有这个文件、读不懂，都算没有
+  async bonded() {
+    try {
+      return hooked(parse(await this.D.fs.readFile(CC, 'utf8')));
+    } catch {
+      return false;
+    }
+  }
+  // 挂上、摘下。只添减自己那一条，别的原样留着；读不懂的文件不碰；改之前留一份底
+  async bond(on) {
+    const F = this.D.fs,
+      sorry = (t) => ({ ok: false, t });
+    try {
+      let raw = '';
+      if (await F.exists(CC)) raw = await F.readFile(CC, 'utf8');
+      else if (!on) return { ok: true };
+      else if (!(await F.exists('~/.claude'))) return sorry('没找到Claude Code的文件夹，它开过一回再来');
+      const o = raw.trim() ? parse(raw) : {};
+      if (!o || typeof o !== 'object' || Array.isArray(o)) return sorry('它的设置文件写得有点怪，读不懂，没敢动');
+      if (on && o.disableAllHooks) return sorry('你在Claude Code里把钩子都关了，得先在那边打开');
+      await F.mkdir(DIR);
+      if (on) await F.writeFile(DIR + '/ask.sh', HOOK, 'utf8');
+      const n = JSON.stringify(hook(o, on, DIR), null, /^\s*\{\s*\n([ \t]+)/.exec(raw)?.[1] || 2) + '\n';
+      if (raw) await F.writeFile(DIR + '/claude-settings.bak', raw, 'utf8');
+      await F.writeFile(DIR + '/claude-settings.new', n, 'utf8');
+      // 它可能是别处的一个链接，也可能有自己的权限，所以照着原来的换进去
+      const r = await this.run('/bin/sh', [
+        '-c',
+        'umask 077; f=$(readlink -f "$1" 2>/dev/null || echo "$1"); t="$f.eseat"; if [ -e "$f" ]; then cp -p "$f" "$t"; else : >"$t"; fi && cat "$2" >"$t" && mv -f "$t" "$f" && rm -f "$2"',
+        '_',
+        this.home + CC.slice(1),
+        this.home + DIR.slice(1) + '/claude-settings.new',
+      ]);
+      if (r.code !== 0 || (await this.bonded()) !== !!on) return sorry('没能写进它的设置，什么都没变');
+      return { ok: true };
+    } catch {
+      return sorry('没能写进它的设置，什么都没变');
+    }
+  }
+  // 装过的，每次打开把钩子那一小段换成新的
+  async rebond() {
+    const on = await this.bonded();
+    if (on) await this.D.fs.writeFile(DIR + '/ask.sh', HOOK, 'utf8').catch(() => {});
+    return on;
+  }
+  // 回执放进信箱，小助手会递过去。空的就是放它走
+  reply(id, json = '\n') {
+    return this.D.fs.writeFile(`${DIR}/ask/${id}.do`, json, 'utf8');
+  }
+
   // ── 读日志 ──
   async start(cb, days = 30) {
     let home = '';
@@ -315,7 +379,8 @@ export class Desk {
       home = await this.D.os.homedir();
     } catch {}
     this.home = home;
-    const skip = home ? home + DIR.slice(1) + '/skip.tsv' : '';
+    const skip = home ? home + DIR.slice(1) + '/skip.tsv' : '',
+      box = home && cb.free ? home + DIR.slice(1) + '/ask' : ''; // 信箱只归一扇窗管
     const go = (kind) => {
       const rd = (this.reader = new Reader(cb));
       let first = Date.now(),
@@ -323,8 +388,8 @@ export class Desk {
         err = '';
       const a =
         kind === 'perl'
-          ? ['-n', '10', '/usr/bin/perl', '-e', PERL, String(days), skip]
-          : ['-n', '10', '/usr/bin/env', 'python3', '-c', PYTHON, String(days), skip];
+          ? ['-n', '10', '/usr/bin/perl', '-e', PERL, String(days), skip, '', box]
+          : ['-n', '10', '/usr/bin/env', 'python3', '-c', PYTHON, String(days), skip, '', box];
       let p;
       try {
         p = this.D.childProcess.spawn('/usr/bin/nice', a);
@@ -349,6 +414,7 @@ export class Desk {
           cb.fail && cb.fail(err || m || '小助手没能启动');
           return;
         }
+        if (Date.now() - first > 600e3) this.tries = 0; // 好好跑过十分钟的，不算接连失败
         if (this.tries++ < 6)
           setTimeout(() => {
             cb.restart && cb.restart();
@@ -527,10 +593,11 @@ export class Desk {
     this.D.shell.showItemInFolder(p).catch(() => {});
   }
   // 没被点过的页面不许出声时，借系统播放器响一声
-  async play(bytes, name) {
+  // 旋律算一回就存下来，往后直接放。make：没存过才现算
+  async play(make, name) {
     try {
       const f = `${DIR}/chime-${name}.wav`;
-      if (!(await this.D.fs.exists(f))) await this.D.fs.writeFile(f, bytes);
+      if (!(await this.D.fs.exists(f))) await this.D.fs.writeFile(f, await make());
       this.run('/usr/bin/afplay', [f.replace('~', this.home || '')], 9000);
     } catch {}
   }

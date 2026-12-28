@@ -109,6 +109,6 @@ import IOKit.ps
     }
     if let o = over, o != hit { pages[o]?.send("mouse", [nil, nil]) }
     over = hit
-    if let h = hit, let g = pages[h] { g.send("mouse", [p.x - g.win.frame.minX, g.win.frame.maxY - p.y]) }
+    if let h = hit, let g = pages[h] { g.point(p.x - g.win.frame.minX, g.win.frame.maxY - p.y, p) }
   }
 }
