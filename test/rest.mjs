@@ -1,0 +1,197 @@
+// 歇着再醒：没人看的时候显卡里不留东西，再看的时候画得和原来一样；来回多少趟都不越攒越多
+import assert from 'assert';
+import { browser, URL_ } from './env.mjs';
+
+const b = await browser(),
+  bad = [],
+  p = await b.newPage({ viewport: { width: 1200, height: 800 } });
+p.on('pageerror', (e) => bad.push(e.message.slice(0, 300)));
+p.on('console', (m) => {
+  const t = m.text();
+  if (/error|warning/.test(m.type()) && !/404|GPU stall|swiftshader|CONTEXT_LOST/i.test(t)) bad.push(t.slice(0, 300));
+});
+// 数一数：开过几个显卡上下文，每个上面还留着几样东西。撤掉立轴本来要等一分半，这里快一点
+await p.addInitScript(() => {
+  const G = WebGL2RenderingContext.prototype,
+    get = HTMLCanvasElement.prototype.getContext,
+    all = (window.gls = []),
+    st = window.setTimeout;
+  for (const k of ['Texture', 'Framebuffer', 'Renderbuffer', 'Program']) {
+    const make = G['create' + k],
+      drop = G['delete' + k];
+    G['create' + k] = function () {
+      const o = make.call(this);
+      this.has[k].add(o);
+      return o;
+    };
+    G['delete' + k] = function (o) {
+      this.has[k].delete(o);
+      return drop.call(this, o);
+    };
+  }
+  HTMLCanvasElement.prototype.getContext = function (k, ...a) {
+    const g = get.call(this, k, ...a);
+    if (k === 'webgl2' && g && !g.has) {
+      g.has = { Texture: new Set(), Framebuffer: new Set(), Renderbuffer: new Set(), Program: new Set() };
+      all.push(g);
+    }
+    return g;
+  };
+  window.setTimeout = (f, ms, ...a) => st(f, ms === 90e3 ? 900 : ms, ...a);
+  window.left = (g) => ['Texture', 'Framebuffer', 'Renderbuffer'].map((k) => g.has[k].size);
+});
+await p.goto(URL_);
+await p.waitForFunction(() => window.eseat?.scene?.ready && window.eseat.demo, null, { timeout: 60e3 });
+await p.evaluate(() => {
+  window.eseat.demo.auto = false;
+  // 眼下这幅画有多亮、起伏多大：黑的、白的、空的都看得出来
+  window.look = (s = window.eseat.scene) => {
+    s.render();
+    const c = s.photo(),
+      d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+    let m = 0,
+      q = 0;
+    for (let i = 1; i < d.length; i += 4) ((m += d[i]), (q += d[i] ** 2));
+    m /= d.length / 4;
+    return [m, Math.sqrt(q / (d.length / 4) - m * m)];
+  };
+});
+const ready = () => p.waitForFunction(() => window.eseat.scene?.ready, null, { timeout: 60e3 }),
+  seen = async (what, s = '') => {
+    const [m, d] = await p.evaluate((s) => window.look(s ? window.eseat[s] : undefined), s);
+    assert(m > 20 && m < 250 && d > 8, `${what}，画是空的：${m.toFixed(1)} ${d.toFixed(1)}`);
+  };
+
+// 歇下来：画都还了，只留一张照片
+await p.waitForTimeout(1500); // 等窗里漏出来的光也采过一回
+const rest = await p.evaluate(async () => {
+  const e = window.eseat;
+  await e.park();
+  const pic = document.querySelector('#glass img.view');
+  return { parked: e.parked, scene: !!e.scene, left: window.left(window.gls[0]), pic: !!pic };
+});
+assert.deepEqual(rest, { parked: true, scene: false, left: [0, 0, 0], pic: true }, '歇着的时候显卡里还有东西');
+await ready();
+await seen('歇过再醒');
+// 来回十几趟，还是那一个上下文，着色器也没有重编
+const n0 = await p.evaluate(() => [window.gls.length, window.gls[0].has.Program.size]);
+for (let i = 0; i < 12; i++) {
+  await p.evaluate(() => window.eseat.park());
+  await ready();
+}
+assert.deepEqual(await p.evaluate(() => [window.gls.length, window.gls[0].has.Program.size]), n0, '醒一回就多开一个');
+await p.waitForTimeout(1800);
+assert.deepEqual(
+  await p.evaluate(() => [
+    document.querySelectorAll('#glass canvas').length,
+    document.querySelectorAll('#glass img.view').length,
+  ]),
+  [1, 0],
+  '照片没撤，或者多了一块画布',
+);
+await seen('来回十几趟');
+console.log('歇醒', n0);
+
+// 帘子拉着的时候换了线、换了季节，拉开就是新的
+const shade = (on) => p.evaluate((on) => window.eseat.draw(on), on),
+  shut = async () => {
+    await shade(1);
+    await p.waitForFunction(() => document.querySelector('#cord').getAttribute('aria-pressed') === 'true');
+    await p.waitForTimeout(1600); // 帘子要落到底，才算没人看
+    await p.evaluate(() => window.eseat.park());
+    await p.waitForTimeout(300);
+    assert(await p.evaluate(() => window.eseat.parked && !window.eseat.scene), '拉着帘子也没歇下来');
+  };
+for (const [line, mon, season] of [
+  ['norway', 6, 'summer'],
+  ['fuji', 9, 'autumn'],
+]) {
+  await shut();
+  await p.evaluate(
+    ([line, mon]) => {
+      window.eseat.W.mon = mon;
+      window.eseat.act('line', line);
+    },
+    [line, mon],
+  );
+  await p.waitForFunction((l) => window.eseat.here === l, line);
+  assert(await p.evaluate(() => window.eseat.parked), '没人看就不用画');
+  await shade(0);
+  await ready();
+  assert.deepEqual(await p.evaluate(() => [window.eseat.scene.line?.id || 'fuji', window.eseat.scene.season]), [
+    line,
+    season,
+  ]);
+  await seen(`歇着换到${line}`);
+}
+// 歇着的时候显卡把它弄丢了，另开一扇
+await shut();
+const n1 = await p.evaluate(() => {
+  const g = window.gls.at(-1);
+  g.getExtension('WEBGL_lose_context').loseContext();
+  return window.gls.length;
+});
+await shade(0);
+await ready();
+assert.equal(await p.evaluate(() => window.gls.length), n1 + 1);
+await seen('丢了再开');
+console.log('换线换季、弄丢，都醒得过来');
+
+// 桌面形式的立轴自己有一扇：收起来一阵就撤，再点开还是那支笔
+await p.evaluate(() => window.eseat.act('form', 'desk'));
+await p.waitForFunction(() => window.eseat.form === 'desk');
+const hang = async (i = 0) => {
+  await p.evaluate((i) => {
+    const e = window.eseat;
+    e.demo.need?.();
+    e.hang.open(e.con.counts().all[i], 'pin');
+  }, i);
+  await p.waitForFunction(() => window.eseat.hang.o > 0.99 && window.eseat.scene2?.ready, null, { timeout: 30e3 });
+  await seen('立轴', 'scene2');
+  await p.evaluate(() => window.eseat.hang.close());
+};
+await hang();
+const n2 = await p.evaluate(() => window.gls.length);
+for (let i = 0; i < 3; i++) {
+  await p.waitForFunction(() => !window.eseat.scene2, null, { timeout: 20e3 });
+  assert.deepEqual(await p.evaluate(() => window.left(window.gls.at(-1))), [0, 0, 0], '立轴撤了，显卡里还有东西');
+  await hang(i % 2);
+}
+assert.equal(await p.evaluate(() => window.gls.length), n2, '立轴开一回就多开一个');
+await p.evaluate(() => window.eseat.act('form', 'tags'));
+await p.waitForFunction(() => window.eseat.form === 'tags');
+console.log('立轴撤了再开', n2);
+
+// 鼠标从签上扫过去，正好赶上卡了一下：不算指着它。真停住了才算
+const sweep = (busy, leave) =>
+  p.evaluate(
+    async ([busy, leave]) => {
+      const e = window.eseat,
+        i = [...e.tags.it.values()].find((i) => i.at === 'full' && i.d > 0.9),
+        on = (type, x) =>
+          i.el.dispatchEvent(
+            new PointerEvent(type, { pointerType: 'mouse', screenX: x, screenY: 60, clientX: x, clientY: 60 }),
+          );
+      e.tags.shy = null;
+      on('pointerenter', 500 + Math.random() * 300);
+      const t = performance.now();
+      setTimeout(() => leave && on('pointerleave', 200), 20); // 走开这句话，要排在这一卡后面
+      while (performance.now() - t < busy);
+      await new Promise((r) => setTimeout(r, 800));
+      return e.hang.up;
+    },
+    [busy, leave],
+  );
+await p.evaluate(() => {
+  const e = window.eseat;
+  e.con.ack.clear();
+  e.tags._over(true);
+});
+await p.waitForFunction(() => [...window.eseat.tags.it.values()].some((i) => i.at === 'full' && i.d > 0.95));
+assert.equal(await sweep(600, true), false, '扫过去也算指着了');
+assert.equal(await sweep(0, false), true, '停住了却没展开');
+
+assert.deepEqual(bad, []);
+console.log('歇着再醒通过');
+await b.close();
+process.exit(0);

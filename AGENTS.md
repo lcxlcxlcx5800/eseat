@@ -60,6 +60,7 @@ curl -fsSL https://raw.githubusercontent.com/lcxlcxlcx5800/eseat/main/install.sh
 - 画布画完要读回来的（存图、小组件、印章、取金粉），一律`getContext('2d', { willReadFrequently: true })`，从窗外取画用`scene.photo()`，别拿WebGL画布直接往别的画布上画，也别用OffscreenCanvas：macOS 27的WebKit里，那样读回来是空的。
 - 每条线三样东西：`js/lines/<线>.js`是画法（着色器、配色、沿途怎么摆），`js/kits/<线>.js`是行头（名签、立轴、帘子、坠子、印章、说的话），`art/<线>/`是素材，由`brush/lines/`画出来。日本那条是底子，写在`js/scene.js`、`js/shaders.js`里。再加一条线，照着写这三样，配上屏风里的那幅`art/cards/<线>.webp`和设置里的四幅小画`mac/set/<线>/`，在`js/lines/index.js`和`js/lines/screen.js`里登记；`npm test`会把它从头走一遍。
 - 素材不直接进显卡：`js/plates.js`照画布的大小和这一季要什么，印成一副紧凑的版。留多细看`js/near.js`，所以加了东西、挪了远近，要跑一遍`node brush/near.mjs`重量，不然近处会糊。着色器里凡是拿图集坐标当尺子的，要换算成米或者像素，因为版的大小会变。
+- 没人看的时候，`park()`把画全还给显卡，只留着编好的着色器，醒来的那扇接过去用。所以在`Scene`里新开了贴图、帧缓冲，`quit()`里也要还掉，`test/rest.mjs`会数。不在屏幕上的网页，没有人等它，系统会让它干到一半睡过去：要它做事，就像`Press.swift`那样等它回话。
 - `npm start`开演示页，`sh mac/build.sh`编译应用，`npm test`跑全套测试（先`npm install && npx playwright install chromium`）。
 - `mac/test/`里的脚本只在GitHub的Mac上跑（Actions里手动开mac那一项），别在用户的电脑上跑：它们会接管鼠标键盘，往家目录写假日志，结束叫claude和codex的进程。
 - 发新版：改`package.json`里的版本号，在`CHANGELOG.md`顶上加一段，推上`main`，再到[Releases](https://github.com/lcxlcxlcx5800/eseat/releases/new)新建一个`v版本号`的标签，点发布。安装包由Actions编好挂上去，再照那一行命令真的装一遍。
