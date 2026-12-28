@@ -131,7 +131,7 @@ export default {
     },
     fly: '鱼灯',
   },
-  mild: { winter: 0.2, spring: 0.34, summer: 0, autumn: 0.24 }, // 这条线不下雪：冬天落梅，春天落杏花，秋天落红叶
+  mild: { winter: { cover: 1, snow: 0.2 }, spring: 0.36, summer: 0, autumn: 0.26 }, // 冬天总在下小雪，春天落杏花，秋天落红叶
   // 名签：一锭徽墨。乌黑的墨身，金线一圈，字也是填的金；墨头一轮圆光
   slip: {
     w: [24, 38],

@@ -1,22 +1,32 @@
 // 瑞士 · 冰川快车 · 石版旅行海报。大块平涂，过渡是石头上的砂目；日出的时候，雪山是橙的，山谷还是青的。
-import { PRINT, FS_BG, FS_SPR, FS_STA, FS_WX, FS_XIA, FS_ROW, FS_POST, inks, grain } from './print.js';
+import { PRINT, FS_BG, FS_SPR, FS_STA, FS_WX, FS_XIA, FS_ROW, FS_POST, inks, over, dip, grain } from './print.js';
 import map from './swiss.map.js';
-const COMMON = 'D0:e2452c D1:b52a26 D2:6f1f2e L:ffcf57';
-const palette = inks({
-  winter: {
-    night: `T:08133a M:12295f H:2f5f9f P0:d3e2f2 P1:7fa3d4 P2:335a9d A0:80586a A1:4a3560 A2:231f4a B0:3b7290 B1:1b4270 B2:0f2857 D0:d9493f D1:96304a D2:4d1f45 K0:0b1638 L:ffcf57 O:f7efcf N0:4a74b4 N1:2a4f90 X:f3efdc E0:a9c3e4 E1:5b83bf E2:284e92 Q0:1b3f80 Q1:12295f Q2:0b1638 U0:f3e6c4 U1:c9b58d U2:10204c F:2f5f9f`,
-    blue: `T:262e6c M:75609f H:f0a48c P0:eed8e2 P1:a08fcb P2:5a58a6 A0:a3606a A1:6a3a62 A2:33265a B0:55808c B1:2c4a76 B2:1b2b5c D0:e2513f D1:a83450 D2:5a2250 K0:191c4c L:ffd166 O:fff0cf N0:e9a7a6 N1:8f74ad X:fbeedd E0:d5c2dd E1:8d80bf E2:4c4c98 Q0:6a5fa6 Q1:3c3f86 Q2:191c4c U0:f6e2c6 U1:d3a98f U2:23235a F:e39a92`,
-    gold: `T:2f7f8d M:a9c1a4 H:fbe0a6 P0:fde6c0 P1:c3a3bd P2:6c6aa4 A0:c56b3a A1:8b4130 A2:452b45 B0:6c8f58 B1:2c5f5e B2:1c3a54 D0:e4492b D1:b32d2b D2:6b2036 K0:22284f L:ffd56b O:fff4d0 N0:ffd79c N1:ec8f6c X:fff6df J0:ffac55 J1:e0675a J2:6f4b86 E0:f5dcc4 E1:b3a0c6 E2:6a6fae Q0:5f97a2 Q1:2f6b80 Q2:22284f U0:fbe7bd U1:dcae78 U2:2a2a50 F:f6cf9d`,
-    day: `T:1d82a6 M:78c6cd H:f7edd3 P0:fdf8e8 P1:a9c8e2 P2:5688be A0:b8693a A1:8a4327 A2:4e2a2c B0:5f9a5c B1:1f6b5c B2:143f4a D0:e2452c D1:b52a26 D2:6f1f2e K0:16274a L:ffd977 O:fffdf0 N0:fffaea N1:b9dbe0 X:ffffff E0:fbf5e4 E1:b7d3e6 E2:6b9ccb Q0:4fb0bd Q1:2b7f9c Q2:16274a U0:fbf0d2 U1:e0c79a U2:16274a F:e4ead9`,
-  },
-  summer: {
-    night: `T:08133a M:12295f H:2f5f9f P0:d3e2f2 P1:7fa3d4 P2:335a9d A0:80586a A1:4a3560 A2:231f4a B0:3f7f86 B1:1c4f6c B2:0f2c54 D0:d9493f D1:96304a D2:4d1f45 K0:0b1638 L:ffcf57 O:f7efcf N0:4a74b4 N1:2a4f90 X:f3efdc E0:4a8a94 E1:266079 E2:143a62 Q0:1b3f80 Q1:12295f Q2:0b1638 U0:f3e6c4 U1:c9b58d U2:10204c F:2f5f9f`,
-    blue: `T:262e6c M:75609f H:f0a48c P0:eed8e2 P1:a08fcb P2:5a58a6 A0:a3606a A1:6a3a62 A2:33265a B0:7a9c80 B1:3a6478 B2:1f3560 D0:e2513f D1:a83450 D2:5a2250 K0:191c4c L:ffd166 O:fff0cf N0:e9a7a6 N1:8f74ad X:fbeedd E0:b0ab98 E1:66828c E2:374f78 Q0:6a5fa6 Q1:3c3f86 Q2:191c4c U0:f6e2c6 U1:d3a98f U2:23235a F:e39a92`,
-    gold: `T:2f7f8d M:a9c1a4 H:fbe0a6 P0:fde6c0 P1:c3a3bd P2:6c6aa4 A0:c56b3a A1:8b4130 A2:452b45 B0:a3ac55 B1:4a7a58 B2:23485a D0:e4492b D1:b32d2b D2:6b2036 K0:22284f L:ffd56b O:fff4d0 N0:ffd79c N1:ec8f6c X:fff6df J0:ffac55 J1:e0675a J2:6f4b86 E0:dcc56a E1:8ba65e E2:3f7466 Q0:5f97a2 Q1:2f6b80 Q2:22284f U0:fbe7bd U1:dcae78 U2:2a2a50 F:f6cf9d`,
-    day: `T:1d82a6 M:78c6cd H:f7edd3 P0:fdf8e8 P1:a9c8e2 P2:5688be A0:b8693a A1:8a4327 A2:4e2a2c B0:93b856 B1:3f8453 B2:1b5049 D0:e2452c D1:b52a26 D2:6f1f2e K0:16274a L:ffd977 O:fffdf0 N0:fffaea N1:b9dbe0 X:ffffff E0:b9cf6a E1:78ad58 E2:35805a Q0:4fb0bd Q1:2b7f9c Q2:16274a U0:fbf0d2 U1:e0c79a U2:16274a F:e4ead9`,
-  },
+const winter = {
+  night: `T:08133a M:12295f H:2f5f9f P0:d3e2f2 P1:7fa3d4 P2:335a9d A0:80586a A1:4a3560 A2:231f4a B0:3b7290 B1:1b4270 B2:0f2857 D0:d9493f D1:96304a D2:4d1f45 K0:0b1638 L:ffcf57 O:f7efcf N0:4a74b4 N1:2a4f90 X:f3efdc E0:a9c3e4 E1:5b83bf E2:284e92 Q0:1b3f80 Q1:12295f Q2:0b1638 U0:f3e6c4 U1:c9b58d U2:10204c F:2f5f9f`,
+  blue: `T:262e6c M:75609f H:f0a48c P0:eed8e2 P1:a08fcb P2:5a58a6 A0:a3606a A1:6a3a62 A2:33265a B0:55808c B1:2c4a76 B2:1b2b5c D0:e2513f D1:a83450 D2:5a2250 K0:191c4c L:ffd166 O:fff0cf N0:e9a7a6 N1:8f74ad X:fbeedd E0:d5c2dd E1:8d80bf E2:4c4c98 Q0:6a5fa6 Q1:3c3f86 Q2:191c4c U0:f6e2c6 U1:d3a98f U2:23235a F:e39a92`,
+  gold: `T:2f7f8d M:a9c1a4 H:fbe0a6 P0:fde6c0 P1:c3a3bd P2:6c6aa4 A0:c56b3a A1:8b4130 A2:452b45 B0:6c8f58 B1:2c5f5e B2:1c3a54 D0:e4492b D1:b32d2b D2:6b2036 K0:22284f L:ffd56b O:fff4d0 N0:ffd79c N1:ec8f6c X:fff6df J0:ffac55 J1:e0675a J2:6f4b86 E0:f5dcc4 E1:b3a0c6 E2:6a6fae Q0:5f97a2 Q1:2f6b80 Q2:22284f U0:fbe7bd U1:dcae78 U2:2a2a50 F:f6cf9d`,
+  day: `T:1d82a6 M:78c6cd H:f7edd3 P0:fdf8e8 P1:a9c8e2 P2:5688be A0:b8693a A1:8a4327 A2:4e2a2c B0:5f9a5c B1:1f6b5c B2:143f4a D0:e2452c D1:b52a26 D2:6f1f2e K0:16274a L:ffd977 O:fffdf0 N0:fffaea N1:b9dbe0 X:ffffff E0:fbf5e4 E1:b7d3e6 E2:6b9ccb Q0:4fb0bd Q1:2b7f9c Q2:16274a U0:fbf0d2 U1:e0c79a U2:16274a F:e4ead9`,
+};
+const summer = {
+  night: `T:08133a M:12295f H:2f5f9f P0:d3e2f2 P1:7fa3d4 P2:335a9d A0:80586a A1:4a3560 A2:231f4a B0:3f7f86 B1:1c4f6c B2:0f2c54 D0:d9493f D1:96304a D2:4d1f45 K0:0b1638 L:ffcf57 O:f7efcf N0:4a74b4 N1:2a4f90 X:f3efdc E0:4a8a94 E1:266079 E2:143a62 Q0:1b3f80 Q1:12295f Q2:0b1638 U0:f3e6c4 U1:c9b58d U2:10204c F:2f5f9f`,
+  blue: `T:262e6c M:75609f H:f0a48c P0:eed8e2 P1:a08fcb P2:5a58a6 A0:a3606a A1:6a3a62 A2:33265a B0:7a9c80 B1:3a6478 B2:1f3560 D0:e2513f D1:a83450 D2:5a2250 K0:191c4c L:ffd166 O:fff0cf N0:e9a7a6 N1:8f74ad X:fbeedd E0:b0ab98 E1:66828c E2:374f78 Q0:6a5fa6 Q1:3c3f86 Q2:191c4c U0:f6e2c6 U1:d3a98f U2:23235a F:e39a92`,
+  gold: `T:2f7f8d M:a9c1a4 H:fbe0a6 P0:fde6c0 P1:c3a3bd P2:6c6aa4 A0:c56b3a A1:8b4130 A2:452b45 B0:a3ac55 B1:4a7a58 B2:23485a D0:e4492b D1:b32d2b D2:6b2036 K0:22284f L:ffd56b O:fff4d0 N0:ffd79c N1:ec8f6c X:fff6df J0:ffac55 J1:e0675a J2:6f4b86 E0:dcc56a E1:8ba65e E2:3f7466 Q0:5f97a2 Q1:2f6b80 Q2:22284f U0:fbe7bd U1:dcae78 U2:2a2a50 F:f6cf9d`,
+  day: `T:1d82a6 M:78c6cd H:f7edd3 P0:fdf8e8 P1:a9c8e2 P2:5688be A0:b8693a A1:8a4327 A2:4e2a2c B0:93b856 B1:3f8453 B2:1b5049 D0:e2452c D1:b52a26 D2:6f1f2e K0:16274a L:ffd977 O:fffdf0 N0:fffaea N1:b9dbe0 X:ffffff E0:b9cf6a E1:78ad58 E2:35805a Q0:4fb0bd Q1:2b7f9c Q2:16274a U0:fbf0d2 U1:e0c79a U2:16274a F:e4ead9`,
+};
+// 春天：谷里刚返青，坡上还压着雪，苹果花开了；秋天：落叶松一片金黄，草也黄了，天更蓝
+const spring = over(summer, {
+  night: `E0:6f9fa6 E1:357488 E2:1a4668 B0:4d8f8c B1:235d74 B2:123358 R0:efe9f2 R1:b9b4d6 R2:7079b2 R3:3a4a86 S0:86b3a0 S1:4a8a8c S2:22566e S3:12305a`,
+  blue: `E0:c9bf9c E1:7f9a90 E2:425f82 B0:93ab84 B1:46727c B2:233e66 R0:fdeae6 R1:eab8c4 R2:a87ba6 R3:5c4a80 S0:c9c68c S1:8fa47c S2:4f7478 S3:2a4468`,
+  gold: `E0:e6d987 E1:a3bf72 E2:568a72 B0:bcc06a B1:5d8f62 B2:2a5560 R0:fff0dc R1:fbc9ae R2:d28a90 R3:8a5570 S0:e8dc78 S1:b9bf5c S2:6f9458 S3:35644f`,
+  day: `T:2c90b2 M:8dd2d2 H:fbf0dc E0:d3e38c E1:9acb6e E2:4f9f7a B0:aed277 B1:52a068 B2:23635f R0:fffaf4 R1:f9ced4 R2:dc8fa8 R3:a05f80 S0:dcea84 S1:a9cf5e S2:63a254 S3:2f7354 F:eaf0dd`,
 });
-void COMMON;
+const autumn = over(summer, {
+  night: `E0:7f938c E1:49677a E2:1f3a5a B0:3d7480 B1:1b4466 B2:0e2650 R0:e6c07a R1:b0805a R2:6a4c62 R3:2c2850 S0:c07e5c S1:8a4a54 S2:4d2f52 S3:231f46`,
+  blue: `E0:cdb07c E1:8f8874 E2:4a5470 B0:6d8a80 B1:335a72 B2:1b305a R0:ffcf70 R1:e39a4c R2:a4605a R3:4f3558 S0:ee8a5a S1:bf5450 S2:7a3350 S3:3a2350`,
+  gold: `T:276f86 M:a4bda4 E0:eec65c E1:b7964a E2:5c5c50 B0:7f9a58 B1:3a6a58 B2:1f4252 R0:ffd860 R1:f6a02c R2:c25e2a R3:6c3030 S0:f98a40 S1:dc4c2c S2:98292c S3:4c1c30`,
+  day: `T:14709a M:68b9c8 H:fbecca E0:dcdb7a E1:a9b056 E2:56704a B0:6f9d5c B1:2b6a54 B2:154246 R0:ffd84e R1:f3a622 R2:c9691f R3:7c3b22 S0:f7903c S1:dd5528 S2:9c3026 S3:5a1f28 F:f1e6c8`,
+});
+const palette = inks({ winter, spring, summer, autumn });
 const sky = `
 // 积云：一堆圆叠起来，底是平的。x 盖住多少，y 背光多少
 vec2 cum(vec2 p) {
@@ -74,8 +84,14 @@ vec3 land(vec3 c, vec4 s, vec2 p, float q, vec2 g) {
 }
 vec3 slope(vec3 c, vec4 s, vec2 p, float q, vec2 g) {
   float n = gn(g + 5.), n2 = gn(g + vec2(57., 111.));
-  vec3 m = mix(m3(kE0, kE1, kE2, s.g, n, n2), kB1, s.b);
-  m = mix(m, mix(kK0, kB2, .55), s.r);
+  // 坡上的林子：秋天落叶松一片片地黄；春天山坡上半截还压着雪
+  float pa = sn(vec2(hu * 2., .43)).r * .7 + sn(vec2(hu * 5., q * .5)).g * .3;
+  vec3 wood = mix(kB1, mix(kR1, kR2, smoothstep(.4, .7, s.g)), uSn.z * smoothstep(.36, .42, pa));
+  wood = mix(wood, kS2, uSn.y * smoothstep(.52, .58, pa) * .8);
+  vec3 m = m3(kE0, kE1, kE2, s.g, n, n2);
+  m = mix(m, m3(kP0, kP1, kP2, s.g, n, n2), uSn.y * ink(smoothstep(.30, .62, q + (pa - .5) * .7), gn(g + vec2(141., 9.))));
+  m = mix(m, wood, s.b);
+  m = mix(m, mix(kK0, mix(kB2, mix(kB2, kR3, .7), uSn.z * smoothstep(.36, .42, pa)), .55), s.r);
   m = mix(m, cF, ink(smoothstep(.55, -.05, q) * .80 + .10, n2));
   return mix(c, m, s.a);
 }
@@ -116,13 +132,20 @@ vec3 ground(vec2 p) {
     vec2 e = vec2(fract(cx), fract(lz)) - .5;
     ivec2 ic = ivec2(floor(cx), floor(lz));
     float r = h2(ic), den = smoothstep(.46, .72, sn(vec2(X / 60., Z / 26.)).r) * smoothstep(150., 40., Z);
-    c = mix(c, r < den * .16 ? kP0 : r < den * .25 ? cL : kD0, step(r, den * .31) * step(length(e * vec2(1., .8) - .3 * vec2(h2(ic + 5) - .5, h2(ic + 9) - .5)), .17));
+    // 夏天红白黄的野花；春天雪边上先开番红花，白的紫的；秋天只剩草尖上的一点金
+    vec3 fl = uSn.y > .5 ? (r < den * .20 ? kP0 : r < den * .36 ? mix(kP2, kR2, .55) : cL) : uSn.z > .5 ? (r < den * .2 ? kR0 : kR1) : r < den * .16 ? kP0 : r < den * .25 ? cL : kD0;
+    c = mix(c, fl, step(r, den * mix(.31, .46, uSn.y)) * step(length(e * vec2(1., .8) - .3 * vec2(h2(ic + 5) - .5, h2(ic + 9) - .5)), .17));
+    if (uSn.y > .5) { // 背阴的坎下还压着雪，边上一圈化开的湿土
+      float k = t + (sn(vec2(X / 240., lZ * .9 + .2)).r - .5) * .9 + (sn(vec2(X / 52., lZ * 2.2)).g - .5) * .22, th = mix(.50, .80, uTurn), e0 = w * .10 + .006;
+      c = mix(c, mix(kE2, kE1, .35), smoothstep(th - .045 - e0, th - .045 + e0, k) * smoothstep(.3, .1, w));
+      c = mix(c, m3(kP0, kP1, kP2, clamp((t - .40) * .95, 0., 1.), n, n2), smoothstep(th - e0, th + e0, k));
+    }
   }
   float riv = river(X, Z) * (1. - smoothstep(.05, .25, b.r)),
         shore = mix(5200., 58., smoothstep(.10, .60, b.r)) + 34. * (sn(vec2(X / 1500., .3)).r - .5) + 7. * (sn(vec2(X / 420., .6)).g - .5), sw = .6 + Z * Z * .0004,
         sea = smoothstep(-sw, sw, Z - shore) * step(.10, b.r), wa = max(step(.5, riv), sea);
   if (wa > .004) {
-    c = mix(c, water(p, X, Z), wa);
+    c = mix(c, drift(water(p, X, Z), p, Z, .58), wa);
     float e0 = (riv - .5) / max(fwidth(riv), 2e-3);
     c = mix(c, kE0, step(abs(e0 - 1.6), 1.3) * step(.02, riv) * (1. - sea));
     if (b.r > .10) {
@@ -213,7 +236,7 @@ function sign(g, W, H, C, season) {
       c,
     );
   (heart(W / 2, 100, 24, C.base), heart(W / 2 - 74, 116, 14, C.base), heart(W / 2 + 74, 116, 14, C.base));
-  if (season === 'winter' || season === 'autumn')
+  if (season === 'winter')
     (P(
       `M${W / 2} -6L${W} 142Q${W + 2} 158 ${W - 16} 152L${W / 2 + 150} 62Q${W / 2 + 60} 34 ${W / 2} 26Q${W / 2 - 80} 40 ${W / 2 - 170} 66L16 152Q-2 158 0 142Z`,
       C.five,
@@ -226,8 +249,15 @@ function sign(g, W, H, C, season) {
     P(`M96 446H${W - 96}L${W - 108} 492H108Z`, C.two);
     let s = 9;
     const R = () => (s = (s * 16807) % 2147483647) / 2147483647;
+    // 花箱里的花：春天白的黄的，夏天是天竺葵，秋天换成金红的菊
+    const F = { spring: [C.five, C.gold, C.five, C.two], autumn: [C.gold, C.gold, C.red, C.two] }[season] || [
+      C.red,
+      C.red,
+      C.red,
+      C.gold,
+    ];
     for (let i = 0; i < 90; i++)
-      ((g.fillStyle = i % 4 === 3 ? C.gold : C.red),
+      ((g.fillStyle = F[i % 4]),
         g.beginPath(),
         g.arc(104 + R() * (W - 208), 446 + (R() - 0.6) * 26, 7 + R() * 7, 0, 7),
         g.fill());
@@ -246,7 +276,16 @@ export default {
   sign,
   dry: new Set([20, 22]),
   medium: () => grain(512, 7),
-  season: (s) => (s === 'winter' || s === 'autumn' ? 'winter' : 'summer'),
+  // 春天阔叶树开花、松树发新芽；秋天落叶松黄了，阔叶树有红有黄
+  tone: (n, r, S) => {
+    const q = S.season;
+    if (q !== 'spring' && q !== 'autumn') return 0;
+    if (/^leaf/.test(n)) return q === 'spring' ? (r < 0.8 ? 7 : 8) : r < 0.5 ? 7 : 8;
+    if (/^ced/.test(n)) return q === 'spring' ? (r < 0.3 ? 8 : 0) : r < 0.55 ? 7 : 0;
+    if (/^grove/.test(n) && q === 'autumn') return r < 0.5 ? 7 : 0;
+    return 0;
+  },
+  petal: (S) => dip(S, S.season === 'summer' ? 'P0' : 'R0'), // 春天飘花瓣，秋天飘黄叶
   houses: ['ga', 'gb', 'gc', 'gd', 'ge'],
   trees: ['ced1', 'ced2', 'ced3', 'ced4', 'ced5'],
   beak: [0, -0.47], // 名签吊在篮子底下
@@ -281,7 +320,7 @@ export default {
     return true;
   },
   // 沿途：远处是林子，山坡上零星几户，村子中间有座教堂，近处几棵云杉、一道木栅栏
-  world({ L, a, R, rr, put, B, W, CH }) {
+  world({ L, a, R, rr, put, B, W, CH, season }) {
     const pk = (A) => A[Math.floor(R() * A.length)],
       house = (x, z, p) =>
         put(pk(['ga', 'gb', 'gc', 'gd', 'ge', 'gd']), x, z, { hs: 1, sd: R(), sc: rr(0.74, 0.92), ...p }),
@@ -334,6 +373,18 @@ export default {
       else if (R() < 0.3) leaf(a + R() * CH, rr(54, 74));
     } else if (L === 5) {
       if (R() < (B.f > 0.45 ? 0.5 : 0.12)) spr(a + R() * CH, rr(32, 44), { sc: rr(0.55, 0.75) });
+    }
+    // 春天屋前屋后的苹果树，秋天坡上的落叶松，成片才好看
+    if ((season === 'spring' || season === 'autumn') && L > 1 && L < 5) {
+      const n = Math.floor(R() * [3.8, 3.4, 1.7][L - 2]),
+        c0 = a + R() * CH,
+        z = [rr(145, 200), rr(88, 120), rr(58, 74)][L - 2];
+      for (let i = 0; i < n; i++) {
+        const x = c0 + i * rr(8, 14) * (L === 2 ? 1.5 : 1),
+          q = z + rr(-6, 6);
+        if (season === 'autumn' && R() < 0.68) spr(x, q, { ac: 7, sc: rr(0.6, 0.95) });
+        else leaf(x, q);
+      }
     }
   },
 };

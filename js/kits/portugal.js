@@ -93,7 +93,7 @@ export default {
     },
     fly: '陶燕子',
   },
-  mild: true, // 这条线不下雪
+  mild: { spring: 0.42, summer: 0, autumn: 0.3, winter: 0 }, // 这条线不下雪
   // 名签：一条手绘的花砖，四角各四分之一朵花
   slip: {
     w: [24, 38],

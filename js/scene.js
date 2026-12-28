@@ -50,6 +50,7 @@ export function sunElevation(h, doy, lat = 35.2) {
     H = 15 * (h - 12) * r;
   return Math.asin(Math.sin(lat * r) * Math.sin(d) + Math.cos(lat * r) * Math.cos(d) * Math.cos(H)) / r;
 }
+const SEASONS = ['spring', 'summer', 'autumn', 'winter'];
 export const seasonOf = (d) => {
   const m = d.getMonth();
   return m < 2 || m === 11 ? 'winter' : m < 5 ? 'spring' : m < 8 ? 'summer' : 'autumn';
@@ -64,6 +65,7 @@ const img = (u) =>
 export const HORIZON = 0.405;
 // 素材比画面细几倍，合缩掉几级；差一点点就满一级的，也算一级
 const fine = (r) => Math.max(0, Math.min(3, Math.floor(Math.log2(Math.max(r, 1e-3)) + 0.1)));
+let GRAIN = {}; // 眼下这条线的料子
 const HOUSE = ['ga', 'gb', 'gc', 'gd', 'ge', 'ma', 'mb'];
 
 export class Scene {
@@ -314,7 +316,7 @@ export class Scene {
       cx: m[6] * s,
       m,
       fl: p.fl ? 1 : 0,
-      ac: p.ac || 0,
+      ac: p.ac ?? this.line?.tone?.(name, hash(Math.round(x * 5), Math.round(z), 9) / 4294967296, this) ?? 0,
       hs: p.hs || 0,
       sd: p.sd ?? 0.5,
       k: p.k || 0,
@@ -429,7 +431,7 @@ export class Scene {
     }
     gl.bindVertexArray(null);
     this.tN = this._tx({ rep: 2, mip: 1 });
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 256, 256, 0, gl.RGBA, gl.UNSIGNED_BYTE, noise(256));
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 256, 256, 0, gl.RGBA, gl.UNSIGNED_BYTE, waves());
     gl.generateMipmap(gl.TEXTURE_2D);
     this.tB = this._tx();
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, NB, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
@@ -437,7 +439,7 @@ export class Scene {
     this.plates = new Plates(gl, this.vF, this.raw);
     this.tMd = this._tx({ rep: 2 }); // 料子本身的纹理：石版的砂目、木板的木纹、画布上的油彩……
     if (this.line?.medium) {
-      const m = this.line.medium();
+      const m = (GRAIN.of === this.line ? GRAIN : (GRAIN = { of: this.line, m: this.line.medium() })).m; // 算一张要两三百毫秒，歇过再醒就不重算
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, m.w, m.h, 0, gl.RGBA, gl.UNSIGNED_BYTE, m.d);
     }
     this.tO = this._tx(); // 空的一张。站牌、名签、水珠、倒影、云上的字，用到了才开，闲下来就收，平时拿它顶着
@@ -509,7 +511,7 @@ export class Scene {
       L = this.line,
       gl = this.gl,
       p = this.plate,
-      keep = p && p.d === w.d && p.high === w.high, // 只换了季节，山不用重印
+      keep = p && p.sd === w.d && p.sh === w.high, // 只换了季节，山不用重印
       N = [...(keep ? [] : ['far', 'hill']), L ? 'atlas' : 'atlas_' + w.s, ...(L ? ['aux'] : [])],
       I = await Promise.all(N.map((n) => img(this.base + n + '.webp'))),
       now = this._want;
@@ -525,7 +527,16 @@ export class Scene {
     for (const i of I) i.src = '';
     if (this.tex.atlas) gl.deleteTexture(this.tex.atlas);
     this.tex.atlas = a.t;
-    this.plate = { ...now, map: a.map, W: a.W, H: a.H, bytes: a.bytes };
+    // sd、sh：山那几张是照多细印的。等图的时候窗又换了大小，山就还是原来那副，得另外记着，好回头重印
+    this.plate = {
+      ...now,
+      sd: keep ? p.sd : now.d,
+      sh: keep ? p.sh : now.high,
+      map: a.map,
+      W: a.W,
+      H: a.H,
+      bytes: a.bytes,
+    };
     this.ready = true;
   }
   // 三张长条各有多宽，和着色器里写的一样
@@ -550,8 +561,9 @@ export class Scene {
   // 画布换了大小：比版上的细，就重印一副；粗得不多，将就着用
   _refit() {
     const p = this.plate,
-      w = this._want;
-    if (!p || (w.d <= p.d * 1.02 && w.d > p.d * 0.55 && w.high === p.high)) return;
+      w = this._want,
+      fits = (d, high) => w.d <= d * 1.02 && w.d > d * 0.55 && w.high === high;
+    if (!p || (fits(p.d, p.high) && fits(p.sd, p.sh))) return;
     clearTimeout(this._rt);
     this._rt = setTimeout(() => {
       this.loading = this.load().catch((e) => console.warn(e));
@@ -682,6 +694,7 @@ export class Scene {
       }
       this.chunks.clear();
     }
+    this.turn = Math.min(((d.getMonth() % 3) + d.getDate() / 31) / 3, 0.999); // 这一季过去几成：三、六、九、十二月是头一个月
     this.xmas = d.getMonth() === 11 && d.getDate() > 22 && d.getDate() < 27;
     this._sky();
   }
@@ -743,7 +756,7 @@ export class Scene {
             : 'leaf' + (1 + Math.floor(R() * 4)),
         it.x + 12 + R() * 6,
         z + 5,
-        { sc: 0.7 + R() * 0.3, ac: this.winter ? 0 : this._leaf(R()), fl: R() < 0.5 },
+        { sc: 0.7 + R() * 0.3, ac: this.line ? undefined : this.winter ? 0 : this._leaf(R()), fl: R() < 0.5 },
       );
       if (t) this.ev.push(t);
     }
@@ -1075,6 +1088,13 @@ export class Scene {
     f('uLeaf', this.lf);
     f('uPt', this.pt[0], this.pt[1], this.pt[2]);
     f('uPix', this.A / this.H, Math.min(4, Math.max(1, (this.dpr0 || 1) * 1)));
+    f(
+      'uSn',
+      this.winter ? this.cover : 0,
+      +(this.season === 'spring'),
+      +(this.season === 'autumn'),
+      SEASONS.indexOf(this.season) + this.turn,
+    );
     if (u.K) gl.uniform3fv(u.K, this.K);
     if (u.uMd) {
       gl.activeTexture(gl.TEXTURE7);
@@ -1150,7 +1170,6 @@ export class Scene {
       { winter: 0.1, spring: 0.34, summer: 0.86, autumn: 0.55 }[this.season],
     );
     f('uBay', this.bay ? this.bay.px * XR0 : 0, this.bay ? this.bay.w * XR0 : 0, this.seed % 7);
-    f('uSn', W ? this.cover : 0, 0, 0, 0);
     this._b(this.pBG, 'uBio', this.tB, 1);
     f('uSy', ...this.sy);
     this._b(this.pBG, 'uFarT', this.tex.far, 2, 1);
@@ -2284,7 +2303,7 @@ function paintSign(cv, { name = '', sub = '', prev = '', next = '' }, line, seas
 let LAT;
 function snAt(u, v) {
   if (!LAT) {
-    const d = noise(256);
+    const d = waves();
     LAT = new Float32Array(64 * 64 * 2);
     for (let y = 0; y < 256; y++)
       for (let x = 0; x < 256; x++)
@@ -2302,6 +2321,8 @@ function snAt(u, v) {
     (c) => (G(0, 0, c) * (1 - a) + G(1, 0, c) * a) * (1 - b) + (G(0, 1, c) * (1 - a) + G(1, 1, c) * a) * b,
   );
 }
+let NOISE;
+const waves = () => (NOISE ||= noise(256));
 function noise(n) {
   let s = 1234567;
   const R = () => {

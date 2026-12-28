@@ -1,6 +1,6 @@
 // 中国 · 合福高铁，合肥到福州 · 新安画派的山水。车过徽州、黄山、武夷山，这一带的画家画自己家门口的山：
 // 几笔干墨勾出来，天和水都空着，云从山腰里穿过去。石青石绿只在山头点一点，全画最暖的颜色是夜里的鱼灯
-import { PRINT, CAPS, KEYS, FS_BG, FS_SPR, FS_WX_, FS_ROW_, FS_POST, inks, grain } from './print.js';
+import { PRINT, CAPS, KEYS, FS_BG, FS_SPR, FS_WX_, FS_ROW_, FS_POST, inks, grain, LITTER, dip } from './print.js';
 import map from './china.map.js';
 // T天顶 M天 H天边 F云气 N0题字的云 N1天上那层淡墨；Z0山石的底 K0墨 A1赭 B1石绿 E1石青 D1朱砂 Z3灯里透出来的朱砂
 // Q0水 Q1近处的水；J0地 J1田 J2草；U青石板，U2也是云上的字；Z1叶子 Z2没点亮的灯纸；O日月 L灯火 X金屑
@@ -18,35 +18,40 @@ const TIME = {
     Z0:f3eee0 A0:e0bd8c A1:c69c6c A2:705a48 B0:a9cbb4 B1:5f9f8a B2:2e6658 E0:9dc0d2 E1:3b78a6 E2:215078 D0:df6648 D1:b83b28 D2:7f2a1c
     P0:f5f1e5 P1:e7e1d1 P2:9b9c95 Q0:f4f0e4 Q1:c2d0cb Q2:86a5a8 J0:f0e9da J1:e6d9bc J2:8f9080 U0:dbd8ce U1:aaaca7 U2:252c30 Z2:f4e3ba Z3:e0522f`,
 };
-// 四季只换三样：树上的叶、田里的颜色、地上的草
+// 四季各调一副颜色：春天杏花、新柳、油菜花；夏天青山深绿，水里开着荷；秋天满山乌桕和银杏，稻子黄了；
+// 冬天下雪，画雪景的老办法是借地为雪：天和水用淡墨烘暗，山和屋顶空着不画，空的地方就是雪
+// R花（春杏、夏荷、秋银杏、冬梅）S叶（新柳、荷叶、红叶）
 const YEAR = {
-  winter: ['', '', '', ''],
+  winter: [
+    `S:d5e2e6 T:0c1822 M:1a303d H:47636f F:7d969f Z0:c9d7da Z1:4a6a70 J0:adc0c7 J1:9cb1b9 J2:3a525d B0:9dbcbc B1:55828a B2:25505a E0:a3bfcd E1:4f7c98 E2:1f435e P0:d3dfe1 P1:b1c1c7 Q0:4a6572 Q1:1c3643 Q2:102430 U0:b0c2c9 U1:6a828e R0:f0b8ae R1:c8402c R2:7a2620 R3:2a1518`,
+    `S:eceef0 T:3b4a5e M:7a8492 H:c9bab4 F:cfccc8 Z0:e2e2de Z1:6f8a8c J0:d6d8d8 J1:c6cacc J2:5e6e76 B0:b0c6c4 B1:6a908f B2:35605f E0:aac2ce E1:577f9a E2:2a4c68 P0:ececea P1:cdd2d2 Q0:a3adb2 Q1:6c7f8a Q2:3c5461 U0:ccd2d4 U1:84939b R0:f6c8bc R1:d24a34 R2:84302a R3:3a1c20`,
+    `S:fdf4e8 T:94908f M:c8b3a4 H:eed6ba F:efe3d2 Z0:fbf3e4 Z1:8fa196 J0:f6ecdc J1:e9dfd0 J2:948a80 B0:c4d2c4 B1:85a69a B2:476c64 E0:bccdd4 E1:7497ac E2:3c5c74 P0:fcf4e6 P1:ebdfd0 Q0:d6c6b6 Q1:b09e98 Q2:7d767c U0:ece0d0 U1:b3a49a R0:f8ccba R1:dc4c30 R2:8c3228 R3:42201e`,
+    `S:fdfdfc T:adb6b7 M:c3cac8 H:d9dcd7 F:eceeea N1:8f9c9f Z0:fdfcf8 Z1:8ea69c J0:fcfbf7 J1:eff1ee J2:8b979b B0:c8d8d1 B1:8fada5 B2:4a6b66 E0:c0d2dc E1:7c9db3 E2:3f6079 P0:fdfcf8 P1:eceeea Q0:cbd2d2 Q1:9fadb1 Q2:72858b U0:eff1ef U1:bbc3c3 R0:f8c8bc R1:d8432c R2:8a2c22 R3:3c2020`,
+  ],
   spring: [
-    'Z1:41706a J1:7a8a4a',
-    'Z1:86a684 J1:cdb95e',
-    'Z1:a3b678 J1:efc650',
-    'Z1:92b98a J1:efcf58 J0:e6e4c8 J2:7f9676',
+    `Z1:4d8076 J0:52727a J1:8f9440 B0:7ab59c B1:357c72 R0:d6bcc2 R1:a07a86 R2:654c5c R3:20202a S0:7ea888 S1:447a6c S2:22504c S3:12262a`,
+    `Z1:8fae7c J1:d8bc4a B0:93bf9c B1:4c8c78 R0:f8dcd4 R1:e6aeb0 R2:b4727e R3:50303a S0:c8cc92 S1:8cae78 S2:56836a S3:24403c`,
+    `Z1:a8bd6c J1:f4c83c J0:eee2b4 B0:a8cba0 B1:62987a R0:fde6d8 R1:f4b4aa R2:cc7678 R3:5e3438 S0:dcd888 S1:a4b864 S2:648c58 S3:2c4638`,
+    `T:e5e5d8 M:efeddf H:f8f5e6 F:fcfaf0 Z0:f4f3e4 Z1:8dc27e J0:e4eac6 J1:f7d43a J2:789a70 B0:b2dcac B1:6cb386 B2:327058 R0:fce8e5 R1:f2b6bc R2:d47888 R3:5e3840 S0:d2e59a S1:9fca70 S2:619c62 S3:2c5044`,
   ],
   summer: [
-    'Z1:265c58 J1:34655e',
-    'Z1:4f8474 J1:7c9c7c',
-    'Z1:6b9470 J1:a4b27a',
-    'Z1:4c8b74 J1:a5c69c J0:dfe4cc J2:5f8a70',
+    `Z1:22564e J0:3f6260 J1:2f6a5a B0:58a08c B1:1f665c B2:103c3a E0:5f90b0 E1:1a5080 R0:e0bcc4 R1:a8707e R2:68424e R3:1c1a22 S0:6c9c88 S1:2f6c60 S2:174842 S3:0c2426`,
+    `Z1:44796a J1:6f9a72 J0:a6b698 B0:76aa94 B1:347668 B2:184a44 E1:235f8c R0:f8dcd8 R1:e6a0a8 R2:b85e70 R3:4c2834 S0:a4bc9c S1:5c8c76 S2:2f6054 S3:18362f`,
+    `Z1:5e8c60 J1:9cb468 J0:e2dcae B0:8cb896 B1:478870 B2:245648 E1:2e6592 R0:fde2d6 R1:f4a6a2 R2:d2626c R3:5c2a30 S0:c2cc90 S1:7ca06c S2:41705a S3:22423a`,
+    `T:e0e2d6 M:eaebdf H:f5f4e8 F:f9f9ef Z1:3c8068 J0:d8e6c4 J1:92c288 J2:4c8264 B0:92c6a4 B1:42937a B2:1c5a4e E0:8cb8cc E1:2f7099 E2:1b4a70 R0:fde6e6 R1:f3a6b4 R2:d9667e R3:5c2e3c S0:acd2ae S1:62a386 S2:2e6e5e S3:18443c`,
   ],
   autumn: [
-    'Z1:7a4a38 J1:7d7350',
-    'Z1:b06848 J1:c2a06a',
-    'Z1:cf6c3c J1:e0b05e',
-    'Z1:c4683c J1:e2bd72 J0:ece0c4 J2:9a8a62',
+    `Z1:8c5240 J0:5c6b68 J1:968046 B0:8ba28e B1:4e6e62 R0:d8b46c R1:9e7440 R2:5c4632 R3:1e1a1c S0:c47050 S1:8e4032 S2:52282a S3:1a1216`,
+    `Z1:c06a48 J0:c0ae94 J1:d0a458 B0:adb48c B1:6e8066 R0:fbdc88 R1:e0a648 R2:986434 R3:402824 S0:ec8c64 S1:c04a34 S2:742a28 S3:301618`,
+    `Z1:d86a38 J0:f4e0b4 J1:ecb648 B0:bcbe8c B1:809064 B2:485a48 R0:fde08a R1:eeae3a R2:ac6a2a R3:462a1c S0:f89462 S1:d64c2c S2:862c22 S3:381614`,
+    `T:e9e0cc M:f0e7d4 H:f8f0de F:fbf4e6 Z0:f5eedc Z1:d25c34 J0:f1e3c0 J1:eec358 J2:9a8850 B0:cdc99c B1:91a078 B2:52644c A0:e8b878 A1:cf8a4c R0:f9dc80 R1:e8b03e R2:b2742c R3:4a3020 S0:f29064 S1:d44c2e S2:8c2c22 S3:3a1a16`,
   ],
 };
 const palette = inks(
   Object.fromEntries(
     Object.entries(YEAR).map(([s, v]) => [
       s,
-      Object.fromEntries(
-        Object.keys(TIME).map((t, i) => [t, `Z1:${['2f5e5c', '6f9486', '8aa384', '7fa88a'][i]} ${TIME[t]} ${v[i]}`]),
-      ),
+      Object.fromEntries(Object.keys(TIME).map((t, i) => [t, `${TIME[t]} ${v[i]}`])),
     ]),
   ),
 );
@@ -122,8 +127,27 @@ vec3 sky(vec2 p, float hid) {
 const hill = `
 vec3 rock(vec4 s, float ink) {
   float n = texture(uMd, FC / 512.).a - .5;
-  vec3 c = mix(kZ0, stone(s.b), clamp(s.g * (.96 + n * .34), 0., 1.));
-  return mix(c, kK0, s.r * ink);
+  vec3 c = mix(kZ0, stone(s.b), clamp(s.g * (.96 + n * .34), 0., 1.) * (1. - .52 * uDong)); // 雪压住了山头的颜色
+  return mix(c, kK0, s.r * ink * (1. - .22 * uDong));
+}
+// 坡上的点子：春天一丛丛的花，秋天红的黄的树，都是笔尖点上去的
+vec3 dabs(vec3 c, float h, vec4 s) {
+  if (uSn.y + uSn.z < .5 || s.a < .5) return c;
+  for (int k = 0; k < 3; k++) {
+    float cw = k == 0 ? 210. : k == 1 ? 173. : 139., cy = k == 0 ? .0081 : k == 1 ? .0094 : .0118; // 一圈正好整数格，接头才看不出来
+    vec2 g = vec2(hu * cw, h / cy + float(k) * .5);
+    ivec2 i = ivec2(floor(g));
+    i.x = i.x % int(cw);
+    float r = h2(i + k * 733), pa = sn(vec2(hu * 6., h * 3.1 + .2)).r * .66 + sn(vec2(hu * 19., h * 11.)).g * .34, on = smoothstep(.45, .60, pa) * smoothstep(.002, .016, h);
+    if (r > on * .74) continue;
+    vec2 e = (fract(g) - .5 - .44 * (vec2(h2(i + 5), h2(i + 9)) - .5)) * vec2(1.886 / cw, cy);
+    float an = r * 40., R = (.0011 + .0011 * fract(r * 57.)) * (1. + .22 * float(k)), n = sn(vec2(hu * 60., h * 40.)).g;
+    e = mat2(cos(an), -sin(an), sin(an), cos(an)) * e * vec2(1., 1.45);
+    float d = length(e) - R * (.8 + .5 * n), w = uPix.x * 1.1, f = fract(r * 371.);
+    vec3 l = uSn.y > .5 ? (f < .62 ? kR1 : f < .84 ? kR0 : kS1) : f < .56 ? kS1 : f < .76 ? kS0 : kR1;
+    c = mix(c, l, smoothstep(w, -w, d) * (.62 + .30 * fract(r * 91.)));
+  }
+  return c;
 }
 // 云气：贴着山脚漫上来，慢慢地走。i 0远山前 1主峰前 2近丘前
 vec3 veil(vec3 c, vec2 p, int i) {
@@ -135,9 +159,38 @@ vec3 veil(vec3 c, vec2 p, int i) {
 }
 vec3 peak(vec3 c, vec4 s, vec2 p, float q, vec2 g) { return mix(c, rock(s, .94), s.a * (1. - .12 * smoothstep(.5, .0, q))); }
 vec3 land(vec3 c, vec4 s, vec2 p, float q, vec2 g) { return mix(c, rock(s, 1.), s.a); }
-vec3 slope(vec3 c, vec4 s, vec2 p, float q, vec2 g) { return mix(c, rock(s, .96), s.a); }
+vec3 slope(vec3 c, vec4 s, vec2 p, float q, vec2 g) {
+  // 梯田里也种着东西：春天油菜，秋天稻子
+  vec3 m = rock(s, .96);
+  m = mix(m, kJ1, smoothstep(.40, .60, s.b) * smoothstep(.72, .60, s.b) * s.g * mix(.0, .72, max(uSn.y, uSn.z)));
+  return mix(c, dabs(m, (p.y - uYh) / uMt, s), s.a);
+}
 `;
+// 夏天的荷：叶子是一笔横扫，墨色里带绿，边上淡、心里深；花苞从叶子中间挑出来
 const ground = `
+vec3 lotus(vec3 c, vec2 p, float X, float Z, float l, float n) {
+  float bed = smoothstep(.50, .62, sn(vec2(X / 300. + .2, l * .55)).r * .7 + sn(vec2(X / 90., l * 1.6)).g * .3) * smoothstep(-.02, -.08, n);
+  if (bed < .02) return c;
+  for (int k = 1; k >= -2; k--) { // 远的先画，近的压在前面；花茎高，近两行的都要看
+    float R = 11., jr = floor(l * R) + float(k), Zj = exp((jr + .5) / R), s = Zj * .052, Xj = uCam + (XC - p.x) * Zj / uF, q = Xj / s + h1(int(jr) * 31) * 7., y = (uYh - p.y - uHc * uF / Zj) / (uHc * uF / Zj);
+    ivec2 i = ivec2(int(floor(q)), int(jr));
+    float r = h2(i);
+    if (r > bed * .92) continue;
+    vec2 e = vec2(fract(q) - .5 - (h2(i + 7) - .5) * .20, y * 6.8 + (h2(i + 3) - .5) * .28);
+    float rx = .25 + .14 * fract(r * 31.), ry = rx * mix(.62, .95, fract(r * 17.)), a = atan(e.y / ry, e.x / rx), d = length(e / vec2(rx, ry)) + .05 * sin(a * 5. + r * 40.), wq = uPix.x / uF * 19.2, w = wq / rx * 1.2;
+    float on = smoothstep(1. + w, 1. - w, d), v = smoothstep(.16, .02, abs(sin(a * 4.5 + r * 9.))) * smoothstep(.15, .4, d);
+    vec3 g = mix(kS2, kS0, smoothstep(.0, 1.05, d) * .75 + .22 * sn(vec2(q * .3, jr * .7)).r);
+    g = mix(g, kK0, v * .20);
+    c = mix(c, g, on * (.70 + .25 * fract(r * 77.)));
+    if (fract(r * 211.) < .34) { // 花
+      vec2 f = (e - vec2((fract(r * 91.) - .5) * .3, -.62)) / vec2(.115, .21);
+      float t = length(f * vec2(1., 1. + .30 * f.y)), k2 = wq / .115;
+      c = mix(c, kK0, smoothstep(.014 + k2 * .05, .0, abs(e.x - (fract(r * 91.) - .5) * .3)) * step(-.52, e.y) * step(e.y, -.05) * .55);
+      c = mix(c, mix(kR0, kR1, smoothstep(.35, -.9, f.y) + .35 * step(.6, abs(f.x))), smoothstep(1. + k2, 1. - k2, t) * .95);
+    }
+  }
+  return c;
+}
 vec3 ground(vec2 p) {
   float d = max(uYh - p.y, 1e-4), Z = uHc * uF / d, X = uCam + (XC - p.x) * Z / uF, l = log(Z);
   vec4 b = texture(uBio, vec2((X - uBx.x) * uBx.y, .5));
@@ -157,6 +210,8 @@ vec3 ground(vec2 p) {
     float lx = yue ? uMo.x : uSu.x, li = max(uMo.w * uNight, uSu.w * .9);
     c = mix(c, mix(yue ? vec3(.965, .937, .850) : kO, cF, .25), li * smoothstep(.016 + .16 * d, .004, abs(p.x - lx + rp * 2.)) * step(.34, abs(y)) * (.75 - d));
     c = mix(c, kQ2, smoothstep(-.050, .0, n) * .34);
+    if (uSn.w >= 1. && uSn.w < 2. && Z < 150.) c = lotus(c, p, X, Z, l, n);
+    c = drift(c, p, Z, .24);
   }
   if (in_ > .01) {
     // 地也多半空着：岸边勾一笔，坡脚染一层淡赭淡绿，田埂隔很远才有一道
@@ -197,13 +252,21 @@ const LOOK = `
   vec3 lm = mix(kZ2, vC.rgb * (.90 + .12 * n3), gl);
   c = mix(c, lm, z3.g);
   c = mix(c, stone(m.b), m.g * .9);
-  c = mix(c, mix(kZ1, kK0, .10 * n), sn * .80);
+  vec3 lf = vK.z > 6.5 && vK.z < 7.5 ? mix(kR0, mix(kR1, kR2, .3 * n2), .25 + .75 * n) : vK.z > 7.5 && vK.z < 8.5 ? mix(kS1, kS0, n * .6) : mix(kZ1, kK0, .10 * n);
+  c = mix(c, lf, sn * mix(.80, .92, step(6.5, vK.z)));
   c = mix(c, mix(kD1, kZ3, max(z3.g * .8, .25) * gl), z3.r);
-  c = mix(c, kK0, m.r * .94);
+  if (uDong > .5 && k < 6.5 && vK.w < .99) { // 屋顶、树冠朝天的一面全是雪，只留几道瓦垄；枝头顶上也压着一条
+    vec4 bg = textureGrad(uAt, vec3(vR.xy + t * vR.zw, 0.), vec2(vR.z * .07, 0.), vec2(0., vR.w * .05));
+    float roof = smoothstep(.36, .58, bg.r) * (1. - z3.g);
+    c = mix(c, kK0, m.r * .94);
+    c = mix(c, mix(kP0, kP1, smoothstep(.62, .9, m.r) * .8), roof * .86 * smoothstep(1.02, .80, m.r));
+  } else c = mix(c, kK0, m.r * .94);
+  c = mix(c, kP0, clamp(cap / max(A, .01), 0., 1.));
 `;
 // 站台：青石板铺地，外沿一排美人靠
 const STA =
   PRINT +
+  LITTER +
   `
 ${SILK}
 in vec2 v;
@@ -233,6 +296,8 @@ void main() {
     c = mix(kK0, kU1, ps * .30 + (1. - dry) * .45);
     float kn = ed(length(vec2(abs(fract(at) - .5) * 2.4, h - 1.24)) - .075, px);
     a = max(a * mix(.80, 1., dry), kn);
+    float sn_ = uDong * max(ed(abs(h - 1.155 - .012 * sin(w * 2.1)) - .042, px), ed(length(vec2(abs(fract(at) - .5) * 2.4, h - 1.33)) - .060, px)); // 栏杆上一道雪
+    c = mix(c, kP0, sn_), a = max(a, sn_);
   } else {
     float Z = uF * HF / dy, X = (XC - v.x) * Z / uF;
     if (X < uSt.x || X > uSt.y) discard;
@@ -244,6 +309,10 @@ void main() {
     c = mix(c, kK0, ln * .50 * k * smoothstep(.34, .60, sn(vec2(w / 10., Z / 10.)).r));
     c = mix(c, mix(kU0, kP0, .4), smoothstep(.36, .32, w)); // 边上那一溜条石
     c = mix(c, kK0, smoothstep(.030 + fwidth(w), .0, abs(w - .34)) * .5);
+    // 冬天石板上盖着雪，扫过的地方露出几块；春天是花瓣，秋天是红叶
+    float xue = uDong * smoothstep(.30, .50, sn(vec2(w / 60., Z / 26. + .2)).r + .10) ;
+    c = mix(c, mix(kP0, kU1, .10 + .22 * smoothstep(13., 8.4, Z)), xue * (.94 - .30 * ln));
+    c = litter(c, X, Z);
     if (Z < 8.62) { c = mix(mix(kU0, kP0, .5), kU1, .25 * step(.5, tn)); c = mix(c, kK0, smoothstep(.05, .0, abs(Z - 8.60)) * .8); }
     if (Z < 8.18) c = mix(kK0, kU1, .16);
     float sh = exp(-pow((X - uSp.x) / 1.10, 2.) - pow((Z - uSp.y + .10) / .22, 2.));
@@ -318,8 +387,67 @@ void main() {
   o = vec4(mix(kN0, cF, .15 + .5 * smoothstep(-.010, .02, d)) * a, a) * A;
 }
 `;
+// 墙里伸出来一枝：春天是红杏，夏天换成竹叶，秋天是红叶，冬天是梅，瓦上还压着雪
+function bough(g, W, C, season, pen, R) {
+  if (season === 'winter')
+    for (const [a, b, y] of [
+      [62, 210, 92],
+      [W - 210, W - 62, 92],
+      [190, W - 190, 50],
+    ]) {
+      const p = new Path2D(
+        `M${a - 38} ${y - 7}Q${a - 18} ${y - 34} ${a + 28} ${y - 37}C${a + (b - a) * 0.4} ${y - 43} ${a + (b - a) * 0.7} ${y - 35} ${b - 28} ${y - 38}Q${b + 16} ${y - 34} ${b + 38} ${y - 7}Q${b + 4} ${y - 3} ${b - 26} ${y - 7}C${b - (b - a) * 0.3} ${y - 1} ${a + (b - a) * 0.3} ${y - 11} ${a + 24} ${y - 6}Q${a - 8} ${y - 2} ${a - 38} ${y - 7}Z`,
+      );
+      ((g.fillStyle = C.base), g.fill(p));
+      ((g.strokeStyle = C.ink), (g.lineWidth = 2), (g.globalAlpha = 0.5), g.stroke(p), (g.globalAlpha = 1));
+    }
+  const X = (x) => W - x,
+    twigs = [
+      [X(150), 74, X(96), 22, X(26), 40, X(8), 96],
+      [X(92), 38, X(120), 6, X(168), 10, X(206), 22],
+      [X(48), 46, X(34), 90, X(52), 132, X(40), 176],
+    ];
+  twigs.forEach(([a, b, c, d, e, f, x, y], i) => pen(`M${a} ${b}C${c} ${d} ${e} ${f} ${x} ${y}`, 7 - i * 1.6));
+  const spot = (t, [a, b, c, d, e, f, x, y]) => {
+    const u = 1 - t;
+    return [
+      u * u * u * a + 3 * u * u * t * c + 3 * u * t * t * e + t * t * t * x,
+      u * u * u * b + 3 * u * u * t * d + 3 * u * t * t * f + t * t * t * y,
+    ];
+  };
+  for (let i = 0; i < 46; i++) {
+    const [x0, y0] = spot(0.12 + 0.88 * R(), twigs[i % 3]),
+      x = x0 + (R() - 0.5) * 30,
+      y = y0 + (R() - 0.5) * 30,
+      a = R() * 6.3,
+      r = 8 + R() * 6;
+    if (season === 'spring' || season === 'winter') {
+      if (season === 'winter' && i % 2) continue;
+      g.fillStyle = i % 4 === 3 ? C.five : C.gold;
+      for (let k = 0; k < 5; k++)
+        (g.beginPath(),
+          g.arc(x + Math.cos(a + k * 1.257) * r * 0.62, y + Math.sin(a + k * 1.257) * r * 0.62, r * 0.55, 0, 7),
+          g.fill());
+      ((g.fillStyle = C.ink), g.beginPath(), g.arc(x, y, 2.2, 0, 7), g.fill());
+    } else {
+      // 竹叶往下垂，红叶朝哪儿的都有
+      const bamboo = season === 'summer',
+        l = bamboo ? r * 2.6 : r * 1.25,
+        w = bamboo ? r * 0.36 : r * 0.72,
+        q = bamboo ? 1.2 + (R() - 0.5) * 1.5 : a;
+      (g.save(), g.translate(x, y), g.rotate(q));
+      g.fillStyle = bamboo ? (i % 3 ? C.two : C.ink) : [C.red, C.red, C.gold][i % 3];
+      (g.beginPath(),
+        g.moveTo(-l * 0.5, 0),
+        g.quadraticCurveTo(0, -w, l * 0.6, 0),
+        g.quadraticCurveTo(0, w, -l * 0.5, 0),
+        g.fill());
+      g.restore();
+    }
+  }
+}
 // 站牌：一小段照壁。白墙，压着黛瓦，墙上有雨水淌过的旧痕
-function sign(g, W, H, C) {
+function sign(g, W, H, C, season) {
   let s = 17;
   const R = () => ((s = (s * 16807) % 2147483647), s / 2147483647),
     fill = (d, c, a = 1) => ((g.globalAlpha = a), (g.fillStyle = c), g.fill(new Path2D(d)), (g.globalAlpha = 1)),
@@ -389,6 +517,7 @@ function sign(g, W, H, C) {
   roof(62, 210, 92);
   roof(W - 210, W - 62, 92);
   roof(190, W - 190, 50);
+  bough(g, W, C, season, pen, R);
   return {
     y: [232, 322, 354, 386],
     x: 108,
@@ -477,12 +606,14 @@ export default {
   leaf: (s) => (s.season === 'winter' ? 0 : 1), // 树叶另记一层，冬天收起来
   lit: true, // 信使自己会亮
   // 落的是什么：冬天梅花，春天杏花，秋天红叶
-  petal(S) {
-    const [a, b, k] = { winter: ['D0', 'P0', 0.42], spring: ['D0', 'P0', 0.7], autumn: ['Z1', 'P0', 0.12] }[
-        S.season
-      ] || ['P0', 'P0', 0],
-      p = (n) => S.pal[KEYS.indexOf(n)];
-    return p(a).map((v, i) => v + (p(b)[i] - v) * k);
+  petal: (S) => dip(S, { winter: 'P0', spring: 'R1', autumn: 'S1' }[S.season] || 'P0'),
+  // 杂树：春天一多半是杏花，其余抽新芽；秋天乌桕红、银杏黄。柳树春天最嫩
+  tone: (n, r, S) => {
+    const q = S.season;
+    if (/^(shu|zhang)/.test(n))
+      return q === 'spring' ? (/^zhang/.test(n) || r > 0.62 ? 8 : 7) : q === 'autumn' ? (r < 0.36 ? 7 : 8) : 0;
+    if (/^liu/.test(n)) return q === 'spring' ? 8 : q === 'autumn' ? 7 : 0;
+    return 0;
   },
   shore: true, // 岸线跟着村子和田走：倒影要知道那儿是不是真有水
   houses: ['wu1', 'wu2', 'wu3'],
@@ -511,7 +642,7 @@ export default {
   meet: { z: 188, y: 1.6, n: 6 },
   uniforms(f, S) {
     f('uRainy', S.rain);
-    f('uField', { winter: 0.3, spring: 0.95, summer: 0.8, autumn: 0.8 }[S.season]);
+    f('uField', { winter: 0.6, spring: 1, summer: 0.9, autumn: 0.95 }[S.season]);
   },
   shaders: {
     FS_BG: FS_BG({
@@ -524,9 +655,10 @@ export default {
       fuji: [0.3906, 0.84],
     }).replace('uniform vec3 uScr, uBay;', 'uniform vec3 uScr, uBay;\nuniform float uRainy, uField;'),
     FS_SPR: FS_SPR('return step(land(X, Z, q, 0., 0.), 0.);', LOOK, '', SILK, {
-      sign: ['kP0', 'kB1', 'kD1', 'kL', 'kE1'],
+      sign: ['kP0', 'mix(kZ1, kK0, .12)', 'mix(kD1, kS1, uSn.z)', 'kR1', 'kR0'],
       dot: 0,
       grit: 0,
+      cap: 1,
     }),
     FS_STA: STA,
     FS_FX: FXC,

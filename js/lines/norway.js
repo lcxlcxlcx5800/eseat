@@ -1,20 +1,47 @@
 // 挪威 · 奥福滕线 · 木刻。墨是平的，亮处都是一刀刀刻掉的；夜里极光也是刻出来的，竖着，会动。
-import { PRINT, FS_BG, FS_SPR, FS_STA, FS_WX_, FS_XIA, FS_ROW, FS_POST, inks, gouge, stamp } from './print.js';
+import {
+  PRINT,
+  FS_BG,
+  FS_SPR,
+  FS_STA,
+  FS_WX_,
+  FS_XIA,
+  FS_ROW,
+  FS_POST,
+  inks,
+  over,
+  dip,
+  gouge,
+  stamp,
+  swag,
+} from './print.js';
 import map from './norway.map.js';
-const palette = inks({
-  winter: {
-    night: `T:07141f M:0a2130 H:123b4b P0:d3e4e2 P1:6f9dab P2:234f62 A0:c2402f A1:7f2a2c A2:3a1a28 B0:2f6f6a B1:15474b B2:0a2531 D0:e0a63c D1:a4692c D2:553529 K0:050d16 L:ffd469 O:f1ead0 N0:2a6273 N1:174252 X:e9efe0 E0:9fc3c8 E1:44788a E2:153f51 J0:bcd6d8 J1:4f8292 J2:143b4c Q0:3d7d8a Q1:0a2433 U0:d9b98a U1:9a6a45 U2:07141f F:123b4b Z0:a4ffc4 Z1:3fd296 Z2:1f8f8c Z3:7b5fc4`,
-    blue: `T:1b2c55 M:5a6496 H:ec9a86 P0:efe2e2 P1:9f9fc0 P2:474f86 A0:cf4a36 A1:8c3038 A2:43203a B0:4a7a80 B1:264a62 B2:142a45 D0:e8b04c D1:b0703a D2:5e3a3c K0:0e1730 L:ffd87a O:fff0cc N0:d99a9c N1:7f6d9c X:f6ead8 E0:cfc4d6 E1:7c7fae E2:36447a J0:f0d5d2 J1:8f86b4 J2:3b4578 Q0:b98fa6 Q1:2b3f70 U0:e8c79a U1:b07a58 U2:131c38 F:d9928c Z0:a4ffc4 Z1:3fd296 Z2:1f8f8c Z3:7b5fc4`,
-    gold: `T:2d6b86 M:f0b98a H:fbe3ad P0:fdf0d4 P1:e3a488 P2:6a5c86 A0:d2452f A1:97302f A2:4c2438 B0:6f8f6a B1:33605f B2:1b3a4c D0:eab84c D1:bb7a38 D2:6a4238 K0:16203a L:ffe08a O:e2502f N0:f6d9ae N1:e08f70 X:fff4dc E0:f7ddc0 E1:c99a9c E2:5f5f8c J0:ffd9a4 J1:d9826a J2:55497a Q0:f0b483 Q1:2f6076 U0:eecb98 U1:bf8558 U2:1a2238 F:f3c795 Z0:a4ffc4 Z1:3fd296 Z2:1f8f8c Z3:7b5fc4`,
-    day: `T:5c9fb0 M:b3d3cf H:f5ebcf P0:fbf6e6 P1:9cc2cb P2:39718a A0:cc3f2c A1:8f2b2b A2:45202e B0:5f927a B1:2a6362 B2:143c4a D0:ebb545 D1:b47733 D2:5e3d30 K0:10243a L:ffe08a O:f7e2a0 N0:fbf6e6 N1:9cc9cc X:ffffff E0:f8f2e0 E1:a9cbd0 E2:4c869a J0:f4efde J1:86b1bd J2:2e647c Q0:8fbfc2 Q1:2b6478 U0:e6c795 U1:b07d50 U2:10243a F:dfe6d6 Z0:a4ffc4 Z1:3fd296 Z2:1f8f8c Z3:7b5fc4`,
-  },
-  summer: {
-    night: `T:0d2136 M:1d4358 H:5f8f92 P0:d3e4e2 P1:6f9dab P2:234f62 A0:c2402f A1:7f2a2c A2:3a1a28 B0:3f8068 B1:1b524c B2:0b2a31 D0:e0a63c D1:a4692c D2:553529 K0:06121c L:ffd469 O:f1ead0 N0:3d7a86 N1:20505e X:e9efe0 E0:4f8f78 E1:23645c E2:0f3a40 J0:9cc2c0 J1:4c8088 J2:17414e Q0:5f9a9c Q1:133848 U0:d9b98a U1:9a6a45 U2:07141f F:3f7078 Z0:a4ffc4 Z1:3fd296 Z2:1f8f8c Z3:7b5fc4`,
-    blue: `T:24406c M:7f7ea2 H:f4ab84 P0:efe2e2 P1:9f9fc0 P2:474f86 A0:cf4a36 A1:8c3038 A2:43203a B0:7a9a70 B1:35645e B2:183a48 D0:e8b04c D1:b0703a D2:5e3a3c K0:0e1b30 L:ffd87a O:fff0cc N0:e3a89c N1:8a769c X:f6ead8 E0:93a582 E1:4d7a72 E2:234c5a J0:e6ccc0 J1:8c8cac J2:3d4c74 Q0:c69aa0 Q1:33507a U0:e8c79a U1:b07a58 U2:131c38 F:dda28f Z0:a4ffc4 Z1:3fd296 Z2:1f8f8c Z3:7b5fc4`,
-    gold: `T:2d6b86 M:f3bf8c H:fce6b0 P0:fdf0d4 P1:e3a488 P2:6a5c86 A0:d2452f A1:97302f A2:4c2438 B0:a3b45c B1:4a7f5c B2:1f4a50 D0:eab84c D1:bb7a38 D2:6a4238 K0:16243a L:ffe08a O:e2502f N0:f8deb4 N1:e59a74 X:fff4dc E0:d3c06a E1:7f9c5c E2:356660 J0:f3cf9c J1:b9907a J2:54597a Q0:f3bd88 Q1:35687a U0:eecb98 U1:bf8558 U2:1a2238 F:efc998 Z0:a4ffc4 Z1:3fd296 Z2:1f8f8c Z3:7b5fc4`,
-    day: `T:4f9bb4 M:a9d2d2 H:f3ecd2 P0:fbf6e6 P1:9cc2cb P2:39718a A0:cc3f2c A1:8f2b2b A2:45202e B0:94b85a B1:3f8458 B2:18504a D0:ebb545 D1:b47733 D2:5e3d30 K0:10283a L:ffe08a O:f7e2a0 N0:fbf6e6 N1:9cc9cc X:ffffff E0:b9cb6c E1:6fa45e E2:2f7560 J0:dfe6d8 J1:84abac J2:33687a Q0:8fc3c6 Q1:2b6a80 U0:e6c795 U1:b07d50 U2:10283a F:d6e2d2 Z0:a4ffc4 Z1:3fd296 Z2:1f8f8c Z3:7b5fc4`,
-  },
+const winter = {
+  night: `T:07141f M:0a2130 H:123b4b P0:d3e4e2 P1:6f9dab P2:234f62 A0:c2402f A1:7f2a2c A2:3a1a28 B0:2f6f6a B1:15474b B2:0a2531 D0:e0a63c D1:a4692c D2:553529 K0:050d16 L:ffd469 O:f1ead0 N0:2a6273 N1:174252 X:e9efe0 E0:9fc3c8 E1:44788a E2:153f51 J0:bcd6d8 J1:4f8292 J2:143b4c Q0:3d7d8a Q1:0a2433 U0:d9b98a U1:9a6a45 U2:07141f F:123b4b Z0:a4ffc4 Z1:3fd296 Z2:1f8f8c Z3:7b5fc4`,
+  blue: `T:1b2c55 M:5a6496 H:ec9a86 P0:efe2e2 P1:9f9fc0 P2:474f86 A0:cf4a36 A1:8c3038 A2:43203a B0:4a7a80 B1:264a62 B2:142a45 D0:e8b04c D1:b0703a D2:5e3a3c K0:0e1730 L:ffd87a O:fff0cc N0:d99a9c N1:7f6d9c X:f6ead8 E0:cfc4d6 E1:7c7fae E2:36447a J0:f0d5d2 J1:8f86b4 J2:3b4578 Q0:b98fa6 Q1:2b3f70 U0:e8c79a U1:b07a58 U2:131c38 F:d9928c Z0:a4ffc4 Z1:3fd296 Z2:1f8f8c Z3:7b5fc4`,
+  gold: `T:2d6b86 M:f0b98a H:fbe3ad P0:fdf0d4 P1:e3a488 P2:6a5c86 A0:d2452f A1:97302f A2:4c2438 B0:6f8f6a B1:33605f B2:1b3a4c D0:eab84c D1:bb7a38 D2:6a4238 K0:16203a L:ffe08a O:e2502f N0:f6d9ae N1:e08f70 X:fff4dc E0:f7ddc0 E1:c99a9c E2:5f5f8c J0:ffd9a4 J1:d9826a J2:55497a Q0:f0b483 Q1:2f6076 U0:eecb98 U1:bf8558 U2:1a2238 F:f3c795 Z0:a4ffc4 Z1:3fd296 Z2:1f8f8c Z3:7b5fc4`,
+  day: `T:5c9fb0 M:b3d3cf H:f5ebcf P0:fbf6e6 P1:9cc2cb P2:39718a A0:cc3f2c A1:8f2b2b A2:45202e B0:5f927a B1:2a6362 B2:143c4a D0:ebb545 D1:b47733 D2:5e3d30 K0:10243a L:ffe08a O:f7e2a0 N0:fbf6e6 N1:9cc9cc X:ffffff E0:f8f2e0 E1:a9cbd0 E2:4c869a J0:f4efde J1:86b1bd J2:2e647c Q0:8fbfc2 Q1:2b6478 U0:e6c795 U1:b07d50 U2:10243a F:dfe6d6 Z0:a4ffc4 Z1:3fd296 Z2:1f8f8c Z3:7b5fc4`,
+};
+const summer = {
+  night: `T:0d2136 M:1d4358 H:5f8f92 P0:d3e4e2 P1:6f9dab P2:234f62 A0:c2402f A1:7f2a2c A2:3a1a28 B0:3f8068 B1:1b524c B2:0b2a31 D0:e0a63c D1:a4692c D2:553529 K0:06121c L:ffd469 O:f1ead0 N0:3d7a86 N1:20505e X:e9efe0 E0:4f8f78 E1:23645c E2:0f3a40 J0:9cc2c0 J1:4c8088 J2:17414e Q0:5f9a9c Q1:133848 U0:d9b98a U1:9a6a45 U2:07141f F:3f7078 Z0:a4ffc4 Z1:3fd296 Z2:1f8f8c Z3:7b5fc4`,
+  blue: `T:24406c M:7f7ea2 H:f4ab84 P0:efe2e2 P1:9f9fc0 P2:474f86 A0:cf4a36 A1:8c3038 A2:43203a B0:7a9a70 B1:35645e B2:183a48 D0:e8b04c D1:b0703a D2:5e3a3c K0:0e1b30 L:ffd87a O:fff0cc N0:e3a89c N1:8a769c X:f6ead8 E0:93a582 E1:4d7a72 E2:234c5a J0:e6ccc0 J1:8c8cac J2:3d4c74 Q0:c69aa0 Q1:33507a U0:e8c79a U1:b07a58 U2:131c38 F:dda28f Z0:a4ffc4 Z1:3fd296 Z2:1f8f8c Z3:7b5fc4`,
+  gold: `T:2d6b86 M:f3bf8c H:fce6b0 P0:fdf0d4 P1:e3a488 P2:6a5c86 A0:d2452f A1:97302f A2:4c2438 B0:a3b45c B1:4a7f5c B2:1f4a50 D0:eab84c D1:bb7a38 D2:6a4238 K0:16243a L:ffe08a O:e2502f N0:f8deb4 N1:e59a74 X:fff4dc E0:d3c06a E1:7f9c5c E2:356660 J0:f3cf9c J1:b9907a J2:54597a Q0:f3bd88 Q1:35687a U0:eecb98 U1:bf8558 U2:1a2238 F:efc998 Z0:a4ffc4 Z1:3fd296 Z2:1f8f8c Z3:7b5fc4`,
+  day: `T:4f9bb4 M:a9d2d2 H:f3ecd2 P0:fbf6e6 P1:9cc2cb P2:39718a A0:cc3f2c A1:8f2b2b A2:45202e B0:94b85a B1:3f8458 B2:18504a D0:ebb545 D1:b47733 D2:5e3d30 K0:10283a L:ffe08a O:f7e2a0 N0:fbf6e6 N1:9cc9cc X:ffffff E0:b9cb6c E1:6fa45e E2:2f7560 J0:dfe6d8 J1:84abac J2:33687a Q0:8fc3c6 Q1:2b6a80 U0:e6c795 U1:b07d50 U2:10283a F:d6e2d2 Z0:a4ffc4 Z1:3fd296 Z2:1f8f8c Z3:7b5fc4`,
+};
+// 春天：雪化到半山，桦树刚冒芽，稠李开白花；秋天：桦树黄了，矮灌木红成一片，一直红到水边
+const spring = over(summer, {
+  night: `T:0b1c31 M:183c52 H:4d7f8a E0:7fa9a2 E1:3a7478 E2:15444f S0:a9cfa0 S1:5f9f86 S2:2a665f S3:0d2b34 R0:e6ece4 R1:a3bcc4 R2:4f7d8c R3:14303c`,
+  blue: `E0:c3bd98 E1:7c958a E2:335a6a S0:dcd890 S1:97ae7c S2:4a7870 S3:1b3a4c R0:fbeae2 R1:cdb8c8 R2:7f7ba4 R3:24305a`,
+  gold: `E0:e8d690 E1:a5ba78 E2:45796e S0:f0e884 S1:bcc85e S2:6a9a5c S3:28524e R0:fff2da R1:ecc8b4 R2:a5889c R3:3c3a5a`,
+  day: `T:5aa6bb M:b6d9d6 H:f6efd8 E0:d6e29a E1:93c07e E2:3f8478 B0:9cc272 B1:478c62 B2:1c5650 S0:e2ee8a S1:a9d166 S2:5a9e62 S3:22584e R0:fffdf4 R1:dfe6e4 R2:93b4bc R3:2c5a68`,
 });
+const autumn = over(summer, {
+  night: `T:08182a M:0f2c3e H:1d4c5a E0:8a5f58 E1:573442 E2:241a2e B0:2f6a62 B1:15434a B2:0a2430 J0:bcd6d8 J1:548692 J2:163d4d F:1f4654 R0:d8a860 R1:9c6a46 R2:55393e R3:1a1524 S0:b85a48 S1:7a3438 S2:42202e S3:160e1c Q0:4a8590 Q1:0c2a38`,
+  blue: `E0:d07c56 E1:92434c E2:42264a B0:8f8a66 B1:44585a B2:1a3248 R0:ffcc6a R1:dd9444 R2:8a4e48 R3:32203c S0:ec6a48 S1:b03c40 S2:642840 S3:26162e`,
+  gold: `E0:ee9a48 E1:bf4c38 E2:5a2742 B0:b3a450 B1:58684a B2:1f3f46 R0:ffd85c R1:f2a030 R2:b05a30 R3:4a2434 S0:f87440 S1:cc3a30 S2:80243a S3:34142a`,
+  day: `T:3d8aa8 M:a2cdd2 H:f7ecd0 E0:de8e46 E1:b84b36 E2:5a2638 B0:a3a054 B1:4a6a4c B2:1a4246 J0:eef0e2 J1:86adb8 J2:2f647a R0:ffd650 R1:f0a62c R2:b8662a R3:55282c S0:f2763a S1:cb3f2e S2:852634 S3:3a141e F:e8e2cc`,
+});
+const palette = inks({ winter, spring, summer, autumn });
 const sky = `
 uniform float uAu; // 极光有多旺
 float woodg(vec2 q) { return texture(uMd, q / 512.).b; } // 木板自己的纹理
@@ -65,7 +92,12 @@ vec3 mist(vec3 m, float k, vec2 g) { return mix(m, cF, ink(k, gn(g * vec2(.9, 1.
 vec3 peak(vec3 c, vec4 s, vec2 p, float q, vec2 g) { return mix(c, mist(mix(rock(s), cH, s.b * .30), smoothstep(.20, .0, q) * .8, g), s.a); }
 vec3 land(vec3 c, vec4 s, vec2 p, float q, vec2 g) { return mix(c, mist(rock(s), smoothstep(.12, .0, q) * .7, g), s.a); }
 vec3 slope(vec3 c, vec4 s, vec2 p, float q, vec2 g) {
-  vec3 m = mix(m3(kE0, kE1, kE2, s.g, .5, .5), mix(kK0, kE2, .3), smoothstep(.30, .70, s.r));
+  vec3 m = m3(kE0, kE1, kE2, s.g, .5, .5);
+  float pa = sn(vec2(hu * 2., .37)).r * .66 + sn(vec2(hu * 5., q * .6)).g * .34;
+  // 春天山腰以上还是雪，化得一道一道；秋天一片红里露出几块桦树的黄
+  m = mix(m, m3(kP0, kP1, kP2, s.g, .5, .5), uSn.y * step(gn(g * vec2(.9, 1.) + 57.), smoothstep(.16, .52, q + (pa - .5) * .8)));
+  m = mix(m, m3(kR0, kR1, kR2, s.g, .5, .5), uSn.z * step(gn(g * vec2(.9, 1.) + 57.), smoothstep(.50, .62, pa)));
+  m = mix(m, mix(kK0, kE2, .3), smoothstep(.30, .70, s.r));
   return mix(c, mist(m, smoothstep(.30, -.05, q) * .7, g), s.a);
 }
 `;
@@ -89,7 +121,7 @@ vec3 ground(vec2 p) {
   float bend = sn(vec2(X / 760., .23)).r, shore = mix(mix(190., 62., smoothstep(.34, .64, bend)), 44., smoothstep(.10, .60, b.r)) + 16. * (sn(vec2(X / 300., .6)).g - .5);
   float sea = step(shore, Z + (sn(vec2(X / 26., .1)).g - .5) * Z * .05);
   if (sea > .5) {
-    vec3 w = water(p, X, Z);
+    vec3 w = drift(water(p, X, Z), p, Z, .58);
     float e = (Z - shore) / (fwidth(Z) + .02);
     return mix(w, kE0, step(e, 2.2) * .9);
   }
@@ -100,6 +132,15 @@ vec3 ground(vec2 p) {
   // 雪地的影子也是横着刻的：离得近刀痕粗，离得远细
   vec2 q = vec2(X / Z * 620., (lZ + (H - lZ * 1.9) * .35) * 330.);
   vec3 c = m3(kE0, kE1, kE2, clamp(t * .96, 0., 1.), gn(q), gn(q + vec2(97., 211.)));
+  if (uSn.y > .5) { // 背阴的地方还有雪，边是齐的
+    float k = t + (sn(vec2(X / 230., lZ * .9 + .2)).r - .5) * .9 + (sn(vec2(X / 50., lZ * 2.2)).g - .5) * .2, th = mix(.46, .78, uTurn), e = w * .1 + .006;
+    c = mix(c, kE2, smoothstep(th - .05 - e, th - .05 + e, k) * smoothstep(.3, .1, w));
+    c = mix(c, m3(kP0, kP1, kP2, clamp((t - .34) * 1.05, 0., 1.), gn(q), gn(q + vec2(97., 211.))), smoothstep(th - e, th + e, k));
+  }
+  if (uSn.z > .5) { // 红的是越橘和矮桦，黄的是草
+    float k = sn(vec2(X / 170., lZ * 1.1 + .6)).r * .7 + sn(vec2(X / 38., lZ * 2.6)).g * .3;
+    c = mix(c, m3(kR0, kR1, kR2, clamp(t * .96, 0., 1.), gn(q), gn(q + vec2(97., 211.))), step(gn(q * vec2(.8, 1.) + 31.), smoothstep(.55, .66, k)));
+  }
   float ed = (shore - Z) / (Z * .05 + 1.);
   c = mix(c, kE2, step(ed, 1.) * step(gn(q * vec2(1.3, 1.)), .55 * (1. - ed)));
   return c;
@@ -236,10 +277,19 @@ function sign(g, W, H, C, season) {
   }
   (P(`M110 104Q${W / 2} 40 ${W - 110} 104Z`, C.gold, 5),
     P(`M${W / 2 - 66} 104Q${W / 2} 62 ${W / 2 + 66} 104Z`, C.red, 4));
-  if (season === 'winter' || season === 'autumn')
+  if (season === 'winter')
     P(
       `M104 100Q${W / 2} 26 ${W - 104} 100Q${W - 180} 92 ${W / 2 + 130} 66Q${W / 2} 52 ${W / 2 - 140} 68Q180 90 104 100Z`,
       C.five,
+    );
+  // 春天挂桦枝和白花，秋天挂一串花楸果
+  if (season === 'spring' || season === 'autumn')
+    swag(
+      g,
+      (t) => [84 + t * (W - 168), 112 + Math.sin(t * Math.PI * 3) ** 2 * 26],
+      64,
+      season === 'spring' ? [C.two, C.two, C.two] : [C.gold, C.two, C.gold],
+      season === 'spring' ? C.five : C.red,
     );
   return {
     y: [236, 326, 358, 389],
@@ -266,7 +316,13 @@ export default {
     for (let i = 0; i < a.length; i++) m.d[i * 4 + 3] = Math.round(a[i] * 255);
     return m;
   },
-  season: (s) => (s === 'winter' || s === 'autumn' ? 'winter' : 'summer'),
+  // 桦树：春天的新芽和白花，夏天的绿叶，秋天黄的多，红的少。带.25的记号，枝条上会长出叶子
+  tone: (n, r, S) => {
+    const q = S.season;
+    if (q === 'winter' || !/^bir/.test(n)) return 0;
+    return (q === 'summer' || (q === 'spring' ? r < 0.34 : r < 0.76) ? 7 : 8) + 0.25;
+  },
+  petal: (S) => dip(S, S.season === 'summer' ? 'P0' : 'R0'),
   houses: ['gc', 'gd'],
   trees: ['ced1', 'ced2', 'ced3', 'bir1', 'bir2', 'bir3'],
   beak: [-0.505, 0.045],
@@ -298,7 +354,7 @@ export default {
       undefined,
       '',
       '',
-      { sign: ['kU0', 'kB1', 'kA1', 'kD0', 'kP0'], dot: 0.4 },
+      { sign: ['kU0', 'kB1', 'kA1', 'kD0', 'kP0'], dot: 0.4, sprout: 1 },
     ),
     FS_STA,
     FS_FX: FXN,

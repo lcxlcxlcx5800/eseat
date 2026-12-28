@@ -1,20 +1,45 @@
 // 葡萄牙 · 杜罗河线 · 蓝瓷砖。整幅画烧在一墙瓷砖上：白釉底，钴蓝勾染，太阳和灯是黄的；砖和砖差一点点，釉面会反光。
-import { PRINT, CAPS, FS_BG, FS_SPR, FS_WX_, FS_ROW_, FS_POST, inks } from './print.js';
+import { PRINT, CAPS, FS_BG, FS_SPR, FS_WX_, FS_ROW_, FS_POST, inks, LITTER, over, dip } from './print.js';
 import map from './portugal.map.js';
-const palette = inks({
-  summer: {
-    night: `T:081a4c M:0d2768 H:1a448e P0:5c8cd2 P1:27539f P2:0f2f70 A0:4475bc A1:1e4690 A2:0c2660 B0:3f76bc B1:1b4690 B2:0a245c D0:ffd766 D1:c98f2c D2:6e5a50 K0:c4dcf8 L:ffd45a O:fdf6dc N0:2a58a6 N1:173c84 X:ffffff E0:2f61ae E1:173f88 E2:0b2862 J0:4a7cc6 J1:234f9c J2:0e2d6c Q0:3b6cb8 Q1:0e2c6c Q2:081c4e U0:6f9cda U1:2a55a0 U2:eaf3ff F:1c4a96 Z0:f6c546 Z1:c4742c Z2:6a4a94 Z3:4c8a7c`,
-    blue: `T:4a3c92 M:8c78c0 H:f3cdb4 P0:f3ebf0 P1:a898d2 P2:5a4ca2 A0:d9c8e4 A1:8a74bc A2:463a90 B0:b4a6da B1:6a5ab0 B2:332a80 D0:fbd268 D1:e2952e D2:8a4f52 K0:2a1d6a L:ffcf4a O:fff0c4 N0:f8e6e2 N1:c4aed6 X:ffffff E0:e2d6ea E1:9a88c8 E2:4c3f98 J0:efe3ec J1:a392d0 J2:5345a0 Q0:d8b8d2 Q1:6a5cb0 Q2:3a3088 U0:f5ebe6 U1:b4a2d2 U2:2a1d6a F:e6c6cc Z0:ffce4c Z1:e88436 Z2:7d3f8a Z3:5a8a8a`,
-    gold: `T:9cc0e0 M:f2e2a4 H:fbd678 P0:fef6da P1:a9bfde P2:3f6cb2 A0:e2e2d6 A1:84a2cc A2:2f58a2 B0:c2cede B1:577fbe B2:20458e D0:fbd35c D1:eca42c D2:b46a24 K0:163679 L:ffd45a O:f08a24 N0:fff8e2 N1:d6d8d6 X:f6c53c E0:f2ecd0 E1:8aaad2 E2:2c5aa6 J0:fcf2d2 J1:98b4d6 J2:3364b0 Q0:f0e2ac Q1:7ea2d0 Q2:2f5ca8 U0:fbf2d8 U1:b4c4da U2:163679 F:f8e6b0 Z0:f6c53c Z1:e67e26 Z2:8a4a80 Z3:6a9a62`,
-    day: `T:9cc2ea M:dfebf4 H:fafaf4 P0:fcfcf7 P1:a0bfe4 P2:2f66b6 A0:cfe0f1 A1:6c98d2 A2:2656a6 B0:b2ceeb B1:467ac0 B2:194390 D0:fbdf7c D1:eab637 D2:b67a22 K0:0b2a70 L:f2c23a O:f6c93c N0:ffffff N1:a9c6e8 X:f2c23a E0:e8f0f6 E1:7fa8da E2:2459a8 J0:f7f9f5 J1:8fb2de J2:2a5eb0 Q0:cfe0f2 Q1:5488d0 Q2:1c4c9e U0:f8f8f0 U1:a6c2e4 U2:10317a F:f0f4f5 Z0:f2c23a Z1:e08a2a Z2:7d4f8a Z3:5f9a6a`,
-  },
+// 四季是四种釉：冬天只有钴蓝和白，春天添锰紫（杏花），夏天添铜绿，秋天添锑黄和铁红（十七世纪的彩砖就是这几色）
+const winter = {
+  night: `T:081a4c M:0d2768 H:1a448e P0:5c8cd2 P1:27539f P2:0f2f70 A0:4475bc A1:1e4690 A2:0c2660 B0:3f76bc B1:1b4690 B2:0a245c D0:ffd766 D1:c98f2c D2:6e5a50 K0:c4dcf8 L:ffd45a O:fdf6dc N0:2a58a6 N1:173c84 X:ffffff E0:2f61ae E1:173f88 E2:0b2862 J0:4a7cc6 J1:234f9c J2:0e2d6c Q0:3b6cb8 Q1:0e2c6c Q2:081c4e U0:6f9cda U1:2a55a0 U2:eaf3ff F:1c4a96 Z0:f6c546 Z1:c4742c Z2:6a4a94 Z3:4c8a7c`,
+  blue: `T:4a3c92 M:8c78c0 H:f3cdb4 P0:f3ebf0 P1:a898d2 P2:5a4ca2 A0:d9c8e4 A1:8a74bc A2:463a90 B0:b4a6da B1:6a5ab0 B2:332a80 D0:fbd268 D1:e2952e D2:8a4f52 K0:2a1d6a L:ffcf4a O:fff0c4 N0:f8e6e2 N1:c4aed6 X:ffffff E0:e2d6ea E1:9a88c8 E2:4c3f98 J0:efe3ec J1:a392d0 J2:5345a0 Q0:d8b8d2 Q1:6a5cb0 Q2:3a3088 U0:f5ebe6 U1:b4a2d2 U2:2a1d6a F:e6c6cc Z0:ffce4c Z1:e88436 Z2:7d3f8a Z3:5a8a8a`,
+  gold: `T:9cc0e0 M:f2e2a4 H:fbd678 P0:fef6da P1:a9bfde P2:3f6cb2 A0:e2e2d6 A1:84a2cc A2:2f58a2 B0:c2cede B1:577fbe B2:20458e D0:fbd35c D1:eca42c D2:b46a24 K0:163679 L:ffd45a O:f08a24 N0:fff8e2 N1:d6d8d6 X:f6c53c E0:f2ecd0 E1:8aaad2 E2:2c5aa6 J0:fcf2d2 J1:98b4d6 J2:3364b0 Q0:f0e2ac Q1:7ea2d0 Q2:2f5ca8 U0:fbf2d8 U1:b4c4da U2:163679 F:f8e6b0 Z0:f6c53c Z1:e67e26 Z2:8a4a80 Z3:6a9a62`,
+  day: `T:9cc2ea M:dfebf4 H:fafaf4 P0:fcfcf7 P1:a0bfe4 P2:2f66b6 A0:cfe0f1 A1:6c98d2 A2:2656a6 B0:b2ceeb B1:467ac0 B2:194390 D0:fbdf7c D1:eab637 D2:b67a22 K0:0b2a70 L:f2c23a O:f6c93c N0:ffffff N1:a9c6e8 X:f2c23a E0:e8f0f6 E1:7fa8da E2:2459a8 J0:f7f9f5 J1:8fb2de J2:2a5eb0 Q0:cfe0f2 Q1:5488d0 Q2:1c4c9e U0:f8f8f0 U1:a6c2e4 U2:10317a F:f0f4f5 Z0:f2c23a Z1:e08a2a Z2:7d4f8a Z3:5f9a6a`,
+};
+const spring = over(winter, {
+  night: `R0:a996d8 R1:7058ac R2:3e3284 R3:eedcf8 S0:86bcb0 S1:44828c S2:1c4c70 S3:dcf2e6`,
+  blue: `R0:f4d0e2 R1:cc90c6 R2:7e4c9a R3:3c1c6c S0:d2dcb4 S1:92b494 S2:4c7886 S3:28306e`,
+  gold: `R0:fbdcdc R1:dc9cc0 R2:924e90 R3:3e2468 S0:e6e698 S1:a6bf74 S2:548a68 S3:204264`,
+  day: `R0:f3dcf0 R1:cf9fd2 R2:87569a R3:4a2a68 S0:dfebb4 S1:a8c87e S2:5f9f70 S3:265e60 Z0:f2c23a`,
 });
+const summer = over(winter, {
+  night: `R0:78b6a2 R1:34807e R2:144e66 R3:d2f2e4 S0:5fa08e S1:2a6e72 S2:10425c S3:c8ecdc`,
+  blue: `R0:ccdab8 R1:88ac94 R2:46727e R3:26306c S0:b4cca4 S1:6c988c S2:36607a S3:222c68`,
+  gold: `R0:e2e4a0 R1:9cb672 R2:4c8064 R3:1c4060 S0:c8d488 S1:7ea268 S2:3a6e60 S3:18385c`,
+  day: `R0:d2e6ba R1:88b982 R2:418a64 R3:1a4c54 S0:b8d8a4 S1:6aa674 S2:2f7660 S3:16444e`,
+});
+const autumn = over(winter, {
+  night: `R0:e6b45c R1:ae763e R2:624852 R3:fdebc0 S0:c68058 S1:8a4a4e S2:4a3260 S3:f8d8c0`,
+  blue: `R0:fdd47c R1:ea9a4c R2:ac525a R3:4c1c5a S0:f4a878 S1:c86058 S2:7a3464 S3:3a165c`,
+  gold: `R0:fdd65c R1:f09a2c R2:b8522c R3:5c2636 S0:f8a254 S1:d45c34 S2:8e2e38 S3:42163c`,
+  day: `R0:fce07c R1:f0ac3c R2:c8662a R3:6c3628 S0:f0b084 S1:d27048 S2:903c3c S3:4c2444`,
+});
+const palette = inks({ winter, spring, summer, autumn });
 // 釉下的钴蓝是水兑的：一块里有浓有淡，边上积一道深的
 const WASH = `
 vec3 glz(vec3 c, vec2 q) {
   vec4 a = texture(uMd, q / 512.), b = texture(uMd, q / 512. * .31 + .4);
   float w = (a.g - .5) * .55 + (b.g - .5) * .9;
   return mix(c, w > 0. ? kP0 : kP2, clamp(abs(w) * .30, 0., .22));
+}
+// 当季那一种釉：一块地一块地地染，颜色跟着明暗走，不管勾线，和手绘的一样偶尔偏出去一点
+vec3 dye(vec3 c, float t, float k, vec2 q) {
+  if (uDong > .5) return c;
+  float a = sn(q).r * .68 + sn(q * vec2(3., 2.6) + .37).g * .32, b = sn(q * 1.7 + .61).r, e = .012;
+  vec3 r = m3(kR0, kR1, kR2, t, .5, .5), s = m3(kS0, kS1, kS2, t, .5, .5);
+  return mix(c, mix(r, s, smoothstep(.55, .57, b - .06 * uSn.y)), smoothstep(.47 - e, .47 + e, a) * k);
 }
 float t3(float t, float n) { float e = .10; return smoothstep(.25 - e, .25 + e, t + (n - .5) * .10) * .5 + smoothstep(.75 - e, .75 + e, t + (n - .5) * .10) * .5; }
 `;
@@ -66,10 +91,10 @@ const hill = `
 vec3 tile3(vec4 s, vec3 a, vec3 b, vec3 c, vec2 g) { return glz(m3(a, b, c, t3(s.g, texture(uMd, g / 512.).r), .5, .5), g); }
 vec3 peak(vec3 c, vec4 s, vec2 p, float q, vec2 g) {
   float d = clamp((s.b - .30) * 2., 0., 1.);
-  vec3 m = tile3(s, kJ0, kJ1, kJ2, g);
+  vec3 m = dye(tile3(s, kJ0, kJ1, kJ2, g), t3(s.g, .5), .72, vec2(hu * 6., q * .55));
   m = mix(m, mix(kH, kM, .4), d * .30);
   m = mix(m, mix(kK0, kJ1, d * .45), s.r);
-  return mix(c, mix(m, kF, smoothstep(.30, .0, q) * .45), s.a);
+  return mix(c, mix(m, kF, smoothstep(.30 + .16 * uDong, .0, q) * mix(.45, .74, uDong)), s.a);
 }
 vec3 land(vec3 c, vec4 s, vec2 p, float q, vec2 g) {
   vec3 m = mix(tile3(s, kP0, kP1, kP2, g), kK0, s.r);
@@ -77,7 +102,7 @@ vec3 land(vec3 c, vec4 s, vec2 p, float q, vec2 g) {
   m = mix(m, cL, smoothstep(.90, .95, s.b) * smoothstep(.2, .8, uNight));
   return mix(c, m, s.a);
 }
-vec3 slope(vec3 c, vec4 s, vec2 p, float q, vec2 g) { return mix(c, mix(tile3(s, kE0, kE1, kE2, g), kK0, s.r), s.a); }
+vec3 slope(vec3 c, vec4 s, vec2 p, float q, vec2 g) { return mix(c, mix(dye(tile3(s, kE0, kE1, kE2, g), t3(s.g, .5), .84, vec2(hu * 7., q * .35 + .4)), kK0, s.r), s.a); }
 `;
 const ground = `
 float bank(float X) { return 74. + 46. * (sn(vec2(X / 900., .29)).r - .5) * 2. + 10. * (sn(vec2(X / 240., .63)).g - .5) * 2.; }
@@ -96,7 +121,7 @@ vec3 ground(vec2 p) {
     c = mix(c, uNight > .5 ? kO : kZ0, li * step(abs(p.x - lx) / (.018 + .13 * d / uYh), .3 + .7 * h1(int(row) * 31)) * step(abs(f - .5), .30));
     float bk = min(Z - z0, z1 - Z) / (Z * .02 + .6);
     c = mix(c, kK0, smoothstep(1.2, .6, bk) * .8);
-    return glz(c, g);
+    return drift(glz(c, g), p, Z, .50);
   }
   // 岸：一级一级的石坎，坎上是葡萄行
   float H = lZ * 3.1 + sn(vec2(X / 620., lZ * .05)).r * 1.6, f = fract(H), w = fwidth(H);
@@ -117,8 +142,12 @@ vec3 ground(vec2 p) {
   vec2 bf = vec2(fract(u) - .5, v * .5);
   float bd = length(bf * vec2(1., 1.3)) - .36 - .10 * sin(atan(bf.y, bf.x) * 7. + b2 * 9.), be = fwidth(u) * .9;
   float on = step(.12, b2) * smoothstep(.34, .12, w);
+  // 一垄一种颜色：春天垄间的草是嫩绿的，杏树底下落一层紫；秋天有黄有红；冬天只剩剪过的老桩
+  c = mix(c, mix(kR0, kS0, step(.5, r)), (1. - uDong) * (1. - st) * smoothstep(.42, .60, sn(vec2(X / 160., float(L) * .37)).g) * mix(.62, .30, uSn.y));
+  bd += uDong * .17;
   c = mix(c, kK0, smoothstep(be + .05, -.02, bd) * on * .9);
-  c = mix(c, mix(kB0, kB1, step(.0, bf.x * .8 - bf.y + .05)), smoothstep(-.02, -.10, bd) * on);
+  float sd = step(.0, bf.x * .8 - bf.y + .05);
+  c = mix(c, uDong > .5 ? kB1 : mix(mix(kR0, kR1, sd), mix(kS0, kS1, sd), step(uSn.y > .5 ? .30 : .62, h1(L * 91 + int(floor(u * .12))))), smoothstep(-.02, -.10, bd) * on);
   c = mix(c, mix(kE1, kE0, .4), smoothstep(.20, .42, w));
   return c;
 }
@@ -229,6 +258,7 @@ vec3 azul(vec2 q, float w, vec3 bg, vec3 bl, vec3 lt, vec3 yl) {
 const STA =
   PRINT +
   `
+${LITTER}
 ${WASH}
 ${TILE}
 in vec2 v;
@@ -248,7 +278,7 @@ void main() {
     if (h > 1.14) discard;
     c = kP0;
     float u = w / .74, y = (h - .16) / .74;
-    if (y > 0. && y < 1.) c = azul(vec2(fract(u) - .5, y - .5), px / .74, kP0, mix(kB1, kB2, .4), mix(kA0, kA1, .55), kD0);
+    if (y > 0. && y < 1.) c = azul(vec2(fract(u) - .5, y - .5), px / .74, kP0, mix(kB1, kB2, .4), mix(kA0, kA1, .55), mix(kD0, kR1, .85 * (1. - uDong)));
     c = mix(c, mix(kB1, kB2, .3), max(ed(abs(h - .14) - .020, px), ed(abs(h - .925) - .020, px)));
     c = mix(c, kD0, ed(abs(h - .075) - .040, px));
     if (h > .97) c = mix(kP0, kP1, .25 * step(h, 1.02));
@@ -267,7 +297,7 @@ void main() {
     c = mix(c, mix(kP1, kP0, r), .16 * (1. - bd)), c *= 1. - .10 * (r - .5) * bd;
     c = mix(c, mix(kU1, bu, .3), jt * .42);
     c = mix(c, mix(c, kU1, .5), smoothstep(12., 8.7, Z) * .45);
-    c = glz(c, gl_FragCoord.xy);
+    c = litter(glz(c, gl_FragCoord.xy), X, Z);
     float e = Z - 8.75, pz = fwidth(Z);
     if (Z < 8.75) c = Z > 8.30 ? mix(kD0, kD1, step(.5, fract(w / 1.2)) * .35) : mix(kB2, kK0, .4);
     c = mix(c, kK0, ed(abs(e) - .02, pz) + ed(abs(Z - 8.30) - .02, pz));
@@ -415,7 +445,14 @@ export default {
   sign,
   dry: new Set(),
   medium: () => glaze(),
-  season: () => 'summer',
+  tone: (n, r, S) => {
+    const q = S.season;
+    if (q === 'winter') return 0;
+    if (/^oli/.test(n)) return r < 0.66 ? 7 : 8;
+    if (/^(cyp|lar|vin)/.test(n)) return q === 'summer' ? 7 : q === 'autumn' && /^vin/.test(n) ? (r < 0.6 ? 7 : 8) : 8;
+    return 0;
+  },
+  petal: (S) => dip(S, S.season === 'winter' ? 'P0' : 'R0'),
   houses: ['ga', 'gb', 'gc'],
   trees: ['oli1', 'oli2', 'cyp1', 'cyp2'],
   beak: [-0.345, 0.015],

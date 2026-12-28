@@ -132,7 +132,16 @@ void main() {
   if (A < .004) discard;
   vec3 m = clamp(s.rgb / A, 0., 1.), z3 = clamp(x.rgb / A, 0., 1.);
   float r = m.b, tn = clamp(m.g + (fract(r * 7.3) - .5) * .10, 0., 1.);
-  vec3 c = mix(mix(mx(kP0, kP1, kP2, tn), mx(kA0, kA1, kA2, tn), z3.r), mix(mx(kB0, kB1, kB2, tn), mx(kD0, kD1, kD2, tn), z3.r), z3.g);
+  // 当季的花和叶：开花的树一团粉白，里头夹几笔新绿；S是白花
+  float hue = floor(vK.z), rr = fract(r * 5.31);
+  vec3 Bb = mx(kB0, kB1, kB2, tn);
+  if (hue > 6.5 && hue < 8.5) {
+    Bb = mx(kR0, kR1, kR2, tn);
+    if (uSn.y > .5) Bb = hue > 7.5 ? mix(kP0, kR1, tn * .8) : Bb, Bb = mix(Bb, mx(kS0, kS1, kS2, tn), step(rr, .16));
+    if (uSn.z > .5) Bb = mix(Bb, mx(kS0, kS1, kS2, tn), step(rr, .10));
+  }
+  vec3 c = mix(mix(mx(kP0, kP1, kP2, tn), mx(kA0, kA1, kA2, tn), z3.r), mix(Bb, mx(kD0, kD1, kD2, tn), z3.r), z3.g);
+  if (fract(vK.z) > .1) c = mix(c, mix(kS0, kS1, rr), step(fract(r * 11.7), .40 * smoothstep(.62, .10, tn))); // 霜落在朝天的一面
   c = mix(c, tn < .5 ? kZ2 : kZ3, step(.86, r) * .26); // 混进去的几笔别的颜色
   c = mix(c, tn < .5 ? kZ0 : kZ1, step(r, .09) * .22);
   c = mix(c, mix(mix(kK0, kP2, .45), vC.rgb, clamp(vC.a, 0., 1.)) * (.86 + .28 * r), z3.b);
@@ -191,8 +200,11 @@ void main() {
       }
     if (b.on > 0.) {
       float u = clamp((hc - .74) / .55, 0., 1.), r = b.id;
-      c = mix(mx(kB0, kB1, kB2, .45 + r * .5), mx(kE0, kE1, kE2, clamp(.75 - u * .8 + (r - .5) * .6, 0., 1.)), smoothstep(.10, .42, u + (r - .5) * .3));
-      c = mix(c, kZ2, step(.86, r) * .5 * u);
+      // 夏天是薰衣草；春天换成鸢尾和小白花，秋天是红了的爬藤，冬天剩一把干枝
+      float w = clamp(.75 - u * .8 + (r - .5) * .6, 0., 1.);
+      vec3 fl = uSn.y > .5 ? (fract(r * 9.1) < .22 ? mx(kR0, kR1, kR2, w) : fract(r * 9.1) < .74 ? mix(kZ3, kR2, .35 + r * .4) : mx(kS0, kS1, kS2, w)) : uSn.z > .5 ? (fract(r * 9.1) < .62 ? mx(kS0, kS1, kS2, w) : mx(kR0, kR1, kR2, w)) : uDong > .5 ? (fract(r * 9.1) < .40 ? kS0 : mx(kR0, kR1, kR2, w + .2)) : mx(kE0, kE1, kE2, w);
+      c = mix(uSn.y > .5 ? mx(kS0, kS1, kS2, .35 + r * .5) : mx(kB0, kB1, kB2, .45 + r * .5), fl, smoothstep(.10, .42, u + (r - .5) * .3));
+      c = mix(c, kZ2, step(.86, r) * .5 * u * step(uSn.w, 2.) * step(1., uSn.w));
       float hh = sat(b, vec2(w0, h));
       g = vec2(sat(b, vec2(w0 - uPix.x * m, h)), sat(b, vec2(w0, h + uPix.x * m)));
       g = vec2(max(g.x, .1), max(g.y, .1)) - hh;
@@ -206,6 +218,7 @@ void main() {
       c = hh < 0. ? mix(kP1, kP2, .55) : mx(kP0, kP1, kP2, clamp(.18 + r * .5 + .34 * smoothstep(-.2, -.9, f.y), 0., 1.));
       c = mix(c, kA0, step(.9, r) * .25);
       if (h > .76) c = mx(kP0, kP1, kP2, .08 + .2 * r);
+      if (h > .60) c = mix(c, kS0, uDong * step(.70 - (h - .60) * 2.4, fract(r * 3.7) * .5 + .2));
       vec2 f2 = f + vec2(-uPix.x * m / .26, 0.), f3 = f + vec2(0., uPix.x * m / .1025);
       g = hh < 0. ? vec2(0.) : vec2(max(stroke(f2, r, 1.), .1), max(stroke(f3, r, 1.), .1)) - hh;
     } else a = 0.;
@@ -235,6 +248,10 @@ void main() {
     c = mix(kU0, kU1, clamp(.18 + (r - .5) * .55 + .5 * smoothstep(13., 8.6, Zb), 0., 1.));
     c = mix(c, mix(kU1, kP2, .45), min(jt, 1.) * .5);
     c = mix(c, kZ2, step(.88, r) * .28), c = mix(c, kP2, step(r, .10) * .30);
+    // 落在地上的花瓣、黄叶，一笔一片；冬天是几摊薄霜
+    float li = sn(vec2(w / 26., Zb / 9. + .3)).r, r3 = fract(r * 29.3);
+    if (uSn.y + uSn.z > .5) c = mix(c, uSn.y > .5 ? mix(kR0, kR1, r3) : r3 < .5 ? kR1 : r3 < .8 ? kR0 : kS1, step(fract(r * 13.7), .04 + .34 * smoothstep(.42, .66, li)) * step(8.75, Zb));
+    c = mix(c, mix(kS0, kS1, r3), uDong * step(fract(r * 13.7), 1.5 * smoothstep(.40, .62, li)) * step(8.75, Zb) * .9);
     // 影子是紫的，斜斜的几道
     float lx = Xb - uSt.z + .62, lz = 11.2 - Zb, sh = step(abs(lz - .11 * abs(lx)), .10) * step(lx, .1) * step(-8., lx) * (1. - uNight * .7);
     sh = max(sh, step(length(vec2((Xb - uSp.x + 1.1) / 1.5, (Zb - uSp.y + .05) / .22)), 1.) * uSp.w);

@@ -119,8 +119,8 @@ function air(sc, hard, at) {
     w = weather(at || clock()),
     was = sc.season;
   sc.setClock(d);
-  const q = line?.kit.mild; // 不下雪的线：花瓣落多密，可以按季节写
-  if (q) Object.assign(w, { cover: 0, snow: 0, petal: q[sc.season] ?? Math.max(w.petal, 0.34) });
+  const q = line?.kit.mild?.[sc.season]; // 天气和日本不一样的线：写个数是花瓣落多密，写一套就照那一套
+  if (q !== undefined) Object.assign(w, { cover: 0, snow: 0, petal: 0 }, typeof q === 'number' ? { petal: q } : q);
   if (hard || was !== sc.season) {
     sc.cover = sc.coverT = w.cover;
     sc.snowing = sc.snowingT = w.snow;
@@ -220,9 +220,14 @@ let parked = null,
   offAt = 0;
 const REST = 60e3, // 看不见多久就歇
   LINGER = 180e3; // 立轴常常刚收又展，多留一会儿
+let boarding = false; // 刚打开，还没决定放在哪儿：是名签就用不着先画一扇窗
 // 眼下有没有人在看窗外
 const idleView = () =>
-  !awake() || dnd() || (form === 'tags' && !scroll.on && !hang.up && hang.o < 0.01) || (WALL && !cover.open);
+  boarding ||
+  !awake() ||
+  dnd() ||
+  (form === 'tags' && !scroll.on && !hang.up && hang.o < 0.01) ||
+  (WALL && !cover.open);
 async function park() {
   const sc = scene;
   if (parked || !sc?.ready || change.busy || con.frozen || con.busy || scroll.on || scroll.busy) return;
@@ -576,6 +581,10 @@ con.notify = (s, kind, ev) => {
     t = s.turns[s.turns.length - 1];
   $('#live').textContent = `${s.title}：${kind === 'ask' ? '有事问你' : kind === 'err' ? '停在红灯前' : '到站了'}`;
   if (dnd() || (!need && !ev.loud)) return;
+  if (form === 'tags' && awake()) {
+    wake(); // 签垂下来了，多半就要点开：画先备好
+    offAt = 0;
+  }
   ring(s.project, need);
   if (!desk || mode !== 'app') return;
   if (set.voice && soundOn())
@@ -1050,7 +1059,8 @@ async function settle(again) {
     tags.show(true);
     return;
   }
-  return setForm(mode === 'app' && f === 'desk' ? 'tags' : f); // 整张桌面由另一扇窗去画，这一扇照样管顶上的签
+  await setForm(mode === 'app' && f === 'desk' ? 'tags' : f); // 整张桌面由另一扇窗去画，这一扇照样管顶上的签
+  boarding = false;
 }
 async function choose(f) {
   put('form', f);
@@ -2290,8 +2300,11 @@ draw(store.get('shade', 0));
 const APP = PRESS || !!store.get('app', 0); // 上回是装好的那一份，就不必铺网页上的东西
 APP || web();
 // 名签、桌面这两种放法，平时没有画要画：等展开立轴的时候再说
-if (APP && !WALL && !PRESS && set.form !== 'pane') parked = { pic: null };
-else build();
+if (APP && !WALL && !PRESS && set.form !== 'pane') {
+  parked = { pic: null };
+  boarding = true;
+  setTimeout(() => (boarding = false), 9000);
+} else build();
 if (line) {
   attire();
   label();

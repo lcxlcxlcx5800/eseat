@@ -1,15 +1,34 @@
 // 法国 · 普罗旺斯 · 厚油彩。这条线永远是夏天：天在慢慢地转，薰衣草一垄一垄扫过去，每一笔都有厚薄。
-import { FS_WX_, FS_ROW_, FS_POST, inks, stamp } from './print.js';
+import { FS_WX_, FS_ROW_, FS_POST, inks, stamp, over, dip } from './print.js';
 import { OIL, FS_SPR, FS_STA, FS_FX, FS_XIA } from './oil.js';
 import map from './france.map.js';
-const palette = inks({
-  summer: {
-    night: `T:0e1a5c M:1d3f96 H:3f78b0 P0:cfd6e4 P1:7f8cc0 P2:323c82 A0:b8503c A1:7c3044 A2:38204c B0:5c8c80 B1:2c5c74 B2:10284c D0:d8b04c D1:9a7448 D2:4c3c54 K0:0a103a L:ffd860 O:fff0a8 N0:3f6cab N1:2b4a8a X:fff4b0 E0:8088d4 E1:4c4cae E2:221f6c J0:8fa0d0 J1:4f62ac J2:24307a Q0:8c86b0 Q1:5a5490 Q2:2a2a66 U0:c8a878 U1:7c6470 U2:0a103a F:3c64a8 Z0:ffe25a Z1:58a8c8 Z2:d08cb0 Z3:162068`,
-    blue: `T:26338a M:6a6cc0 H:f4a084 P0:f0dccc P1:b896b4 P2:5a4c92 A0:d05c48 A1:963a48 A2:4c2858 B0:8fa070 B1:4a7468 B2:1c3c60 D0:e8bc58 D1:bc8044 D2:6c4858 K0:141a44 L:ffdc7c O:fff2b4 N0:f6b49c N1:9a80bc X:fff2b0 E0:a48cd4 E1:6450b0 E2:30287c J0:e6b4b4 J1:8c80c0 J2:424c9a Q0:d8a890 Q1:9a6a7c Q2:50406e U0:e2b896 U1:a0727c U2:141a44 F:cf9fae Z0:ffe47c Z1:6aa8c8 Z2:f09a94 Z3:262c80`,
-    gold: `T:3d78b4 M:f2b45c H:ffe08a P0:fff0c4 P1:f0b070 P2:8a5a94 A0:e8683c A1:b03c34 A2:642a50 B0:d4c25a B1:7f9650 B2:28505c D0:ffd24a D1:ec9a2c D2:a05c34 K0:241f4c L:ffe08a O:fff6b8 N0:ffe9b0 N1:f0a088 X:fff4dc E0:d8a0d0 E1:8a58b4 E2:4a2f82 J0:ffdca0 J1:cc84a8 J2:54489c Q0:f8c886 Q1:d8885a Q2:86506e U0:f4cd94 U1:c88a5e U2:241f4c F:f4cf9c Z0:fff07a Z1:78bcb4 Z2:f88c78 Z3:39408c`,
-    day: `T:2b6cb8 M:6db4d8 H:e9e6bf P0:fbf0d4 P1:e2bf92 P2:8a78ae A0:e0714a A1:b4483a A2:6e3050 B0:c3c56c B1:6f9a5c B2:1f5560 D0:f7d45a D1:e0a032 D2:9a6a34 K0:1d2a52 L:ffe08a O:fff3b0 N0:fff8e6 N1:c9cbe6 X:ffffff E0:b9a3e0 E1:7d5fc0 E2:43358c J0:f6e6cc J1:a9a6d4 J2:4a5aa8 Q0:f0cfa0 Q1:cf9468 Q2:86627e U0:f0d9b0 U1:c49a72 U2:2a2f5a F:cfdce6 Z0:fff07a Z1:5fc4c4 Z2:f4a6a0 Z3:2f3f8f`,
-  },
+const summer = {
+  night: `T:0e1a5c M:1d3f96 H:3f78b0 P0:cfd6e4 P1:7f8cc0 P2:323c82 A0:b8503c A1:7c3044 A2:38204c B0:5c8c80 B1:2c5c74 B2:10284c D0:d8b04c D1:9a7448 D2:4c3c54 K0:0a103a L:ffd860 O:fff0a8 N0:3f6cab N1:2b4a8a X:fff4b0 E0:8088d4 E1:4c4cae E2:221f6c J0:8fa0d0 J1:4f62ac J2:24307a Q0:8c86b0 Q1:5a5490 Q2:2a2a66 U0:c8a878 U1:7c6470 U2:0a103a F:3c64a8 Z0:ffe25a Z1:58a8c8 Z2:d08cb0 Z3:162068`,
+  blue: `T:26338a M:6a6cc0 H:f4a084 P0:f0dccc P1:b896b4 P2:5a4c92 A0:d05c48 A1:963a48 A2:4c2858 B0:8fa070 B1:4a7468 B2:1c3c60 D0:e8bc58 D1:bc8044 D2:6c4858 K0:141a44 L:ffdc7c O:fff2b4 N0:f6b49c N1:9a80bc X:fff2b0 E0:a48cd4 E1:6450b0 E2:30287c J0:e6b4b4 J1:8c80c0 J2:424c9a Q0:d8a890 Q1:9a6a7c Q2:50406e U0:e2b896 U1:a0727c U2:141a44 F:cf9fae Z0:ffe47c Z1:6aa8c8 Z2:f09a94 Z3:262c80`,
+  gold: `T:3d78b4 M:f2b45c H:ffe08a P0:fff0c4 P1:f0b070 P2:8a5a94 A0:e8683c A1:b03c34 A2:642a50 B0:d4c25a B1:7f9650 B2:28505c D0:ffd24a D1:ec9a2c D2:a05c34 K0:241f4c L:ffe08a O:fff6b8 N0:ffe9b0 N1:f0a088 X:fff4dc E0:d8a0d0 E1:8a58b4 E2:4a2f82 J0:ffdca0 J1:cc84a8 J2:54489c Q0:f8c886 Q1:d8885a Q2:86506e U0:f4cd94 U1:c88a5e U2:241f4c F:f4cf9c Z0:fff07a Z1:78bcb4 Z2:f88c78 Z3:39408c`,
+  day: `T:2b6cb8 M:6db4d8 H:e9e6bf P0:fbf0d4 P1:e2bf92 P2:8a78ae A0:e0714a A1:b4483a A2:6e3050 B0:c3c56c B1:6f9a5c B2:1f5560 D0:f7d45a D1:e0a032 D2:9a6a34 K0:1d2a52 L:ffe08a O:fff3b0 N0:fff8e6 N1:c9cbe6 X:ffffff E0:b9a3e0 E1:7d5fc0 E2:43358c J0:f6e6cc J1:a9a6d4 J2:4a5aa8 Q0:f0cfa0 Q1:cf9468 Q2:86627e U0:f0d9b0 U1:c49a72 U2:2a2f5a F:cfdce6 Z0:fff07a Z1:5fc4c4 Z2:f4a6a0 Z3:2f3f8f`,
+};
+// 春天：杏花、桃花开满枝，麦田青青，罂粟红成一片（1888年春天，梵高在阿尔勒画的就是这些）；
+// 秋天：葡萄园红了，白杨黄了，日头低低的；冬天：地里一层薄霜，枝条是紫的
+const spring = over(summer, {
+  night: `T:101f62 M:22489e H:4c86b8 E0:7f9cc0 E1:4a6ba0 E2:223c78 B0:6ca08e B1:33687c B2:123256 R0:e6def4 R1:aea6da R2:6460ac R3:2a2a6c S0:8ab8a0 S1:46848a S2:1d446e S3:122a5a`,
+  blue: `E0:b0b0b4 E1:74809e E2:3c4c80 B0:a2b27c B1:567f70 B2:204264 R0:fff0ea R1:f2b8c0 R2:a878ac R3:4a3a78 S0:d6d27e S1:93a86c S2:466c70 S3:223c60`,
+  gold: `T:4688c0 M:f3c070 H:ffe79c E0:c6c08c E1:8f9a86 E2:52608c B0:dcd06a B1:8ea65a B2:306060 R0:fff2dc R1:fcc0ae R2:cc7a9c R3:6c4480 S0:ece46c S1:b0bf58 S2:5c8c5c S3:2c5c60`,
+  day: `T:3d86cc M:86c6e4 H:f4efcc E0:b4cc9c E1:83a88a E2:4b6890 B0:cad672 B1:7bab60 B2:256260 R0:fff6f4 R1:f9c3cf R2:cc7fa8 R3:6e4a8e S0:dfeb7e S1:a3cf5c S2:529a60 S3:2a6a62`,
 });
+const autumn = over(summer, {
+  night: `T:0d164e M:223a86 H:4a6a9c E0:8486b0 E1:4e5088 E2:262654 B0:7c8a74 B1:445a68 B2:152848 R0:e2b05a R1:9e6e50 R2:4c3a5e R3:221c44 S0:b85c54 S1:7c3454 S2:3c2054 S3:1c1440 J0:8c98c4 J1:5058a0`,
+  blue: `T:2a3680 M:7c68b0 H:f79c74 E0:b09cb4 E1:746a9c E2:3c346e B0:a89c68 B1:5c6c64 B2:223a54 R0:ffcf62 R1:e0963e R2:8c5650 R3:3c2c50 S0:ec6648 S1:b03c4c S2:5c2658 S3:281a4a`,
+  gold: `T:3f76a4 M:f4ac50 H:ffd97c E0:ccac9c E1:94809c E2:544a78 B0:cfb255 B1:85804e B2:2f4a58 R0:ffd946 R1:f5a424 R2:b45e34 R3:4c2a48 S0:f8643a S1:c8343a S2:702048 S3:2c1a40`,
+  day: `T:2d74b2 M:78bed0 H:f8e4aa E0:c4b8a8 E1:948ca4 E2:595080 B0:c0b45c B1:7e8850 B2:285058 D0:f0ca5c D1:cc9638 D2:865f3a R0:ffdc4c R1:f0a72c R2:b8682e R3:563048 S0:f0603a S1:bf3640 S2:6e244c S3:2e1c40 N0:fff4da N1:d8c8dc F:e2d8d0`,
+});
+const winter = over(summer, {
+  night: `T:131f56 M:2c4c94 H:6a8cc0 E0:98a0d0 E1:5f68aa E2:2e3274 B0:7f9cae B1:44648a B2:182e58 D0:c8ae6c D1:887070 D2:443e60 R0:8f8cba R1:5a5892 R2:30306a R3:181a48 S0:dbe2f4 S1:98a6d8 S2:5564ac S3:222c6a Q0:8488ac Q1:565a88 Q2:2c2e60 F:5e7cb8`,
+  blue: `T:35488e M:8c84c4 H:f6b4a0 E0:bcb0d4 E1:7a74b0 E2:42407c B0:9aa694 B1:5c7886 B2:283e68 D0:d8b478 D1:a07c70 D2:5c486c R0:b8a0b8 R1:7c6c98 R2:463e70 R3:241f4c S0:fcecea S1:c6bcdc S2:7c7ab4 S3:36386e Q0:c8a8b0 Q1:8c7898 Q2:4c4474 N0:f8c8bc N1:a898c8 F:d8b0bc`,
+  gold: `T:6494c0 M:f2c488 H:ffeab4 E0:dcc4c8 E1:a490b4 E2:5c5488 B0:b8b484 B1:7c8c7c B2:3a5470 D0:ecc878 D1:c49660 D2:7c5c60 R0:d8b8b0 R1:a08498 R2:5c4a74 R3:322a54 S0:fff8ea S1:f0ccc0 S2:a894bc S3:504a7c Q0:e6c0a4 Q1:b08c94 Q2:685878 O:fff8d8 F:f2d8bc`,
+  day: `T:6a9ccc M:b0d2e4 H:f8eed4 E0:ccc4d8 E1:968eb4 E2:5a5690 B0:a4b48c B1:6a8a80 B2:30566c D0:e2c274 D1:b8905c D2:74585c R0:ccb4be R1:947c9a R2:584a74 R3:322c54 S0:fffaf4 S1:d8d8ea S2:989cc8 S3:50548c Q0:dcc2b0 Q1:a88c90 Q2:665a7c N0:fdf6ec N1:cfcee4 O:fff8dc Z0:fbf0b0 F:dfe2ea`,
+});
+const palette = inks({ winter, spring, summer, autumn });
 const BG =
   OIL +
   `
@@ -17,7 +36,7 @@ in vec2 v;
 out vec4 o;
 uniform float uCam, uCl, uStar, uWet, uEl, uLf, uMt;
 uniform vec3 uScr, uBay;
-uniform vec4 uMo, uSu, uFu, uSn;
+uniform vec4 uMo, uSu, uFu;
 uniform vec2 uBx;
 uniform sampler2D uBio;
 uniform sampler2DArray uFarT, uHillT, uFujiT;
@@ -131,7 +150,8 @@ vec3 mount(vec4 s, float hz, float q, vec3 a, vec3 b, vec3 c) {
   vec3 k = mix(mx(a, b, c, t), mx(kB0, kB1, kB2, t), m);
   k = mix(k, mix(kQ0, kZ2, .5), step(.74, r) * .34 * (1. - m) * (1. - t));
   k = mix(k, t > .5 ? kZ3 : kZ0, step(r, .14) * .22);
-  k = mix(k, kE1, step(.86, r) * .22 * m);
+  k = mix(k, uSn.z > .5 ? kR1 : uSn.y > .5 ? kR0 : kE1, step(.86, r) * mix(.22, .55, max(uSn.y, uSn.z)) * m);
+  k = mix(k, kS0, uDong * step(fract(r * 7.7), .34) * m * .7);
   return mix(k, cF, hz * smoothstep(.75, -.1, q));
 }
 vec4 pull(sampler2DArray t, float y, float u, float q, float su, float sq, out vec2 g) { // 取一层山，顺便算坡度
@@ -182,42 +202,83 @@ float lean(float X, float Z, vec2 c, float r) {
   if (e < 2.4) return vp;
   return k == 1 ? 1.45 + (r - .5) * .5 : k == 2 ? r * 6.28 : vp + (r - .5) * .22;
 }
+vec3 rime(vec3 c, float X, float Z, float r, float k) { // 冬天：地面上一层霜，一笔有一笔没有
+  float n = sn(vec2(X / 120., Z / 70. + .4)).r - .5;
+  return mix(c, mx(kS0, kS1, kS2, .12 + fract(r * 5.7) * .5), uDong * step(fract(r * 23.1), k + n * .9) * .92);
+}
 vec3 crop(float X, float Z, float r) {
   float e, n = sn(vec2(X / 90., Z / 60.)).r - .5, r2 = fract(r * 17.3);
+  bool sp = uSn.y > .5, au = uSn.z > .5, wi = uDong > .5;
   if (Z < 40.) { // 路边的野草和罂粟
     float t = .30 + n * .8 + (r - .5) * .7 + smoothstep(34., 24., Z) * .25;
-    vec3 c = mx(kB0, kB1, kB2, t);
-    c = mix(c, kD0, step(.78, r2) * .55);
+    vec3 c = sp ? mx(kS0, kS1, kS2, t) : mx(kB0, kB1, kB2, t);
+    if (!sp) c = mix(c, wi ? kD1 : kD0, step(au ? .56 : .78, r2) * .55);
+    if (au) c = mix(c, r > .5 ? kR1 : kS1, step(r2, .20));
     float pop = smoothstep(.44, .62, sn(vec2(X / 46., .37)).g);
-    return mix(c, r > .5 ? kA0 : mix(kA0, kZ2, .4), step(r2, .20 * pop));
+    c = mix(c, r > .5 ? kA0 : mix(kA0, kZ2, .4), step(r2, (sp ? .34 : .20) * pop * (1. - uDong) * (1. - uSn.z)));
+    if (sp) c = mix(c, r > .6 ? kP0 : kZ0, step(.90, r2)); // 春天多了雏菊
+    return rime(c, X, Z, r, .40);
   }
   if (Z > 150.) { // 远处的小块田
     float w = Z < 260. ? 70. : 120., i = floor(X / w + h1(Z < 260. ? 7 : 9)), j = h1(int(i) * 53 + (Z < 260. ? 1 : 2));
-    vec3 c = j < .3 ? mx(kD0, kD1, kD2, .15 + r * .4) : j < .55 ? mx(kE0, kE1, kE2, .25 + r * .4) : j < .8 ? mx(kB0, kB1, kB2, .2 + r * .5) : mx(kQ0, kQ1, kQ2, r * .5);
-    return mix(c, kB2, step(fract(X / w + h1(Z < 260. ? 7 : 9)), .06) * .7);
+    vec3 a = sp ? mx(kS0, kS1, kS2, .1 + r * .5) : au ? mx(kR0, kR1, kR2, .2 + r * .5) : mx(kD0, kD1, kD2, .15 + r * .4), b = au ? mx(kS0, kS1, kS2, .2 + r * .5) : sp && r2 < .5 ? mx(kR0, kR1, kR2, r * .6) : mx(kE0, kE1, kE2, .25 + r * .4);
+    vec3 c = j < .3 ? a : j < .55 ? b : j < .8 ? mx(kB0, kB1, kB2, .2 + r * .5) : mx(kQ0, kQ1, kQ2, r * .5);
+    return rime(mix(c, kB2, step(fract(X / w + h1(Z < 260. ? 7 : 9)), .06) * .7), X, Z, r, .52);
   }
   int k = kind(X, e);
-  if (e < 2.4) return mx(kQ0, kQ1, kQ2, r * .55); // 田埂
-  if (k == 0) { // 薰衣草：一垄一垄，左边亮右边暗，垄间露土
+  if (e < 2.4) return rime(mx(kQ0, kQ1, kQ2, r * .55), X, Z, r, .45); // 田埂
+  if (au) k = k == 0 ? 3 : k == 3 ? 0 : k; // 秋天最好看的是葡萄园，让它占大片
+  if (k == 0) { // 薰衣草：一垄一垄，左边亮右边暗，垄间露土。花只开在夏天，别的时候是一丛丛灰绿
     float u = fract(X / 2.6), m = smoothstep(.04, .16, u) * smoothstep(.96, .84, u), t = smoothstep(.15, .9, u) * .92 + (r - .5) * .26 + n * .25;
     vec3 c = mx(kE0, kE1, kE2, t);
-    c = mix(c, kZ2, step(.88, r2) * .4 * (1. - t));
-    return mix(mix(mx(kQ0, kQ1, kQ2, .5 + r * .4), kB1, step(.42, r2) * .8), c, m);
+    c = mix(c, sp ? kS0 : kZ2, step(.88, r2) * .4 * (1. - t));
+    vec3 soil = mix(mx(kQ0, kQ1, kQ2, .5 + r * .4), sp ? kS1 : kB1, step(.42, r2) * .8 * (1. - uDong * .7));
+    c = mix(rime(soil, X, Z, r, .62), c, m);
+    return wi ? mix(c, kS0, step(.45, r2) * m * smoothstep(.55, .15, t) * .85) : c;
   }
-  if (k == 1) { // 麦子：风一过就是一道浪
+  if (k == 1) { // 麦子：风一过就是一道浪。春天是青的，里头开着罂粟；秋天剩一茬麦茬，翻过的地露出紫土；冬天刚出苗
     float t = .34 + (sn(vec2(X / 34. - uT * .05, Z / 46.)).g - .5) * 1.5 + (r - .5) * .4;
+    if (sp) {
+      float pop = smoothstep(.46, .60, sn(vec2(X / 64. + .2, Z / 90.)).g);
+      vec3 c = mix(mx(kS0, kS1, kS2, t), kZ0, step(.88, r2) * .4);
+      return mix(c, r > .45 ? kA0 : mix(kA0, kZ2, .45), step(r2, .36 * pop));
+    }
+    if (au || wi) {
+      float u = fract(X / 3.1 + .5), f = smoothstep(.0, .5, u) * smoothstep(1., .5, u);
+      vec3 c = au ? mix(mx(kD0, kD1, kD2, .2 + r * .6), mx(kQ0, kQ1, kQ2, .5 + r * .5), step(.62, f + (r - .5) * .3)) : mix(mx(kQ0, kQ1, kQ2, .35 + r * .5), mx(kB0, kB1, kB2, r * .7), step(.55, f + (r - .5) * .3));
+      return rime(c, X, Z, r, .46);
+    }
     return mix(mx(kD0, kD1, kD2, t), kZ0, step(.85, r2) * .4);
   }
-  if (k == 2) // 向日葵
+  if (k == 2) { // 向日葵。春天是野花地，秋天收了，剩下枯的花盘；冬天翻成一条条的沟，沟里积着霜
+    if (sp) {
+      float w = smoothstep(.38, .62, sn(vec2(X / 52., Z / 40. + .3)).g); // 花也是一片一片开的
+      vec3 fl = r2 < .30 ? kR1 : r2 < .55 ? mix(kP0, kR0, .5) : r2 < .82 ? kD0 : kA0;
+      return mix(mx(kS0, kS1, kS2, .15 + r * .7), fl, step(fract(r * 41.7), .08 + .50 * w));
+    }
+    if (au) return r2 < .30 ? mix(kQ1, kQ2, r) : r2 < .50 ? mix(kD1, kD2, r) : mx(kR0, kR1, kR2, .3 + r * .6);
+    if (wi) return mix(mx(kQ0, kQ1, kQ2, .35 + r * .6), mx(kS0, kS1, kS2, r * .5), step(.46, fract(X / 2.2) + (r - .5) * .4));
     return r2 < .46 ? mix(kD0, kD1, r * .7) : r2 < .54 ? kD2 : mx(kB0, kB1, kB2, .35 + r * .6);
-  float u = fract(X / 3.6), m = smoothstep(.10, .24, u) * smoothstep(.80, .66, u); // 葡萄
-  return mix(mx(kQ0, kQ1, kQ2, r * .5), mx(kB0, kB1, kB2, smoothstep(.2, .7, u) * .8 + (r - .5) * .4), m);
+  }
+  float u = fract(X / 3.6), m = smoothstep(.10, .24, u) * smoothstep(.80, .66, u), v = smoothstep(.2, .7, u) * .8 + (r - .5) * .4; // 葡萄
+  vec3 soil = mx(kQ0, kQ1, kQ2, r * .5 + .2 * uDong);
+  if (sp) return mix(soil, mx(kS0, kS1, kS2, v), m * step(.34, r2)); // 刚发芽，一簇一簇的
+  if (au) { // 红葡萄园：整片整片地红，夹着黄的
+    float w = smoothstep(.46, .56, sn(vec2(X / 210., Z / 120. + .7)).r + (r2 - .5) * .16);
+    return mix(mix(soil, mix(kS1, kQ1, .4), step(.6, r2) * .5), mix(mx(kS0, kS1, kS2, v), mx(kR0, kR1, kR2, v), w), m);
+  }
+  if (wi) return mix(rime(soil, X, Z, r, .66), mix(kR2, kR3, r), smoothstep(.36, .44, u) * smoothstep(.64, .56, u) * step(.28, r2));
+  return mix(mx(kQ0, kQ1, kQ2, r * .5), mx(kB0, kB1, kB2, v), m);
 }
 vec3 water(vec2 c, float Z, float r) {
   float h;
   vec2 q = vec2(c.x + (r - .5) * .012, uYh + (uYh - c.y) * .9);
   vec3 k = mix(mix(kZ1, kT, .30 + r * .5), air(q, r), .30);
   k = mix(k, kZ3, step(r, .2) * .5);
+  // 水上漂着的花瓣、黄叶，一溜一溜的；冬天是一层薄冰的白
+  float fl = sn(vec2(c.x * 1.9 + uCam / 420., Z / 90. + .3)).r + sn(vec2(c.x * 7. + uCam / 110., Z / 26.)).g * .3, r3 = fract(r * 19.7);
+  if (uSn.y + uSn.z > .5) k = mix(k, uSn.y > .5 ? mix(kR0, kR1, r3) : r3 < .5 ? kR1 : r3 < .8 ? kR0 : kS1, step(fract(r * 43.3), .62 * smoothstep(.60, .78, fl)) * smoothstep(200., 90., Z));
+  k = mix(k, mix(kS0, kS1, r3), uDong * step(fract(r * 43.3), .5 * smoothstep(.60, .80, fl)) * .8);
   float lx = uMo.w * uNight > uSu.w ? uMo.x : uSu.x, li = max(uMo.w * uNight, uSu.w);
   return mix(k, r > .4 ? kO : kZ0, li * step(abs(c.x - lx), (.02 + .25 * (uYh - c.y)) * (.3 + r)) * step(.35, fract(r * 9.)));
 }
@@ -436,7 +497,16 @@ export default {
   sign,
   medium: cave,
   dry: new Set(),
-  season: () => 'summer',
+  // 橄榄四季都是银绿的，里头夹着杏树：春天开花，秋天黄，冬天只剩紫灰的枝条。柏树不变，夹着的几棵白杨秋天金黄。
+  // 带.25的记号，冬天落一层霜
+  tone: (n, r, S) => {
+    const q = S.season,
+      f = q === 'winter' && /^(oli|cyp|pin|g[abcf]|mill|stack)/.test(n) ? 0.25 : 0;
+    if (/^oli/.test(n) && r < 0.62 && q !== 'summer') return (q === 'spring' && r > 0.5 ? 8 : 7) + f;
+    if (/^cyp/.test(n) && r < 0.4 && q !== 'summer') return (q === 'spring' ? 8 : 7) + f;
+    return f;
+  },
+  petal: (S) => dip(S, S.season === 'spring' ? 'R1' : S.season === 'autumn' ? 'R0' : 'P0'),
   houses: ['ga', 'gb', 'gc'],
   // 七月十四的烟花：一朵朵用粗笔点出来
   bloom(S) {
@@ -471,7 +541,7 @@ export default {
     FS_ROW: FS_ROW_('h2(ivec2(gl_FragCoord.xy) / 2)'),
     FS_POST: FS_POST(),
   },
-  world({ L, a, R, rr, put, B, CH }) {
+  world({ L, a, R, rr, put, B, CH, season }) {
     const pk = (A) => A[Math.floor(R() * A.length)],
       cyp = (x, z, p) => put('cyp' + (1 + Math.floor(R() * 3)), x, z, { fl: R() < 0.5, sc: rr(0.8, 1.15), ...p }),
       oli = (x, z, p) => put('oli' + (1 + Math.floor(R() * 3)), x, z, { fl: R() < 0.5, sc: rr(0.8, 1.15), ...p });
@@ -492,7 +562,7 @@ export default {
       } else if (R() < 0.35) put('mill', a + rr(40, 200), rr(150, 180), { hs: 1, sd: 0.1 });
       else for (let i = 0; i < 5; i++) oli(a + rr(20, 220), rr(150, 190));
     } else if (L === 3) {
-      if (R() < 0.35)
+      if (R() < 0.35 && (season === 'summer' || season === 'autumn'))
         for (let i = 0; i < 3; i++) put('stack', a + rr(20, 60) + i * rr(14, 22), rr(96, 128), { sc: rr(0.8, 1) });
       else if (R() < 0.5) for (let i = 0; i < 2; i++) oli(a + R() * CH, rr(70, 110));
       if (R() < 0.3) {
@@ -500,9 +570,18 @@ export default {
         for (let i = 0; i < 3; i++) cyp(x + i * 5, rr(84, 96));
       }
     } else if (L === 4) {
-      if (R() < 0.5)
+      if (R() < 0.5 && season === 'summer')
         for (let i = 0; i < 4; i++)
           put('sun' + (1 + (i & 1)), a + rr(20, 60) + i * rr(2, 3.2), rr(24, 28), { fl: R() < 0.5, sc: rr(0.9, 1.15) });
+    }
+    // 春天一片开花的果园，秋天一行黄了的白杨
+    if ((season === 'spring' || season === 'autumn') && L > 1 && L < 5) {
+      const n = Math.floor(R() * [4.6, 4, 2.4][L - 2]),
+        x = a + R() * CH,
+        z = [rr(140, 190), rr(80, 116), rr(54, 74)][L - 2];
+      for (let i = 0; i < n; i++)
+        if (season === 'autumn' && L < 4) cyp(x + i * rr(4, 7), z + rr(-3, 3), { ac: 7 });
+        else oli(x + i * rr(8, 13), z + rr(-5, 5), { ac: season === 'spring' && R() < 0.3 ? 8 : 7 });
     }
   },
 };

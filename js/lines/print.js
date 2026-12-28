@@ -3,8 +3,13 @@
 import { HEAD } from '../shaders.js';
 // 头二十四种和日本那条线同名同位，场景里有几处要按位置取；后面是各种料子的亮、半、暗
 const BASE = 'T M H C G fS fL hS hL gS gL W V iS iL aS aL ld ll F L O R S'.split(' '),
-  MORE = 'P0 P1 P2 A0 A1 A2 B0 B1 B2 D0 D1 D2 K0 N0 N1 X E0 E1 E2 J0 J1 J2 Q0 Q1 Q2 U0 U1 U2 Z0 Z1 Z2 Z3'.split(' ');
+  MORE =
+    'P0 P1 P2 A0 A1 A2 B0 B1 B2 D0 D1 D2 K0 N0 N1 X E0 E1 E2 J0 J1 J2 Q0 Q1 Q2 U0 U1 U2 Z0 Z1 Z2 Z3 R0 R1 R2 R3 S0 S1 S2 S3'.split(
+      ' ',
+    );
 export const KEYS = [...BASE, ...MORE];
+// 按名字取眼下的一种油墨
+export const dip = (S, k) => S.pal[KEYS.indexOf(k)];
 const rgb = (h) => {
     const n = parseInt(h, 16);
     return [(n >> 16) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255];
@@ -13,7 +18,8 @@ const rgb = (h) => {
     const t = Math.max(0, Math.min(1, (x - a) / (b - a)));
     return t * t * (3 - 2 * t);
   };
-// 纸P 甲A 乙B 丙D（各有亮、半、暗） 深版K0 云N 星X 地E 远处的料子J 水Q 台面和云上的字U 各线自己的几种Z；没写的旧名字从这些里推
+// 纸P 甲A 乙B 丙D（各有亮、半、暗） 深版K0 云N 星X 地E 远处的料子J 水Q 台面和云上的字U 各线自己的几种Z；没写的旧名字从这些里推。
+// R、S是当季的花和叶，各四级：春天是花和新芽，秋天是黄叶和红叶。平时就是乙
 export function inks(sets) {
   const one = (s) => {
     const o = Object.fromEntries(
@@ -27,6 +33,7 @@ export function inks(sets) {
     for (const i of '012') (d('J' + i, 'P' + i), d('U' + i, 'P' + i));
     (d('Q0', 'M'), d('Q1', 'P2'), d('Q2', 'K0'));
     for (const i of '0123') d('Z' + i, 'M');
+    for (const k of 'RS') for (const i of '0123') d(k + i, i > 2 ? 'K0' : 'B' + i);
     for (const [k, v] of Object.entries({
       C: 'N0',
       G: 'O',
@@ -68,6 +75,8 @@ export function inks(sets) {
     return a.map((c, i) => c.map((v, j) => v + (b[i][j] - v) * k));
   };
 }
+// 在一套油墨上改几种，别的照旧
+export const over = (a, b) => Object.fromEntries(Object.keys(a).map((t) => [t, a[t] + ' ' + (b[t] || '')]));
 // 砂目：每个点一个门槛，深浅过了门槛才着墨。高频为主，不成团，铺开来是均匀的
 export function grain(n = 512, seed = 7, soft = 0) {
   let s = seed;
@@ -140,6 +149,9 @@ export const PRINT =
   `
 uniform sampler2D uMd;
 uniform vec2 uPix; // 一个像素多大，屏幕几倍
+uniform vec4 uSn; // 积雪，是不是春天，是不是秋天，第几季（春0夏1秋2冬3，小数是这一季过去几成）
+#define uTurn fract(uSn.w)
+#define uDong step(3., uSn.w)
 float gn(vec2 q) { return texture(uMd, q / 512.).r; } // 这一点的门槛
 float ink(float t, float n) { return smoothstep(n - .11, n + .11, t * 1.22 - .11); }
 float mot(vec2 q) { return texture(uMd, q / 512. * .5).g - .5; } // 墨有薄有厚
@@ -149,12 +161,42 @@ vec3 m3(vec3 a, vec3 b, vec3 c, float t, float n, float n2) { // 亮、半、暗
 `;
 export const fl = (x) => (Number.isInteger(+x) ? x + '.' : String(x));
 // ── 景物 ── wet：这一点（世界里的横、纵）是不是水面，倒影只落在水上
+// 当季的花和叶另有一套颜色，连影子一起换（乙的那几样，带着7、8的记号）
 const LOOK = `
-  vec3 P = m3(kP0, kP1, kP2, m.g, n, n2), Aa = m3(kA0, kA1, kA2, m.g, n, n2), Bb = m3(kB0, kB1, kB2, m.g, n, n2), D = m3(kD0, kD1, kD2, m.g, n, n2);
+  bool hR = vK.z > 6.5 && vK.z < 7.5, hS = vK.z > 7.5 && vK.z < 8.5;
+  vec3 P = m3(kP0, kP1, kP2, m.g, n, n2), Aa = m3(kA0, kA1, kA2, m.g, n, n2), H = hR ? m3(kR0, kR1, kR2, m.g, n, n2) : m3(kS0, kS1, kS2, m.g, n, n2);
+  vec3 D = hR || hS ? H : m3(kD0, kD1, kD2, m.g, n, n2), Bb = hR || hS ? H : m3(kB0, kB1, kB2, m.g, n, n2);
   vec3 c = mix(mix(P, Aa, z3.r), mix(Bb, D, z3.r), z3.g);
-  c = mix(c, kK0, m.r);
+  c = mix(c, mix(kK0, hR ? kR3 : hS ? kS3 : kK0, z3.g), m.r);
   c = mix(c, mix(mix(kK0, kP2, .45), vC.rgb, clamp(vC.a, 0., 1.)), z3.b);
   c = mix(c, m3(kP0, kP1, kP2, m.b, n, n2), sn);
+`;
+// 枯枝上长叶子：把枝条糊开，哪儿密，哪儿就有一簇。素材里只有冬天那一棵，别的季节的叶子都是这样长出来的
+const SPROUT = `
+float leafy(vec2 q, float asp) { // 这一处该不该有叶
+  if (q.x < .02 || q.x > .98 || q.y < .01) return -1.;
+  vec2 r = vR.zw / 10., p = vec2(q.x * asp, q.y) + vZ.z * 7.3;
+  float a = textureGrad(uAt, vec3(vR.xy + clamp(q, vec2(.05), vec2(.95)) * vR.zw, 1.), vec2(r.x, 0.), vec2(0., r.y)).g;
+  return smoothstep(.01, .15, a) * 1.05 + (sn(p * .13).r - .5) * .8 + (sn(p * .30).g - .5) * .5 - .40 - .16 * uSn.y - .22 * uSn.z * uTurn - smoothstep(.62, .80, q.y) * 1.3;
+}
+void sprout(inout vec4 s, inout vec4 x) { // 一片片点上去，像用小圆刀剔出来的
+  vec2 ts = vec2(textureSize(uAt, 0).xy) * vR.zw;
+  float asp = ts.x / ts.y, h = 1. / max(length(vec2(dFdx(t.y), dFdy(t.y))), 1e-5), N = clamp(h / 5., 9., 30.), w = N / h * .8;
+  vec2 p = vec2(t.x * asp, t.y) * N, i = floor(p - .5);
+  float top = -1., L = 0., g = 0., lit = leafy(t + vec2(-.06 / asp, -.07), asp) - leafy(t, asp);
+  for (int k = 0; k < 4; k++) {
+    vec2 c = i + vec2(k & 1, k >> 1);
+    float r = h2(ivec2(c) + int(vZ.z * 977.)), an = (fract(r * 311.) - .5) * 2.2, X = cos(an), Y = sin(an);
+    vec2 q = c + .5 + (vec2(fract(r * 57.), fract(r * 91.)) - .5) * .5, e = p - q;
+    if (leafy(vec2(q.x / asp, q.y) / N, asp) + (r - .5) * .34 < 0.) continue;
+    float d = length(vec2(X * e.x - Y * e.y, Y * e.x + X * e.y) * vec2(.84, 1.24)) - mix(.46, .62, fract(r * 17.)), o = smoothstep(w, -w, d), z = fract(r * 773.);
+    L = max(L, o);
+    if (o > .3 && z > top) top = z, g = .28 + (fract(r * 37.) - .5) * .62;
+  }
+  g = clamp(g + lit * 1.1 + .5 * (t.y - .30), 0., 1.);
+  s = mix(s, vec4(0., g, 0., 1.), L);
+  x = mix(x, vec4(0., 1., 0., 0.), L);
+}
 `;
 // sign：站牌上六种颜色各是哪一种（字、底之外的五种）；dot：灯光有几分是一粒粒的
 export const DECODE = ([base, two, red, gold, five]) => `
@@ -169,7 +211,7 @@ export const FS_SPR = (
   look = LOOK,
   coat = '',
   pre = '',
-  { sign = ['kU0', 'kB1', 'kA1', 'kD0', 'kP0'], dot = 0.62, grit = 0.5 } = {},
+  { sign = ['kU0', 'kB1', 'kA1', 'kD0', 'kP0'], dot = 0.62, grit = 0.5, sprout = 0, cap = 0 } = {},
 ) =>
   PRINT +
   `
@@ -190,6 +232,7 @@ vec4 S(vec2 q, float l) {
   if (q.x < 0. || q.x > 1. || q.y < 0. || q.y > 1.) return vec4(0.);
   return pair(uAt, vR.xy + q * vR.zw, l, GX, GY);
 }
+${sprout ? SPROUT : ''}
 void main() {
   GX = dFdx(t) * vR.zw;
   GY = dFdy(t) * vR.zw;
@@ -248,6 +291,17 @@ void main() {
     s /= float(m);
     x /= float(m);
   }
+  ${sprout ? 'if (fract(vK.z) > .1) sprout(s, x);' : ''}
+  ${
+    cap
+      ? `float cap = 0.;
+  if (uDong > .5 && k < .5 && vK.w < .99) { // 东西顶上压着一条雪：自己这儿空着、往下一点就有，那就是顶
+    float dy = clamp(fwidth(t.y) * 2.2, .012, .05), n5 = sn(vec2(uv0.x * .6 + vZ.z, .3)).g;
+    cap = max(S(vec2(t.x, t.y + dy * (.5 + n5)), 0.).a - s.a, 0.);
+    s.a = max(s.a, cap);
+  }`
+      : ''
+  }
   float A = s.a;
   if (A < .004) discard;
   vec3 m = clamp(s.rgb / A, 0., 1.);
@@ -285,7 +339,7 @@ in vec2 v;
 out vec4 o;
 uniform float uCam, uCl, uStar, uWet, uEl, uLf, uMt;
 uniform vec3 uScr, uBay;
-uniform vec4 uMo, uSu, uFu, uSn;
+uniform vec4 uMo, uSu, uFu;
 uniform vec2 uBx;
 uniform sampler2D uBio;
 uniform sampler2DArray uFarT, uHillT, uFujiT;
@@ -331,6 +385,7 @@ float stars(vec2 p, float dens) {
   return a;
 }
 #define FC gl_FragCoord.xy
+float hu; // 山坡自己的横坐标，转一整圈是1：钉在山上的花样用它（取整数倍才接得上头）
 ${o.sky}
 ${o.hill}
 vec3 back(vec2 p) {
@@ -346,15 +401,32 @@ vec3 back(vec2 p) {
     if (u > 0. && u < 1.) f = tx(uFujiT, uSy.z, u, qq, 1. / (w * uMt), 1. / (w * ${fl(fuji[0])} * uMt));
     hid = max(hid, f.a * fj);
   }
+  hu = fract(uScr.x * ${fl(turns(1.905, far))} - r.x / ${fl(far[1])});
   vec3 c = sky(p, hid);
-  if (s.a > .003) c = mix(peak(c, s, p, q, floor(FC + vec2(uScr.x * ${fl((turns(1.905, far) * far[1]).toFixed(4))} / uPix.x, 0.))), mix(c, mix(cH, cM, .45), s.a * .85), fj); // 主角一来，身后的山退成淡淡一片
+  if (s.a > .003) c = mix(peak(c, s, p, q, floor(FC - vec2(uScr.x * ${fl((turns(1.905, far) * far[1]).toFixed(4))} / uPix.x, 0.))), mix(c, mix(cH, cM, .45), s.a * .85), fj); // 主角一来，身后的山退成淡淡一片
   ${veil ? 'c = veil(c, p, 0);' : ''}
   if (f.a > .003) c = mix(c, land(c, f, p, qq, FC), fj);
   ${veil ? 'if (fj > .003) c = mix(c, veil(c, p, 1), fj);' : ''}
+  hu = fract(uScr.y * ${fl(turns(1.744, near))} - r.x / ${fl(near[1])});
   q = (y + .008) / ${fl(near[0])};
   s = tx(uHillT, uSy.y, uScr.y * ${fl(turns(1.744, near))} - r.x / ${fl(near[1])}, q, 1. / (${fl(near[1])} * uMt), 1. / (${fl(near[0])} * uMt));
-  if (s.a > .003) c = slope(c, s, p, q, floor(FC + vec2(uScr.y * ${fl((turns(1.744, near) * near[1]).toFixed(4))} / uPix.x, 0.)));
+  if (s.a > .003) c = slope(c, s, p, q, floor(FC - vec2(uScr.y * ${fl((turns(1.744, near) * near[1]).toFixed(4))} / uPix.x, 0.)));
   return ${veil ? 'veil(c, p, 2)' : 'c'};
+}
+// 水面上漂着的花瓣、落叶：让水聚成一道一道的，慢慢淌
+vec3 drift(vec3 c, vec2 p, float Z, float k0) {
+  if (uSn.y + uSn.z < .5 || Z > 190.) return c;
+  for (int q = 0; q < 2; q++) {
+    float s = q == 0 ? 15. : 24., g = log(Z) * s + float(q) * .4, Zr = exp((floor(g) + .5 - float(q) * .4) / s), X = uCam + (XC - p.x) * Zr / uF + uT * .35, fx = X / (Zr * .26 / s) + h1(int(floor(g)) * 57 + q) * 9.;
+    ivec2 i = ivec2(int(floor(fx)), int(floor(g)) + q * 400);
+    float r = h2(i), sz = mix(.18, .36, fract(r * 31.)), k = sn(vec2(X / 210., Zr / 64. + .3)).r * .72 + sn(vec2(X / 47., Zr / 16.)).g * .28, w = uPix.x * s / uF * 2.3; // 每行的格子一样宽，边有多软就直接算；拿fwidth量，换行的地方会拖出一道细线
+    if (r > smoothstep(.53, .66, k) * k0 + .010) continue;
+    vec2 e = vec2(fract(fx), fract(g)) - .5 - (1. - 2. * sz) * vec2(h2(i + 3) - .5, h2(i + 7) - .5);
+    float h = fract(r * 371.);
+    vec3 l = uSn.y > .5 ? mix(kR0, kR1, step(.6, h)) : h < .5 ? kR1 : h < .76 ? kR0 : kS1;
+    c = mix(c, l, smoothstep(w, -w, length(e * vec2(1., 1.25)) - sz) * smoothstep(170., 90., Z));
+  }
+  return c;
 }
 ${o.ground}
 void main() {
@@ -364,9 +436,27 @@ void main() {
   o = vec4(c * (1. + mot(FC) * .045), 1.);
 }
 `;
+// 台面上落着的：春天是花瓣，秋天是叶子，靠里头多，走道上少
+export const LITTER = `
+vec3 litter(vec3 c, float X, float Z) { // 一行行地撒，一行里横向的疏密用同一个远近，才不会爬
+  if (uSn.y + uSn.z < .5) return c;
+  float lz = log(Z) * 21., row = floor(lz), Zr = exp((row + .5) / 21.), cx = X / (Zr * .0118) + h1(int(row) * 31) * 7.;
+  ivec2 i = ivec2(floor(cx), int(row));
+  float r = h2(i), den = .05 + .42 * smoothstep(.44, .70, sn(vec2(X / 46., Zr / 30. + .3)).r) * smoothstep(8.8, 11., Zr);
+  if (r > den) return c;
+  float h = fract(r * 371.), an = (h - .5) * 1.5, sz = mix(.19, .30, fract(r * 91.)) * mix(1.12, .86, uSn.y), x = cos(an), y = sin(an);
+  vec2 e = vec2(fract(cx), fract(lz)) - .5 - .34 * (vec2(h2(i + 5), h2(i + 9)) - .5);
+  e = vec2(x * e.x - y * e.y, y * e.x + x * e.y);
+  float d = max(length(e * vec2(1., 1.5)) - sz, uSn.z * (abs(e.x) * .62 + abs(e.y) * 1.5 - sz * .80)), w = uPix.x / uF * 50.; // 叶子两头尖
+  vec3 l = uSn.y > .5 ? mix(kR1, mix(kR0, kR2, step(.80, h)), step(.62, h)) : h < .45 ? kR1 : h < .72 ? kR0 : kS1;
+  c = mix(c, kU2, smoothstep(w, -w, length((e - vec2(.05, -.10)) * vec2(1., 1.7)) - sz * .9) * .22); // 压在台面上一点影子
+  return mix(c, l, smoothstep(w, -w, d));
+}
+`;
 // ── 站台：平涂的台面、一道护栏、灯下一圈光 ──
 export const FS_STA =
   PRINT +
+  LITTER +
   `
 in vec2 v;
 out vec4 o;
@@ -407,6 +497,7 @@ void main() {
       }
     float sh = exp(-pow((X - uSp.x - .5) / .95, 2.) - pow((Z - uSp.y + .10) / .20, 2.));
     c = mix(c, mix(kE1, kE2, .8), ink(sh * 1.3, n) * uSp.w);
+    c = litter(c, X, Z);
     vec2 q = vec2((X - uSt.z) / 2.6, (Z - 11.2) / 2.8);
     float L = exp(-dot(q, q) * .8) * uSt.w * uNight;
     c = mix(c, mix(c, cL, .75), ink(L * .9, n2));
@@ -670,6 +761,34 @@ export function gouge(n = 512, rows = 48, seed = 3) {
   const ix = new Uint32Array(N).map((_, i) => i).sort((a, b) => h[a] - h[b]);
   ix.forEach((p, r) => (d[p * 4] = Math.floor((r / N) * 256)));
   return { w: n, h: n, d };
+}
+// 站牌上挂的一串：叶子朝哪儿的都有，中间夹几簇果子（或者花）。at(0~1)是这一串怎么走
+export function swag(g, at, n, leaf, dot, k = 1, seed = 5) {
+  let s = seed;
+  const R = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  for (let i = 0; i < n; i++) {
+    const [x, y] = at((i + R()) / n),
+      r = (11 + R() * 9) * k;
+    g.save();
+    g.translate(x + (R() - 0.5) * 22 * k, y + (R() - 0.5) * 22 * k);
+    g.rotate(R() * 6.3);
+    g.fillStyle = leaf[i % leaf.length];
+    g.beginPath();
+    g.moveTo(-r, 0);
+    g.quadraticCurveTo(0, -r * 0.95, r, 0);
+    g.quadraticCurveTo(0, r * 0.95, -r, 0);
+    g.fill();
+    g.restore();
+  }
+  g.fillStyle = dot;
+  for (let i = 0; i < n / 4; i++) {
+    const [x, y] = at((i + 0.2 + R() * 0.6) / (n / 4));
+    for (let j = 0; j < 5; j++) {
+      g.beginPath();
+      g.arc(x + (R() - 0.5) * 24 * k, y + (R() - 0.2) * 20 * k, (4.5 + R() * 3) * k, 0, 7);
+      g.fill();
+    }
+  }
 }
 // 画一张小图塞进料子的一个通道：先描在画布上，再糊开一点。着色器里过一道门槛，放大了边也是利落的
 export function stamp(n, r, draw) {
