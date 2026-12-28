@@ -271,7 +271,7 @@ curl -fsSL https://raw.githubusercontent.com/lcxlcxlcx5800/eseat/main/install.sh
 把E席装到这台Mac上，照这里说的做：https://github.com/lcxlcxlcx5800/eseat/blob/main/AGENTS.md
 ```
 
-要macOS 13或更新的系统，小组件要14以上；在15、26、27上试过。Apple芯片和Intel都能跑。以前从Claude里装过E席的，把那一扇退掉，不然两扇一起响铃。
+要macOS 13或更新的系统，小组件要14以上；在15、26、27上试过。Apple芯片和Intel都能跑。车窗和名签占一百七八十兆内存，整张桌面三百五十兆上下，看不见的时候还会再放掉一些。以前从Claude里装过E席的，把那一扇退掉，不然两扇一起响铃。
 
 <details>
 <summary>自己编译</summary>
