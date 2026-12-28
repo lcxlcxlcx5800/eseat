@@ -166,6 +166,7 @@ export class Hang {
     const up = -this._sky(hua).toFixed(1);
     if (up !== this.hy) this.el.style.setProperty('--up', (this.hy = up) + 'px');
     this.brow = -up / ART.h;
+    this._ink();
     const j = cut > 1 ? juan.scrollHeight - cut + 'px' : '';
     if (j !== this.jh) juan.style.height = this.jh = j;
     this.pick._seen();
@@ -273,7 +274,14 @@ export class Hang {
   }
   // 每秒两次：纸上的字
   tick() {
-    if (this.up && this.s) this._text();
+    if (!this.up || !this.s) return;
+    this._ink();
+    this._text();
+  }
+  // 诗题在天上：露着的那一段亮，用墨写；暗，用粉写
+  _ink() {
+    const c = this.quill?.(this.brow);
+    if (c && c !== this.tc) this.ti.style.setProperty('--tc', (this.tc = c));
   }
   _text(hard) {
     const s = this.s,

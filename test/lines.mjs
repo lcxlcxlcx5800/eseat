@@ -103,6 +103,25 @@ for (const l of LINES) {
   // 天上题的诗：只有中国那条线有
   const ti = (q) => p.evaluate((q) => document.querySelector(q).textContent, q);
   assert.match(await ti('#zhou .ti'), l.id === 'china' ? /席$/ : /^$/, `${l.id}立轴上的诗`);
+  // 诗得看得清：黄昏里画裁矮了，它落在淡粉的雾上，用墨；夜里用粉；白天用墨
+  if (l.id === 'china')
+    assert.deepEqual(
+      await p.evaluate(async () => {
+        const { quill } = await import('./js/poem.js'),
+          e = window.eseat;
+        e.W.mon = 3;
+        return [
+          [1100, 0.286],
+          [1320, 0.286],
+          [720, 0],
+        ].map(([h, brow]) => {
+          e.W.tod = h;
+          e.sky(true);
+          return quill(e.scene, brow);
+        });
+      }),
+      ['#22292c', '#e9eee6', '#22292c'],
+    );
   await p.evaluate(() => {
     const e = window.eseat;
     e.hang.close();

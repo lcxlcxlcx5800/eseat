@@ -2,7 +2,7 @@
 import { Scene } from './scene.js';
 import { LINES, lineAt, lineOf, today as turn } from './lines/index.js';
 import { dress, kit } from './kits/index.js';
-import { inscribe } from './poem.js';
+import { inscribe, quill } from './poem.js';
 import { Slips } from './slips.js';
 import { Cabin, hash } from './audio.js';
 import { ROOM, room, css } from './palette.js';
@@ -141,7 +141,7 @@ function lamp() {
   dark = e;
   room(scene.elev, line?.kit.room).forEach((c, i) => root.style.setProperty('--' + ROOM[i], css(c)));
   hand.dataset.mood = scene.elev < -2 ? 'night' : scene.elev < 11 ? 'gold' : 'day';
-  root.style.setProperty('--tc', scene.elev < 0.4 ? '#e9eee6' : '#22292c'); // 题在天上的字：天暗了就换成粉写的
+  root.style.setProperty('--tc', quill(scene)); // 题在天上的字：天暗了就换成粉写的
 } // 屋里的颜色跟着窗外的纸走
 
 // ── 窗外 ──
@@ -1000,6 +1000,7 @@ const hang = new Hang({
             : '选项在它的窗口里，点画过去选',
     send: (s, t) => post(s, t),
     ask: (s) => asking(s),
+    quill: (brow) => (scene2 || scene)?.pal && quill(scene2 || scene, brow),
     answer: reply,
     join: () => bond(true),
     decline: () => put('bond', false),
