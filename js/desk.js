@@ -1,6 +1,7 @@
 // 和这台Mac打交道的部分：权限、窗口、菜单栏、快捷键、读日志的小助手、跳回终端。
 import { PERL, PYTHON } from './helper.js';
-import { Reader, base } from './sessions.js';
+import { Reader, base, own } from './sessions.js';
+import { Stubs } from './stubs.js';
 const DIR = '~/Library/Application Support/eseat';
 const WANT = { c: 'claude', x: 'codex', g: 'antigravity' }, // Orca里各家的叫法
   COMM = { c: /claude|^\d+\.\d+\.\d+/i, x: /codex/i, g: /^agy/i }, // 进程名
@@ -27,7 +28,7 @@ export class Desk {
     this.D = D;
     this.N = D.native || null; // 独立版App才有的几样
     this.tries = 0;
-    this.history = new Map();
+    this.stubs = new Stubs();
   }
   static async find() {
     try {
@@ -290,24 +291,17 @@ export class Desk {
     } catch {}
     try {
       const j = JSON.parse(await this.D.fs.readFile(DIR + '/stubs.json', 'utf8'));
-      for (const t of j.stubs || []) this.history.set(t.path, t);
+      for (const t of j.stubs || []) this.stubs.put(own(t.path), t);
     } catch {}
-    return this.history;
   }
-  saveHistory(list) {
+  saveHistory(note) {
     clearTimeout(this._sv);
     this._sv = setTimeout(async () => {
       try {
-        const a = list().map((t) => t);
-        await this.D.fs.writeFile(DIR + '/stubs.json', JSON.stringify({ v: 1, stubs: a }), 'utf8');
-        await this.D.fs.writeFile(
-          DIR + '/skip.tsv',
-          a
-            .filter((t) => t.size)
-            .map((t) => t.path + '\t' + t.size)
-            .join('\n') + '\n',
-          'utf8',
-        );
+        note();
+        const [a, b] = this.stubs.text();
+        await this.D.fs.writeFile(DIR + '/stubs.json', a, 'utf8');
+        await this.D.fs.writeFile(DIR + '/skip.tsv', b, 'utf8');
       } catch (e) {
         console.warn('save', e);
       }

@@ -255,7 +255,7 @@ export default {
   route: '奥福滕线',
   art: '木刻',
   base: 'art/norway/',
-  view: { hz: 0.3 },
+  view: { hz: 0.3, span: [1.9, 1.7, 1.06] },
   map,
   palette,
   sign,

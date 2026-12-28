@@ -51,7 +51,7 @@ export class Conductor {
   get others() {
     const L = this.counts().all.filter((s) => s !== this.cur),
       keep = new Set([...L].sort((a, b) => (b.state !== 'run') - (a.state !== 'run') || b.last - a.last).slice(0, 8));
-    return L.filter((s) => keep.has(s)).sort((a, b) => (a.turns[0]?.t0 || 0) - (b.turns[0]?.t0 || 0));
+    return L.filter((s) => keep.has(s)).sort((a, b) => a.born - b.born);
   }
   _need(now, run) {
     return this.counts()
@@ -93,7 +93,7 @@ export class Conductor {
     if (this.scene) this.scene.fade = 1;
   }
   next(d = 1) {
-    const L = this.counts().all.sort((a, b) => (a.turns[0]?.t0 || 0) - (b.turns[0]?.t0 || 0));
+    const L = this.counts().all.sort((a, b) => a.born - b.born);
     if (L.length < 2) return false;
     const i = L.indexOf(this.cur);
     this.look(L[(i + d + L.length) % L.length]);

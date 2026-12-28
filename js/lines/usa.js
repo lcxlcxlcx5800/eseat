@@ -279,7 +279,7 @@ export default {
   route: '加州微风号',
   art: '丝网海报',
   base: 'art/usa/',
-  view: { hz: 0.3 },
+  view: { hz: 0.3, span: [2.1, 1.86, 1.06] },
   map,
   palette,
   sign,

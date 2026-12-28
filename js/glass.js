@@ -8,19 +8,26 @@ export class Glass {
     this.resize(0.52);
   }
   resize(A) {
-    this.rc.width = 1024;
-    this.rc.height = Math.round(1024 * A);
-    this.clear();
+    this.A = A;
+    this.free();
+  }
+  // 出了隧道，这几张画布就不留着
+  free() {
+    this.rc.width = this.rc.height = 1;
+    this.cb = null;
+    this.on = this.rd = false; // on：上面有倒影；rd：画过了，还没交给显卡
   }
   clear() {
-    this.rg.setTransform(1, 0, 0, 1, 0, 0);
-    this.rg.fillStyle = '#000';
-    this.rg.fillRect(0, 0, this.rc.width, this.rc.height);
-    this.rd = true;
+    this.free();
   }
   // 隧道里的倒影
   mirror(draw) {
     const g = this.rg;
+    if (!this.on) {
+      this.rc.width = 1024;
+      this.rc.height = Math.round(1024 * this.A);
+      this.on = true;
+    }
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.drawImage(this._cabin(), 0, 0);
     g.setTransform(1024, 0, 0, 1024, 0, 0);
@@ -466,12 +473,16 @@ export class Drops {
     this.d = t;
   }
   resize(w, h) {
-    this.w = this.c.width = this.s.width = Math.max(2, w);
-    this.h = this.c.height = this.s.height = Math.max(2, h);
+    this.w = Math.max(2, w);
+    this.h = Math.max(2, h);
+    this.free();
+  }
+  // 不下雨就不占地方
+  free() {
+    this.c.width = this.c.height = this.s.width = this.s.height = 1;
     this.big = [];
     this.level = 0;
-    this.live = false;
-    this.dirty = true;
+    this.live = this.dirty = false;
   }
   blob(g, x, y, r, sx = 1) {
     g.drawImage(this.d, x - r * sx, y - r, r * 2 * sx, r * 2);
@@ -481,6 +492,10 @@ export class Drops {
     if (rain < 0.02 && this.level <= 0 && !this.big.length) {
       this.live = false;
       return;
+    }
+    if (this.c.width !== this.w || this.c.height !== this.h) {
+      this.c.width = this.s.width = this.w;
+      this.c.height = this.s.height = this.h;
     }
     this.live = true;
     const fall = dry ? 0 : rain;

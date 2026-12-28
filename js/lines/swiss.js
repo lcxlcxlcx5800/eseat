@@ -240,7 +240,7 @@ export default {
   route: '冰川快车',
   art: '石版海报',
   base: 'art/swiss/',
-  view: { hz: 0.318 },
+  view: { hz: 0.318, span: [1.9, 1.7, 1.12] },
   map,
   palette,
   sign,

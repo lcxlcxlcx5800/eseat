@@ -468,7 +468,7 @@ export default {
   route: '合福高铁',
   art: '山水',
   base: 'art/china/',
-  view: { hz: 0.3 },
+  view: { hz: 0.3, span: [1.886, 1.886, 0.84] },
   map,
   palette,
   sign,

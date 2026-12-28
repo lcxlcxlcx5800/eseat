@@ -142,15 +142,24 @@ function lamp() {
 } // 屋里的颜色跟着窗外的纸走
 
 // ── 窗外 ──
+// least：印小组件的那一扇，三种大小共用一副版，照最细的那张印
+const ask = (l = line) => ({
+  date: clock(),
+  seed: 21,
+  lantern: form === 'tags' && ART.lantern,
+  line: l,
+  least: PRESS ? 950 : 0,
+});
 function build() {
   try {
-    scene = new Scene(view, { date: clock(), seed: 21, lantern: form === 'tags' && ART.lantern, line });
+    scene = new Scene(view, ask());
   } catch (e) {
     scene = con.scene = null;
     console.warn('窗外画不出来', e);
     return line ? detour() : false;
   }
   con.scene = scene;
+  if (WALL && cover.open < 0.35 && cover.box) scene.box = cover.box;
   watch();
   sky(true);
   fit();
@@ -205,6 +214,66 @@ function rebuild() {
   }
   return ok;
 } // 睡眠唤醒、切换显卡后重画
+// ── 歇着 ──好一阵没人看：窗被盖住、帘子拉着、立轴收着、桌面全被挡住。这时候显卡里的东西全放掉，只留一张照片；
+// 再看的时候照片先顶上，新的画好了慢慢换下来
+let parked = null,
+  offAt = 0;
+const REST = 60e3, // 看不见多久就歇
+  LINGER = 180e3; // 立轴常常刚收又展，多留一会儿
+// 眼下有没有人在看窗外
+const idleView = () =>
+  !awake() || dnd() || (form === 'tags' && !scroll.on && !hang.up && hang.o < 0.01) || (WALL && !cover.open);
+async function park() {
+  const sc = scene;
+  if (parked || !sc?.ready || change.busy || con.frozen || con.busy || scroll.on || scroll.busy) return;
+  parked = { pic: null };
+  scene = con.scene = null;
+  if (form !== 'tags' && !PRESS) {
+    sc.box = null;
+    sc.render();
+    const c = sc.photo(),
+      pic = (parked.pic = new Image());
+    pic.className = 'view on';
+    pic.alt = '';
+    view.before(pic);
+    c.toBlob(
+      (b) => {
+        if (b) pic.src = URL.createObjectURL(b);
+        c.width = c.height = 1;
+      },
+      'image/jpeg',
+      0.92,
+    );
+  }
+  view.classList.remove('on');
+  sc.gl.getExtension('WEBGL_lose_context')?.loseContext();
+  view.width = view.height = 1;
+}
+function wake() {
+  const pic = parked?.pic;
+  if (!parked) return;
+  parked = null;
+  offAt = 0;
+  const gone = () => {
+    if (!pic) return;
+    pic.remove();
+    URL.revokeObjectURL(pic.src);
+  };
+  if (!rebuild()) return gone();
+  if (!pic) view.style.transition = 'none'; // 没有照片可换的，画好就在，不用慢慢显
+  Promise.resolve(scene.loading).then(() => setTimeout(gone, 1300));
+}
+setInterval(() => {
+  if (!idleView()) offAt = 0;
+  else if (!parked) {
+    offAt ||= Date.now();
+    if (Date.now() - offAt > (form === 'tags' && awake() ? LINGER : REST)) park();
+  }
+}, 5000);
+document.addEventListener('visibilitychange', () => {
+  if (parked && !idleView()) wake();
+});
+
 // 该走哪条：自己选的，或者每天换一国。sick是在这台机器上画不出来的
 const bound = () => (set.tour ? turn() : lineAt(set.line).id),
   sick = new Set();
@@ -243,8 +312,16 @@ async function change(id, quick) {
     here = to.id;
     attire();
     label();
-    return rebuild();
+    return parked ? undefined : rebuild(); // 歇着的，等有人看了再画
   }
+  change.busy = (change.busy || 0) + 1;
+  try {
+    await bore(k, to, L, quick);
+  } finally {
+    change.busy--;
+  }
+}
+async function bore(k, to, L, quick) {
   const old = scene,
     was = view,
     box = view.parentNode,
@@ -257,7 +334,9 @@ async function change(id, quick) {
     c.remove();
   };
   try {
-    nx = new Scene(cv, { date: clock(), seed: 21, lantern: form === 'tags' && ART.lantern, line: L });
+    nx = new Scene(cv, ask(L));
+    nx.vista = old.vista;
+    if (old.sz) nx.resize(...old.sz); // 先说好多大，版才印得正好
     await nx.loading;
     if (nx.lost) throw new Error('素材没取到');
   } catch (e) {
@@ -394,7 +473,7 @@ function nudge() {
 }
 // 看不见的那段时间里发生的事，回来时按先后重新铺在身后
 function frame(t) {
-  if (!awake() || dnd() || (form === 'tags' && !scroll.on && !hang.up && hang.o < 0.01) || (WALL && !cover.open)) {
+  if (idleView()) {
     last = 0;
     asleep ||= t;
     doze = setTimeout(() => {
@@ -404,6 +483,7 @@ function frame(t) {
     return;
   }
   requestAnimationFrame(frame);
+  if (parked) wake();
   if (asleep) {
     const g = t - asleep;
     asleep = 0;
@@ -517,22 +597,22 @@ con.onshow = (s) => {
 };
 
 // ── 画卷：每个会话留下的一幅 ──
-const kept = new Map();
+// 会话动过，就把它那张存根重写一遍；早就收了车的，写完存根，一步步的动作就放掉
+function note(s, old) {
+  const k = s.size + ':' + s.last + ':' + s.title;
+  if (!s.stub && !desk.stubs.same(s.path, k)) {
+    const t = s.ticket();
+    if (t) t.size = s.size;
+    desk.stubs.put(s.path, t, k);
+  }
+  if (old && s !== con.cur && s !== hang.s && Date.now() - s.last > 10 * 60e3) s.fold(() => desk.stubs.get(s.path));
+}
+const notes = (old) => con.sessions.forEach((s) => note(s, old));
 function rolls() {
   if (mode === 'web') return samples();
-  const m = new Map(desk ? desk.history : []);
-  for (const s of con.sessions) {
-    const k = s.size + ':' + s.last + ':' + s.title;
-    let c = kept.get(s.path);
-    if (!c || c.k !== k) {
-      const t = s.ticket();
-      if (t) t.size = s.size;
-      c = { k, t };
-      kept.set(s.path, c);
-    }
-    if (c.t) m.set(s.path, c.t);
-  }
-  return [...m.values()].sort((a, b) => b.t1 - a.t1);
+  if (!desk) return [];
+  notes();
+  return desk.stubs.list();
 }
 let pinAt = null;
 const scroll = new Scroll({
@@ -604,6 +684,10 @@ const scroll = new Scroll({
 });
 async function unroll(id) {
   if (scroll.on) return scroll.close();
+  if (parked) {
+    wake();
+    await scene?.loading;
+  }
   if (!scene) return;
   const L = rolls();
   if (!L.length) {
@@ -624,6 +708,10 @@ async function unroll(id) {
 }
 function today() {
   const d0 = new Date().setHours(0, 0, 0, 0);
+  if (mode === 'app' && desk) {
+    notes();
+    return desk.stubs.since(d0);
+  }
   let k = 0,
     run = 0;
   for (const t of rolls()) {
@@ -761,7 +849,7 @@ async function copy(t) {
 // ── 放在哪儿 ──车窗：角落里的一扇；名签：挂在屏幕顶上，点开是立轴；桌面：整张桌面都是窗外，顶上照样挂签
 const roof = $('#top'),
   heart = roof.querySelector('.hua'),
-  order = () => con.counts().all.sort((a, b) => (a.turns[0]?.t0 || 0) - (b.turns[0]?.t0 || 0));
+  order = () => con.counts().all.sort((a, b) => a.born - b.born);
 let spot = { mb: 0, off: 0, free: [-400, 400], tall: 900, wide: 1440 },
   slid = null;
 $('#tas').prepend($('#cord svg').cloneNode(true));
@@ -833,6 +921,7 @@ const hang = new Hang({
     shun: () => tags.shun(),
     ready: async (s) => {
       N?.bus({ look: s.sid });
+      wake();
       if (form === 'desk') easel();
       const c = hang.con();
       c.turn(s);
@@ -855,6 +944,7 @@ const hang = new Hang({
     rack: $('#rack'),
     slip: $('#memo'),
     free: () => spot.free,
+    warm: () => form === 'tags' && (wake(), (offAt = 0)), // 鼠标刚碰到签，就先把画备好
     hang,
     still,
     con: () => con,
@@ -913,6 +1003,7 @@ async function setForm(f) {
   if (form === 'pane' && mode === 'app' && shell) await desk.remember();
   form = f;
   root.dataset.form = f;
+  parked?.pic?.remove();
   (f === 'tags' ? heart : glass).prepend(view);
   con.solo = f !== 'pane';
   if (scene) scene.lx = f === 'tags' ? ART.lantern : 0.435;
@@ -1792,27 +1883,36 @@ async function pressroom() {
   let slot = 0,
     off = false;
   await desk.D.fs.mkdir(dir, { recursive: true });
-  N.hear('bus', async (m) => {
-    if (!m.press) return;
-    if (m.press.line && m.press.line !== here) {
-      await change(m.press.line, true);
-      await set3();
-      off = false;
+  const job = async (o) => {
+    const turn = o.line && o.line !== here,
+      cold = !!parked;
+    if (turn) await change(o.line, true);
+    if (cold) {
+      wake();
+      await scene?.loading;
     }
+    if (turn || cold) await set3();
+    if (turn) off = false;
     sky(true);
-    const L = m.press.list.map((o) => Session.unpack(o)),
-      s = m.press.s && Session.unpack(m.press.s);
+    const L = o.list.map((o) => Session.unpack(o)),
+      s = o.s && Session.unpack(o.s);
     con3.sessions = s ? [s, ...L] : L;
-    const arts = await save('ab'[(slot ^= 1)], P.all(s, L, m.press.idle)),
+    const arts = await save('ab'[(slot ^= 1)], P.all(s, L, o.idle)),
       json = (arts, id) => JSON.stringify({ at: Date.now() / 1000, id, arts });
     await desk.D.fs.writeFile(dir + '/now.json', json(arts, s?.sid));
     N.widget(true);
-    if (off) return;
-    off = true; // 退出以后挂的那一张，趁现在先印好
-    await desk.D.fs.writeFile(
-      dir + '/off.json',
-      json(await save('off', P.all(null, [], ['车窗关着', '点一下，再打开'])), null),
-    );
+    if (!off) {
+      off = true; // 退出以后挂的那一张，趁现在先印好
+      await desk.D.fs.writeFile(
+        dir + '/off.json',
+        json(await save('off', P.all(null, [], ['车窗关着', '点一下，再打开'])), null),
+      );
+    }
+    park(); // 印完就把版放掉，下一单来了再印
+  };
+  let line3 = Promise.resolve(); // 一单一单地印，不插队
+  N.hear('bus', (m) => {
+    if (m.press) line3 = line3.then(() => job(m.press)).catch((e) => console.warn(e));
   });
   N.press('ready');
 }
@@ -1873,6 +1973,7 @@ function alone() {
 // ── 装好之后 ──
 async function app(D) {
   mode = 'app';
+  for (const e of document.querySelectorAll('section.web, footer.web')) e.remove(); // 网页上的介绍，装好以后用不着
   desk = new Desk(D);
   N = desk.N;
   if (WALL) return wall();
@@ -1903,7 +2004,7 @@ async function app(D) {
   addEventListener('focus', ready);
   if (N) {
     alone();
-    alone.flat = !scene; // 显卡画不出窗外，就只挂名签
+    alone.flat = !scene && !parked; // 显卡画不出窗外，就只挂名签
     // 头一回打开，正好有应用全屏着：车窗在那儿看不见，就先挂成名签
     if (store.get('form', null) === null) {
       const d = (await D.screen.getAllDisplays().catch(() => [])).find((d) => d.primary);
@@ -1966,8 +2067,8 @@ async function wall() {
       event: (s, ev) => con.event(s, ev),
       open: () => {},
       loaded: (s, live) => {
-        if (!live) return;
         s.settle(Date.now());
+        if (!live) return s.fold();
         con.sessions = all();
       },
       progress: () => {},
@@ -2071,7 +2172,7 @@ async function ride() {
   const list = () => {
       con.sessions = [...desk.reader.byId.values()].filter((s) => !s.loading);
     },
-    keep = () => desk.saveHistory(rolls);
+    keep = () => desk.saveHistory(notes);
   desk.start({
     event: (s, ev) => {
       con.event(s, ev);
@@ -2079,12 +2180,12 @@ async function ride() {
     },
     open: () => {},
     loaded: (s, live) => {
+      s.settle(Date.now());
       if (live) {
-        s.settle(Date.now());
         list();
         keep();
         if (s.kind === 'g') setTimeout(() => roll(con.sessions, 1), 600);
-      }
+      } else note(s, 1); // 一个月的历史，读完一个收一个，不攒着
     },
     progress: (a, b) => {
       scan = [a, b];
@@ -2144,7 +2245,9 @@ async function roll(L0 = con.sessions, now) {
   }
 } // 点名：窗口已经关掉的会话，不再算在跑或在等你
 setInterval(() => {
-  if (riding && !scan) roll();
+  if (!riding || scan) return;
+  roll();
+  notes(1);
 }, 60e3);
 function welcome() {
   store.set('rode', 1);
@@ -2185,8 +2288,11 @@ if (bound() !== 'fuji') {
   if (line) here = bound();
 }
 draw(store.get('shade', 0));
-PRESS || web();
-build();
+const APP = PRESS || !!store.get('app', 0); // 上回是装好的那一份，就不必铺网页上的东西
+APP || web();
+// 名签、桌面这两种放法，平时没有画要画：等展开立轴的时候再说
+if (APP && !WALL && !PRESS && set.form !== 'pane') parked = { pic: null };
+else build();
 if (line) {
   attire();
   label();
@@ -2222,6 +2328,7 @@ Desk.find().then(async (D) => {
   else {
     store.set('app', 0);
     root.classList.remove('app');
+    if (APP && !PRESS) web();
     fit();
     offer(D);
   }
@@ -2239,6 +2346,11 @@ window.eseat = {
   },
   get scene2() {
     return scene2;
+  },
+  park,
+  wake,
+  get parked() {
+    return !!parked;
   },
   con,
   pane,

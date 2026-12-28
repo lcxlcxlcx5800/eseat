@@ -4,6 +4,8 @@ import { palette, flat } from './palette.js';
 import * as GLSL from './shaders.js';
 const { VS_FULL, VS_SPR, VS_ROW } = GLSL;
 import { Glass, Drops } from './glass.js';
+import { Plates } from './plates.js';
+import NEAR from './near.js';
 import { Cloud } from './cloud.js';
 import { TYPE } from './type.js';
 import { Slips, CELL } from './slips.js';
@@ -60,6 +62,8 @@ const img = (u) =>
     i.src = u;
   });
 export const HORIZON = 0.405;
+// 素材比画面细几倍，合缩掉几级；差一点点就满一级的，也算一级
+const fine = (r) => Math.max(0, Math.min(3, Math.floor(Math.log2(Math.max(r, 1e-3)) + 0.1)));
 const HOUSE = ['ga', 'gb', 'gc', 'gd', 'ge', 'ma', 'mb'];
 
 export class Scene {
@@ -68,12 +72,11 @@ export class Scene {
     const gl = (this.gl = canvas.getContext('webgl2', {
       alpha: false,
       antialias: false,
+      depth: false, // 一层层按远近画，用不着深度，省下一整块
       powerPreference: 'low-power',
       preserveDrawingBuffer: !!o.keep,
     }));
     if (!gl) throw new Error('no webgl2');
-    gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float');
-    gl.getExtension('OES_texture_float_linear');
     // 走哪条线：不给就是日本。别的线各有各的素材、着色、配色和沿途的摆法（js/lines/）
     this.line = o.line || null;
     this.base = o.base || this.line?.base || 'art/';
@@ -99,6 +102,10 @@ export class Scene {
     this.lit = 0;
     this.leave = 0;
     this.tex = {};
+    this.sy = [1, 1, 1];
+    this.plate = null; // 眼下这副版：多细、什么季节、每样东西在哪儿
+    this.raw = o.raw; // 不压，只在比对的时候用
+    this.least = o.least || 0; // 版至少印多细
     this.hz = o.horizon || this.view.hz || 0.372;
     this.vista = false; // 铺满整块屏幕
     this.lx = o.lantern || 0.435; // 红灯笼的柱子停在画面横向的什么位置
@@ -325,8 +332,11 @@ export class Scene {
     };
   }
 
-  // 图集里每样东西在哪儿
+  // 图集里每样东西在哪儿。版印好了，位置以版上的为准
   get map() {
+    return this.plate?.map || this._map;
+  }
+  get _map() {
     return this.line ? this.line.map : MAP[this.winter ? 'w' : 'g'];
   }
 
@@ -424,52 +434,110 @@ export class Scene {
     this.tB = this._tx();
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, NB, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
     this.bioB = new Uint8Array(NB * 4);
-    for (const k of ['far', 'hill', 'fuji']) this.tex[k] = this._tx({ rep: k === 'fuji' ? 0 : 1, mip: 1 });
-    this.tex.atlas = this._tx({ mip: 1 });
-    this.tex.aux = this._tx({ mip: 1 }); // 别的线另有一张：哪块是什么料子、哪儿是灯、雪盖在哪儿
+    this.plates = new Plates(gl, this.vF, this.raw);
     this.tMd = this._tx({ rep: 2 }); // 料子本身的纹理：石版的砂目、木板的木纹、画布上的油彩……
     if (this.line?.medium) {
       const m = this.line.medium();
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, m.w, m.h, 0, gl.RGBA, gl.UNSIGNED_BYTE, m.d);
     }
-    this.tSg = this._tx({ mip: 1 });
-    this.tSl = this._tx({ mip: 1 });
+    this.tO = this._tx(); // 空的一张。站牌、名签、水珠、倒影、云上的字，用到了才开，闲下来就收，平时拿它顶着
+    this.used = {};
     this.slips = new Slips();
     this.tS = this._tx({ mip: 1 });
     this.fb = gl.createFramebuffer();
     this.drops = new Drops();
-    this.tD = this._tx();
     this.glass = new Glass();
     this.xia = new Cloud();
-    this.tXi = this._tx();
-    this.tRf = this._tx();
-    this.cache = {};
   }
-  async load(s = this.season) {
-    const k = s === 'winter' ? 'w' : 'g',
-      g = (n) => this.cache[n] || (this.cache[n] = img(this.base + n + '.webp'));
-    if (this.line) {
-      const N = ['far', 'fuji', 'hill', 'atlas', 'aux'],
-        I = await Promise.all(N.map(g));
-      N.forEach((n, i) => this._put(this.tex[n], I[i], 1, 1));
-      for (const n of ['atlas', 'aux']) {
-        this.gl.bindTexture(this.gl.TEXTURE_2D, this.tex[n]);
-        this.gl.texParameterf(this.gl.TEXTURE_2D, this.gl.TEXTURE_MAX_LOD, 4.2);
-      }
-      this.ready = true;
-      return;
+  // 临时要用的一张：没有就开，记下什么时候用的
+  _hold(n, o) {
+    this.used[n] = this.t;
+    return (this[n] ||= this._tx(o));
+  }
+  // 二十秒没用着的，收掉
+  _tidy() {
+    if (Math.abs(this.t - (this._td ?? -99)) < 4) return;
+    this._td = this.t;
+    if (this.sta) this.used.tSg = this.t;
+    for (const n in this.used) {
+      if (!this[n] || Math.abs(this.t - this.used[n]) < 20) continue;
+      this.gl.deleteTexture(this[n]);
+      this[n] = null;
+      if (n === 'tRf') this.glass.free();
+      if (n === 'tD') this.drops.free();
+      if (n === 'tSl') this.slips.free();
     }
-    const [far, fuji, hill, at] = await Promise.all([g('far'), g('fuji'), g('hill'), g('atlas_' + k)]);
-    if ((this.season === 'winter' ? 'w' : 'g') !== k) return this.loading;
-    this._put(this.tex.far, far, 1, 1);
-    this._put(this.tex.fuji, fuji, 1, 1);
-    this._put(this.tex.hill, hill, 1, 1);
-    this._put(this.tex.atlas, at, 1, 1);
-    this.gl.texParameterf(this.gl.TEXTURE_2D, this.gl.TEXTURE_MAX_LOD, 4.2);
+    if (this.tex.fuji && !(this.fujiA > 0.003) && Math.abs(this.t - (this._pt0 ?? this.t)) > 20) {
+      this.gl.deleteTexture(this.tex.fuji);
+      this.tex.fuji = null;
+    }
+  }
+  // 眼下要一副什么样的版：画面高的一个单位合多少像素，什么季节
+  get _want() {
+    const L = this.line;
+    return {
+      d: Math.max(this.least, this.H ? this.H / this.A : 2400),
+      high: this.high || 1,
+      s: L ? (L.leaf ? L.leaf(this) : this.winter ? 1 : 0) : this.winter ? 'w' : 'g',
+    };
+  }
+  // 素材读进来，照眼下的大小和季节制成版，原图就放掉
+  async load() {
+    const w = this._want,
+      L = this.line,
+      gl = this.gl,
+      p = this.plate,
+      keep = p && p.d === w.d && p.high === w.high, // 只换了季节，山不用重印
+      N = [...(keep ? [] : ['far', 'hill']), L ? 'atlas' : 'atlas_' + w.s, ...(L ? ['aux'] : [])],
+      I = await Promise.all(N.map((n) => img(this.base + n + '.webp'))),
+      now = this._want;
+    if (gl.isContextLost()) return;
+    if (now.s !== w.s) return this.loading; // 等图的时候又换了季节，那一回会接着印
+    if (!keep) {
+      this._strip('far', I.shift(), 0, now);
+      this._strip('hill', I.shift(), 1, now);
+      if (this.tex.fuji) this.peak(1);
+    }
+    const near = NEAR[L?.id || 'fuji'],
+      a = this.plates.sheet(I[0], I[1], this._map, (n) => fine(1e4 / (near[n] || 6) / now.d), L ? w.s : 1);
+    for (const i of I) i.src = '';
+    if (this.tex.atlas) gl.deleteTexture(this.tex.atlas);
+    this.tex.atlas = a.t;
+    this.plate = { ...now, map: a.map, W: a.W, H: a.H, bytes: a.bytes };
     this.ready = true;
+  }
+  // 三张长条各有多宽，和着色器里写的一样
+  _strip(n, im, i, w) {
+    const span = (this.view.span || [1.905, 1.744, 1.08])[i] * w.high * (i === 2 && w.high > 1 ? FAR.fuji : 1),
+      r = this.plates.strip(im, fine(im.naturalWidth / span / w.d), i < 2);
+    im.src = '';
+    if (this.tex[n]) this.gl.deleteTexture(this.tex[n]);
+    this.tex[n] = r.t;
+    this.sy[i] = r.y;
+    (this.tex.size ||= {})[n] = r.bytes;
+  }
+  // 主峰平时不出来：要它的时候才印，隐下去就放掉
+  peak(again) {
+    this._pt0 = this.t;
+    if (this.tex.fuji && !again) return Promise.resolve();
+    return (this._pk ||= img(this.base + 'fuji.webp')
+      .then((im) => this.gl.isContextLost() || this._strip('fuji', im, 2, this._want))
+      .catch((e) => console.warn(e))
+      .finally(() => (this._pk = null)));
+  }
+  // 画布换了大小：比版上的细，就重印一副；粗得不多，将就着用
+  _refit() {
+    const p = this.plate,
+      w = this._want;
+    if (!p || (w.d <= p.d * 1.02 && w.d > p.d * 0.55 && w.high === p.high)) return;
+    clearTimeout(this._rt);
+    this._rt = setTimeout(() => {
+      this.loading = this.load().catch((e) => console.warn(e));
+    }, 60);
   }
   // cut：只要画面里的一块（立轴的画心是竖的），按整幅取景，画布只留那一块
   resize(w, h, dpr = 1, cut = null) {
+    this.sz = [w, h, dpr, cut];
     const W = Math.max(2, Math.round(w * dpr)),
       H = Math.max(2, Math.round(h * dpr)),
       c = cut
@@ -494,8 +562,9 @@ export class Scene {
     this.yh = far ? FAR.foot * this.A + FAR.drop : AH * this.hz;
     gl.bindTexture(gl.TEXTURE_2D, this.tS);
     let ok = false;
+    // 每种颜色十位，四个字节一个点：比八位的细，比半精度浮点省一半
     for (const [i, t] of [
-      [gl.RGBA16F, gl.HALF_FLOAT],
+      [gl.RGB10_A2, gl.UNSIGNED_INT_2_10_10_10_REV],
       [gl.RGBA8, gl.UNSIGNED_BYTE],
     ]) {
       gl.texImage2D(gl.TEXTURE_2D, 0, i, W, H, 0, gl.RGBA, t, null);
@@ -512,6 +581,7 @@ export class Scene {
     this.drops.resize(dw, Math.round((dw * H) / W));
     this.glass.resize(H / W);
     this.xia.size(w, h, dpr, this.XR, cut);
+    this._refit();
   }
   // 把刚画好的这一张取出来，小组件和存图用。从显卡里一行行读，不拿WebGL画布直接往别的画布上画：macOS 27上那样得到的是空的
   photo() {
@@ -577,11 +647,11 @@ export class Scene {
     this.hours = d.getHours() + d.getMinutes() / 60 + d.getSeconds() / 3600;
     this.doy = Math.floor((d - new Date(d.getFullYear(), 0, 0)) / 864e5);
     const s = this.line?.season ? this.line.season(seasonOf(d), d) : seasonOf(d),
-      w = this.winter,
       had = this.season;
     if (s !== this.season) {
+      const p = had === undefined ? null : this._want.s;
       this.season = s;
-      if (had === undefined || (w !== this.winter && !this.line)) {
+      if (p !== this._want.s) {
         this.ready = false;
         this.loading = this.load().catch((e) => {
           console.warn(e);
@@ -793,6 +863,7 @@ export class Scene {
       if (i) this.ev.push(i);
       return i;
     };
+    if (!this.tSg && this.signT) this.sign(this.signT);
     this.sta = { s, a: s - 40, b: s + 80, lamp: 0 };
     this.lampI = S('lamp', 0.815, 11.2, { ac: 4 });
     S('lamp', 0.055, 14.5, { ac: 4 });
@@ -875,14 +946,11 @@ export class Scene {
   }
   sign(o) {
     this.signT = o;
-    paintSign(
-      this._sc || (this._sc = Object.assign(document.createElement('canvas'), { width: 1024, height: 844 })),
-      o,
-      this.line,
-      this.season,
-    );
-    this._put(this.tSg, this._sc, 1, 1);
+    const c = Object.assign(document.createElement('canvas'), { width: 1024, height: 844 });
+    paintSign(c, o, this.line, this.season);
+    this._put(this._hold('tSg', { mip: 1 }), c, 1, 1);
     this.gl.texParameterf(this.gl.TEXTURE_2D, this.gl.TEXTURE_MAX_LOD, 2.2);
+    c.width = c.height = 1;
   }
 
   // ── 每帧 ──
@@ -996,10 +1064,10 @@ export class Scene {
     if (u.uN) gl.uniform1i(u.uN, 0);
     return f;
   }
-  _b(p, n, t, i) {
+  _b(p, n, t, i, k) {
     const gl = this.gl;
     gl.activeTexture(gl.TEXTURE0 + i);
-    gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.bindTexture(k ? gl.TEXTURE_2D_ARRAY : gl.TEXTURE_2D, t);
     if (p.u[n]) gl.uniform1i(p.u[n], i);
   }
   render() {
@@ -1013,6 +1081,7 @@ export class Scene {
         return c.map((v) => mix(v, l, k) * (1 - this.rain * 0.1));
       });
     this.K = flat(pal);
+    if (this.fujiA > 0.003) this.peak();
     this._bio();
     const x = this.x,
       W = this.winter,
@@ -1054,16 +1123,17 @@ export class Scene {
     f(
       'uFu',
       this.fujiX * XR0,
-      ss(0, 1, this.fujiA) * (1 - this.rain * 0.6),
+      this.tex.fuji ? ss(0, 1, this.fujiA) * (1 - this.rain * 0.6) : 0,
       (this.vista ? FAR.fuji : 1) / this.high,
       { winter: 0.1, spring: 0.34, summer: 0.86, autumn: 0.55 }[this.season],
     );
     f('uBay', this.bay ? this.bay.px * XR0 : 0, this.bay ? this.bay.w * XR0 : 0, this.seed % 7);
     f('uSn', W ? this.cover : 0, 0, 0, 0);
     this._b(this.pBG, 'uBio', this.tB, 1);
-    this._b(this.pBG, 'uFarT', this.tex.far, 2);
-    this._b(this.pBG, 'uHillT', this.tex.hill, 3);
-    this._b(this.pBG, 'uFujiT', this.tex.fuji, 4);
+    f('uSy', ...this.sy);
+    this._b(this.pBG, 'uFarT', this.tex.far, 2, 1);
+    this._b(this.pBG, 'uHillT', this.tex.hill, 3, 1);
+    this._b(this.pBG, 'uFujiT', this.tex.fuji || this.tex.far, 4, 1);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
@@ -1141,19 +1211,19 @@ export class Scene {
     gl.bindTexture(gl.TEXTURE_2D, this.tS);
     gl.generateMipmap(gl.TEXTURE_2D);
     if (this.drops.dirty) {
-      this._put(this.tD, this.drops.c, 1);
+      this._put(this._hold('tD'), this.drops.c, 1);
       this.drops.dirty = false;
     }
     const G = this.glass;
     if (G.rd) {
-      this._put(this.tRf, G.rc);
+      this._put(this._hold('tRf'), G.rc);
       G.rd = false;
-    }
+    } else if (this.ra > 0.004) this.used.tRf = this.t;
     gl.bindVertexArray(this.vF);
     f = this._u(this.pPO);
     this._b(this.pPO, 'uS', this.tS, 1);
-    this._b(this.pPO, 'uD', this.tD, 2);
-    this._b(this.pPO, 'uRf', this.tRf, 3);
+    this._b(this.pPO, 'uD', this.tD || this.tO, 2);
+    this._b(this.pPO, 'uRf', (G.on && this.tRf) || this.tO, 3);
     f('uDrop', this.drops.live ? 1 : 0);
     f('uFade', this.fade);
     f('uFlash', this.flash * 0.92);
@@ -1165,14 +1235,20 @@ export class Scene {
     }
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     if (this.want) this._shrink();
+    this._tidy();
   }
   // 霞和云上的字：遮住电线和远山，近处的树、灯、雪都从它前面过
   _xia(front) {
     // front：1只画最前面的，0只画后面的，不写就都画
     const X = this.xia,
       gl = this.gl;
-    if (X.reset || X.fresh.length) {
-      gl.bindTexture(gl.TEXTURE_2D, this.tXi);
+    if (X.rows.length || X.past) this.used.tXi = this.t;
+    if (X.reset && !X.fresh.length) {
+      if (this.tXi) gl.deleteTexture(this.tXi);
+      this.tXi = null;
+    } else if (X.fresh.length) {
+      if (!this.tXi) X.reset = true;
+      gl.bindTexture(gl.TEXTURE_2D, this._hold('tXi'));
       if (X.reset) gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, X.c.width, X.tall, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
       for (const r of X.fresh) gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, r.slot * X.rh, gl.RGBA, gl.UNSIGNED_BYTE, r.im);
       X.reset = false;
@@ -1190,7 +1266,7 @@ export class Scene {
       f('uSo', Y.solid ? 1 : 0);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
       f = this._u(this.pRO);
-      this._b(this.pRO, 'uTx', this.tXi, 1);
+      this._b(this.pRO, 'uTx', this.tXi || this.tO, 1);
       f('uEm', 0, 0);
       for (const r of Y.rows) {
         const q = Y.quad(r);
@@ -1364,7 +1440,8 @@ export class Scene {
       I = this.inst,
       x = this.x,
       N = this.night,
-      lamp = this.pal[20];
+      lamp = this.pal[20],
+      M = this.map;
     let n = 0;
     const put = (dx, z, y, w, h, m, fl, kind, sd, r, g, b, e, al, rot, ac, nf) => {
       if (n >= MAXI) return;
@@ -1473,7 +1550,7 @@ export class Scene {
           y,
           o.w,
           o.h * (o.sea ? 1 : 1.04),
-          o.m,
+          M[o.name],
           o.fl,
           6,
           o.sd,
@@ -1487,7 +1564,7 @@ export class Scene {
           o.nf,
         );
       }
-      put(dx - cx + ox, o.z, y, o.w, o.h, o.m, o.fl, 0, o.sd, tc[0], tc[1], tc[2], li, al, rot, o.ac, o.nf);
+      put(dx - cx + ox, o.z, y, o.w, o.h, M[o.name], o.fl, 0, o.sd, tc[0], tc[1], tc[2], li, al, rot, o.ac, o.nf);
       if (o.hs === 2 && N < 0.8 && o.z < 260) {
         const c = this.pal[3],
           f = this.pal[14],
@@ -1702,10 +1779,9 @@ export class Scene {
     f('uFg', 40, haze, low);
     if (this.pSP.u.aS) gl.uniform3fv(this.pSP.u.aS, A[0]);
     if (this.pSP.u.aL) gl.uniform3fv(this.pSP.u.aL, A[1]);
-    this._b(this.pSP, 'uAt', this.tex.atlas, 1);
-    this._b(this.pSP, 'uSg', this.tSg, 2);
-    this._b(this.pSP, 'uSl', this.tSl, 3);
-    if (this.line) this._b(this.pSP, 'uAx', this.tex.aux, 4);
+    this._b(this.pSP, 'uAt', this.tex.atlas, 1, 1);
+    this._b(this.pSP, 'uSg', this.tSg || this.tO, 2);
+    this._b(this.pSP, 'uSl', this.tSl || this.tO, 3);
     gl.bindBuffer(gl.ARRAY_BUFFER, this.bI);
     gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.inst.subarray(0, n * STRIDE));
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, n);
@@ -1715,10 +1791,10 @@ export class Scene {
     const B = this.fly.filter((b) => b.near && b.a > 0.01);
     if (!B.length) return;
     if (this.slips.dirty) {
-      this._put(this.tSl, this.slips.c, 1, 1);
+      this._put(this._hold('tSl', { mip: 1 }), this.slips.c, 1, 1);
       this.gl.texParameterf(this.gl.TEXTURE_2D, this.gl.TEXTURE_MAX_LOD, 1.6);
       this.slips.dirty = false;
-    }
+    } else if (this.slips.at.size) this.used.tSl = this.t;
     const I = this.inst,
       z = 60,
       q = z / F,

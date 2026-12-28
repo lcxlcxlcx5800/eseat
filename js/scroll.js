@@ -156,6 +156,7 @@ export class Scroll {
       sc.fujiHold = true;
       sc.fujiA = 1;
       sc.fujiX = 0.58;
+      sc.loading = Promise.all([sc.loading, sc.peak()]);
     }
     sc.terminal(0.1);
     P.sort((a, b) => a.px - b.px);
@@ -216,6 +217,8 @@ export class Scroll {
     await sc?.loading;
     this.con.frozen = false;
     this.busy = false;
+    this.list = []; // 一大摞画卷，收起来就不留着
+    this.i = 0;
     if (sc) this.con._fade(1, 700);
   }
   async go(d) {

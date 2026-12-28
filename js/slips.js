@@ -32,9 +32,16 @@ export function lay(g, t, x, y, k, stroke) {
 export class Slips {
   constructor(k = S, n = CELL.n) {
     this.k = k; // 画得多细
-    this.c = Object.assign(document.createElement('canvas'), { width: CELL.w * n * k, height: CELL.h * k });
+    this.n = n;
+    this.c = document.createElement('canvas');
     this.g = this.c.getContext('2d', { willReadFrequently: true }); // 要当贴图，也要存成图片
     this.at = new Map(); // 会话 → { i, k, w, h }
+    this.free();
+  }
+  // 用的时候才摊开，用完就收
+  free() {
+    this.c.width = this.c.height = 1;
+    this.at.clear();
     this.dirty = false;
   }
   // 要显示的几趟：各占一格，字没变就不重画
@@ -96,6 +103,10 @@ export class Slips {
   }
   _paint(i, s, K = kit()) {
     const g = this.g;
+    if (this.c.width < 2) {
+      this.c.width = CELL.w * this.n * this.k;
+      this.c.height = CELL.h * this.k;
+    }
     g.save();
     g.setTransform(this.k, 0, 0, this.k, i * CELL.w * this.k, 0);
     g.clearRect(0, 0, CELL.w, CELL.h);

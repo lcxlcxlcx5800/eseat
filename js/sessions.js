@@ -16,6 +16,8 @@ export const base = (p) => {
     .split(/[\\/]/);
   return a[a.length - 1] || '';
 };
+// 从一大段里切下来的字，会拽着整段不放；要留着用的，抄一份干净的
+export const own = (s) => (s.length < 9 ? s : JSON.parse(JSON.stringify(s)));
 const one = (s, n = 60) => {
   s = String(s || '')
     .replace(/\s+/g, ' ')
@@ -136,12 +138,29 @@ export class Session {
     this.now = null;
     this.bg = 0;
     this.mt = mt;
+    this.base = null; // 收过一回又跑起来的：以前那些，只剩一张存根
+    this.stub = null; // 收着的时候，去哪儿取那张存根
+    this.first = '';
+  }
+  // 早就收了车：一步步的动作不留了，要紧的都在存根里。它要是又跑起来，接着存根往下记
+  fold(stub) {
+    if (this.live || this.stub) return;
+    this.first ||= own(one(this.turns[0]?.prompt, 22));
+    this.stub = stub || (() => null);
+    this.base = this.cur = this.now = null;
+    this.tl = [];
+    this.turns = [];
+    this.pend.clear();
+  }
+  // 头一回开动是什么时候
+  get born() {
+    return this.base?.t0 || this.turns[0]?.t0 || 0;
   }
   get project() {
     return base(this.cwd) || '未知项目';
   }
   get title() {
-    return this.name || this.ai || one(this.turns[0]?.prompt, 22) || this.project;
+    return this.name || this.ai || this.first || one(this.turns[0]?.prompt, 22) || this.project;
   }
   get headless() {
     return this.kind === 'c' ? /^sdk/.test(this.entry) : this.entry === 'exec' || this.entry === 'sub';
@@ -192,6 +211,10 @@ export class Session {
   }
   // 返回给导演用的即时事件
   apply(op, t, a, b, c) {
+    if (this.stub) {
+      this.base = this.stub();
+      this.stub = null;
+    }
     if (t) {
       if (t < this.last - 5 * MIN && this.last) {
         /* 乱序行，仍计入 */
@@ -426,15 +449,22 @@ export class Session {
       long: 0,
       stops: [],
     };
-    const F = new Set();
+    const F = new Set(),
+      B = this.base,
+      SUM = ['edits', 'cmds', 'errs', 'webs', 'agents', 'commits', 'steps'];
+    if (B) {
+      for (const k of [...SUM, 'turns', 'run', 'long', 'files', 't0', 't1', 'prompt', 'final']) o[k] = B[k];
+      o.stops = [...B.stops];
+    }
+    const was = new Set((B?.tl || []).filter((e) => e[1] === 'edit').map((e) => e[2]));
     for (const t of this.turns) {
       const d = Math.max(0, t.t1 - t.t0);
       if (!t.steps && !t.final && d < 1000) continue;
       o.turns++;
       o.run += d;
       o.long = Math.max(o.long, d);
-      for (const k of ['edits', 'cmds', 'errs', 'webs', 'agents', 'commits', 'steps']) o[k] += t[k];
-      t.files.forEach((f) => F.add(f));
+      for (const k of SUM) o[k] += t[k];
+      t.files.forEach((f) => was.has(base(f).slice(0, 30)) || F.add(f));
       if (!o.t0) {
         o.t0 = t.t0;
         o.prompt = t.prompt;
@@ -443,8 +473,8 @@ export class Session {
       if (t.final) o.final = t.final;
       o.stops.push([t.t0, d, t.edits, one(t.prompt, 60)]);
     }
-    o.files = F.size;
-    const seen = new Set();
+    o.files += F.size;
+    const seen = new Set(was);
     o.tl = this.tl
       .filter((e) => {
         if (e.k === 'edit') {
@@ -461,6 +491,7 @@ export class Session {
         String(e.l || '').slice(0, 30),
         Math.round((e.d || 0) / 1000),
       ]);
+    if (B) o.tl = [...B.tl, ...o.tl].slice(-90);
     o.left = +this.left.toFixed(2);
     if (o.stops.length > 40) o.stops = o.stops.slice(-40);
     return o.turns ? o : null;
@@ -491,13 +522,16 @@ export class Reader {
     if (a[0] === 'E') {
       const s = this.byId.get(a[1]);
       if (!s) return;
-      const ev = s.apply(a[2], +a[3], a[4] || '', a[5] || '', a[6] || '');
+      // 补历史的时候，读完就收成存根的不必抄；眼下在跑的，和最近还动过的，要留着
+      const w = (this.live || s.keep) && /^[MNGPTAX]$/.test(a[2]) ? own : (x) => x,
+        ev = s.apply(a[2], +a[3], w(a[4] || ''), w(a[5] || ''), w(a[6] || ''));
       if (ev && this.live && !s.loading) this.cb.event && this.cb.event(s, ev);
       return;
     }
     if (a[0] === 'F') {
-      const s = new Session(a[1], a[2], a[3], (+a[5] || 0) * 1000);
+      const s = new Session(a[1], a[2], own(a[3]), (+a[5] || 0) * 1000);
       s.size = +a[4] || 0;
+      s.keep = Date.now() - s.mt < 9 * HOUR;
       s.loading = true;
       this.byId.set(a[1], s);
       if (this.live) this.cb.open && this.cb.open(s);

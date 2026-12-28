@@ -151,7 +151,7 @@ export class Tags {
       keep = new Set([...all].sort((a, b) => need(b) - need(a) || b.last - a.last).slice(0, CELL.n));
     return all
       .filter((s) => keep.has(s))
-      .sort((a, b) => (a.turns[0]?.t0 || 0) - (b.turns[0]?.t0 || 0))
+      .sort((a, b) => a.born - b.born)
       .map((s) => {
         const seen = c.ack.has(s.id + ':' + s.since) || now - s.since > c.hold,
           at =
@@ -214,6 +214,7 @@ export class Tags {
       point = (e) => {
         this.eye = [e.screenX, e.screenY];
         this.hold = { i, x: i.x };
+        this.warm?.();
         i.va += clamp((e.movementX || 0) * 1.6, -22, 22);
         this.wake();
         clearTimeout(this.dt);

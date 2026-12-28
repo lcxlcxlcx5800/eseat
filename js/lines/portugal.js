@@ -409,7 +409,7 @@ export default {
   route: '杜罗河线',
   art: '蓝瓷砖',
   base: 'art/portugal/',
-  view: { hz: 0.3 },
+  view: { hz: 0.3, span: [1.9, 1.7, 1.1] },
   map,
   palette,
   sign,

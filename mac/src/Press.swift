@@ -1,4 +1,4 @@
-// 印画的那扇窗：有小组件摆着，又有新的一幅要印，才开它；歇两分钟就关掉，不占内存。
+// 印画的那扇窗：有小组件摆着，又有新的一幅要印，才开它；歇四十秒就关掉，不占内存。
 import AppKit
 
 @MainActor final class Press: NSObject {
@@ -12,7 +12,7 @@ import AppKit
       job = m
       if page == nil { page = Page(role: "press", frame: NSRect(x: 0, y: 0, width: 400, height: 400)) }
       rest?.invalidate()
-      rest = .scheduledTimer(timeInterval: 120, target: self, selector: #selector(close), userInfo: nil, repeats: false)
+      rest = .scheduledTimer(timeInterval: 40, target: self, selector: #selector(close), userInfo: nil, repeats: false)
     }
     if ready, let j = job { page?.send("bus", [["press": j]]); job = nil }
   }

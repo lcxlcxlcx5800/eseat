@@ -61,19 +61,16 @@ in float wy;
 flat in vec4 vR, vC, vK;
 flat in vec3 vZ;
 out vec4 o;
-uniform sampler2D uAt, uAx, uSg, uSl;
+uniform sampler2D uSg, uSl;
+uniform sampler2DArray uAt; // 0厚薄 深浅 1哪一笔 盖住 2料子甲乙 3灯
 uniform vec2 uRz;
 uniform vec3 uFg;
 uniform float uCam, uWin;
 float wet(float X, float Z) { ${wet} }
 vec2 GX, GY;
-vec4 S(sampler2D s, vec2 q) {
+vec4 S(vec2 q, float l) {
   if (q.x < 0. || q.x > 1. || q.y < 0. || q.y > 1.) return vec4(0.);
-  return textureGrad(s, vR.xy + q * vR.zw, GX, GY);
-}
-vec4 S2(vec2 q) {
-  if (q.x < 0. || q.x > 1. || q.y < 0. || q.y > 1.) return vec4(0.);
-  return textureGrad(uAx, (vR.xy + q * vR.zw) * vec2(1., .5), GX * vec2(1., .5), GY * vec2(1., .5));
+  return pair(uAt, vR.xy + q * vR.zw, l, GX, GY);
 }
 void main() {
   GX = dFdx(t) * vR.zw;
@@ -119,14 +116,14 @@ void main() {
   }
   float bl = vZ.y;
   vec4 s, x;
-  if (bl < .006) s = S(uAt, t), x = S2(t);
+  if (bl < .006) s = S(t, 0.), x = S(t, 2.);
   else {
     s = x = vec4(0.);
     int m = bl < .05 ? 5 : 9;
     for (int i = 0; i < m; i++) {
       vec2 q = vec2(t.x + (float(i) / float(m - 1) - .5) * 2. * bl, t.y);
-      s += S(uAt, q);
-      x += S2(q);
+      s += S(q, 0.);
+      x += S(q, 2.);
     }
     s /= float(m);
     x /= float(m);
@@ -144,7 +141,7 @@ void main() {
   c = mix(c, cF, f);
   if (bl < .006) {
     vec2 ex = dFdx(t) , ey = dFdy(t);
-    vec4 sx = S(uAt, t + ex), sy = S(uAt, t + ey);
+    vec4 sx = S(t + ex, 0.), sy = S(t + ey, 0.);
     c = varnish(c, vec2(sx.r - s.r, sy.r - s.r), pp, 1.7 * (1. - f * .6));
   }
   float a = vK.y;

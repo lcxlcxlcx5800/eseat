@@ -2,7 +2,8 @@
 import { execFileSync } from 'child_process';
 import path from 'path';
 import assert from 'assert';
-import { Reader, totals, classify, dur, absent } from '../js/sessions.js';
+import { Reader, Session, totals, classify, dur, absent } from '../js/sessions.js';
+import { Stubs } from '../js/stubs.js';
 import { PERL, PYTHON } from '../js/helper.js';
 import { TMP } from './env.mjs';
 const env = { ...process.env, HOME: path.join(TMP, 'home') },
@@ -151,3 +152,51 @@ assert.equal(s.state, 'run', '还有后台agent，不算到站');
 console.log(q.join(' '));
 assert.equal(q.join(' '), 'depart tool result say tool result arrive depart ask depart cut depart arrive');
 console.log('全部通过');
+
+// 收了车的会话只留一张存根。它要是又跑起来，接着记出来的，和从没收过的一样
+{
+  const E = {},
+    F = {};
+  for (const l of out.trimEnd().split('\n')) {
+    const a = l.split('\t');
+    if (a[0] === 'F') ((F[a[1]] = a), (E[a[1]] = []));
+    else if (a[0] === 'E') E[a[1]].push(a);
+  }
+  const go = (s, L) => L.forEach((a) => s.apply(a[2], +a[3], a[4] || '', a[5] || '', a[6] || '')),
+    book = new Stubs();
+  let n = 0;
+  for (const id in E) {
+    const L = E[id],
+      P = L.map((a, i) => (a[2] === 'P' && !/[cisk]/.test(a[5] || '') ? i : -1)).filter((i) => i >= 0);
+    if (P.length < 2) continue;
+    const mk = () => new Session(id, F[id][2], F[id][3]),
+      a = mk(),
+      b = mk(),
+      cut = P[P.length >> 1];
+    go(a, L);
+    go(b, L.slice(0, cut));
+    if (b.turns.some((t) => !t.done)) continue;
+    b.gone();
+    book.put(b.path, b.ticket());
+    b.fold(() => book.get(b.path));
+    assert.equal(b.tl.length + b.turns.length, 0, '一步步的动作放掉了');
+    assert.equal(b.title, a.title);
+    go(b, L.slice(cut));
+    assert.deepEqual(b.ticket(), a.ticket());
+    assert.equal(b.born, a.born);
+    n++;
+  }
+  assert(n > 3, '试了几个');
+  const all = new Stubs();
+  tk.forEach((t) => all.put(t.path, { ...t, size: 9 }, 'k'));
+  assert.deepEqual(
+    all.list().map((t) => t.path),
+    [...tk].sort((a, b) => b.t1 - a.t1).map((t) => t.path),
+  );
+  assert.equal(JSON.parse(all.text()[0]).stubs.length, tk.length);
+  assert.equal(all.text()[1].trim().split('\n').length, tk.length);
+  const d0 = new Date().setHours(0, 0, 0, 0),
+    want = tk.map((t) => t.stops.filter(([a]) => a >= d0).reduce((s, [, d]) => s + d, 0)).filter(Boolean);
+  assert.deepEqual(all.since(d0), { k: want.length, run: want.reduce((a, b) => a + b, 0) });
+  console.log('存根', n, '个会话收起来又接着跑，对得上');
+}

@@ -4,6 +4,7 @@ export const HEAD = `#version 300 es
 precision highp float;
 precision highp int;
 precision highp sampler2D;
+precision highp sampler2DArray;
 uniform float uA, uYh, uF, uHc, uT, uNight, uXR, uGd, uLeaf;
 uniform vec3 uPt; // uGd: 0墨 1金；uPt: 光照过来的地方和强弱
 #define XC (uXR * .5)
@@ -32,6 +33,9 @@ vec4 sn(vec2 uv) {
   vec2 p = uv * 64. + .5, i = floor(p), f = fract(p);
   f = f * f * f * (f * (f * 6. - 15.) + 10.);
   return textureLod(uN, (i + f - .5) / 64., 2.);
+}
+vec4 pair(sampler2DArray t, vec2 p, float l, vec2 dx, vec2 dy) { // 四个通道两两一组，分在相邻的两层里
+  return vec4(textureGrad(t, vec3(p, l), dx, dy).rg, textureGrad(t, vec3(p, l + 1.), dx, dy).rg);
 }
 float river(float X, float Z) {
   float p = smoothstep(.47, .57, sn(vec2(X / 2560., .13)).g);
@@ -102,7 +106,9 @@ uniform float uCam, uCl, uStar, uWet, uEl, uLf, uMt; // uMt：山放大多少
 uniform vec3 uScr, uBay;
 uniform vec4 uMo, uSu, uFu, uSn;
 uniform vec2 uBx;
-uniform sampler2D uFarT, uHillT, uFujiT, uBio;
+uniform sampler2D uBio;
+uniform sampler2DArray uFarT, uHillT, uFujiT;
+uniform vec3 uSy; // 三张各自的画占了几成高
 vec3 paper(vec2 p, vec3 c) { // 纸纹：几层方向不同的纤维
   float k = mix(1.9, 1., uGd);
   float f = texture(uN, vec2(p.x * 2.1 + p.y * .9, p.y * 7.7 - p.x * 2.6) * k).g - .5,
@@ -179,9 +185,9 @@ vec3 sky(vec2 p, float hid) { // hid：被山挡住的地方，日月不从山�
   return c;
 }
 vec2 PX, PY; // 画面坐标的导数，进main就先求好：在分支里现求，图的边上会取错清晰度，露出一条细线
-vec4 tx(sampler2D t, float u, float q, float su, float sq) {
+vec4 tx(sampler2DArray t, float y, float u, float q, float su, float sq) {
   if (q <= .002 || q >= .998) return vec4(0.);
-  vec4 s = textureGrad(t, vec2(u, 1. - q), PX * vec2(su, sq), PY * vec2(su, sq));
+  vec4 s = pair(t, vec2(u, (1. - q) * y), 0., PX * vec2(su, sq * y), PY * vec2(su, sq * y));
   s.rgb /= max(s.a, 1e-3);
   return s;
 }
@@ -199,7 +205,7 @@ vec3 hill(vec3 c, vec4 s, vec2 p, vec3 a, vec3 b, float sn, float q, float f0, f
 vec3 back(vec2 p) {
   vec2 r = vec2((p.x - XC) / uMt + XC, (p.y - uYh) / uMt); // 山单独有个大小：铺满整块屏幕时，村子退远了，山还是那么高
   float y = r.y, fj = uFu.y, q = (y + .006) / .1736;
-  vec4 s = tx(uFarT, uScr.x - r.x * .525, q, .525 / uMt, 1. / (.1736 * uMt));
+  vec4 s = tx(uFarT, uSy.x, uScr.x - r.x * .525, q, .525 / uMt, 1. / (.1736 * uMt));
   vec3 c = sky(p, s.a * (1. - smoothstep(.55, 1., fj)));
   if (s.a > .003) {
     vec3 m = hill(c, s, p, K[5], K[6], uSn.x * mix(1., .62, uGd), q, .02, .50, 1.);
@@ -209,7 +215,7 @@ vec3 back(vec2 p) {
     float w = 1.08 * uFu.z;
     float u = (p.x - uFu.x) / (w * uMt) + .5, qq = (y + .004) / (w * .2344);
     if (u > 0. && u < 1.) {
-      vec4 f = tx(uFujiT, u, qq, 1. / (w * uMt), 1. / (w * .2344 * uMt));
+      vec4 f = tx(uFujiT, uSy.z, u, qq, 1. / (w * uMt), 1. / (w * .2344 * uMt));
       if (f.a > .003) {
         vec3 m = hill(c, f, p, K[5], K[6], max(uSn.x, .75) * smoothstep(uFu.w - .1, uFu.w + .1, qq), qq, .0,
                       .40, .95);
@@ -220,7 +226,7 @@ vec3 back(vec2 p) {
   float mn = texture(uN, vec2(r.x * .45 + uT * .0020, y * 2.6 + .4)).r;
   c = mix(c, cF, smoothstep(.110, .0, y) * (.22 + .78 * smoothstep(.34, .66, mn)) * .60);
   q = (y + .010) / .1135;
-  s = tx(uHillT, uScr.y - r.x * .5734, q, .5734 / uMt, 1. / (.1135 * uMt));
+  s = tx(uHillT, uSy.y, uScr.y - r.x * .5734, q, .5734 / uMt, 1. / (.1135 * uMt));
   if (s.a > .003) c = hill(c, s, p, K[7], K[8], uSn.x * mix(1., .45, uGd), q, .0, .62, .86);
   mn = texture(uN, vec2(r.x * .8 - uT * .0028 + .3, y * 4. + .1)).r;
   c = mix(c, cF, smoothstep(.046, .0, y) * (.40 + .60 * smoothstep(.38, .62, mn)) * .86);
@@ -365,7 +371,8 @@ in float wy;
 flat in vec4 vR, vC, vK;
 flat in vec3 vZ;
 out vec4 o;
-uniform sampler2D uAt, uSg, uSl;
+uniform sampler2D uSg, uSl;
+uniform sampler2DArray uAt;
 uniform vec2 uRz;
 uniform vec3 uFg;
 uniform vec3 aS[6], aL[6];
@@ -373,7 +380,7 @@ uniform float uCam, uWin;
 vec2 GX, GY; // 同样先求好导数，图的边上才不会露线
 vec4 S(vec2 q) {
   if (q.x < 0. || q.x > 1. || q.y < 0. || q.y > 1.) return vec4(0.);
-  return textureGrad(uAt, vR.xy + q * vR.zw, GX, GY);
+  return pair(uAt, vR.xy + q * vR.zw, 0., GX, GY);
 }
 void main() {
   GX = dFdx(t) * vR.zw;

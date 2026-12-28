@@ -180,18 +180,15 @@ in float wy;
 flat in vec4 vR, vC, vK;
 flat in vec3 vZ;
 out vec4 o;
-uniform sampler2D uAt, uAx, uSg, uSl;
+uniform sampler2D uSg, uSl;
+uniform sampler2DArray uAt; // 0墨线 深浅 1第三色 盖住 2料子甲乙 3灯 雪
 uniform vec2 uRz;
 uniform vec3 uFg;
 uniform float uCam, uWin;
 vec2 GX, GY;
-vec4 S(sampler2D s, vec2 q) {
+vec4 S(vec2 q, float l) {
   if (q.x < 0. || q.x > 1. || q.y < 0. || q.y > 1.) return vec4(0.);
-  return textureGrad(s, vR.xy + q * vR.zw, GX, GY);
-}
-vec4 S2(vec2 q, float h) { // 料子那张上下两半
-  if (q.x < 0. || q.x > 1. || q.y < 0. || q.y > 1.) return vec4(0.);
-  return textureGrad(uAx, (vR.xy + q * vR.zw) * vec2(1., .5) + vec2(0., h), GX * vec2(1., .5), GY * vec2(1., .5));
+  return pair(uAt, vR.xy + q * vR.zw, l, GX, GY);
 }
 void main() {
   GX = dFdx(t) * vR.zw;
@@ -238,26 +235,25 @@ void main() {
     return;
   }
   float bl = vZ.y;
-  vec4 s, x, y;
-  if (bl < .006) s = S(uAt, t), x = S2(t, 0.), y = S2(t, .5);
+  vec4 s, x;
+  if (bl < .006) s = S(t, 0.), x = S(t, 2.);
   else {
-    s = x = y = vec4(0.);
+    s = x = vec4(0.);
     int m = bl < .05 ? 5 : 9;
     for (int i = 0; i < m; i++) {
       vec2 q = vec2(t.x + (float(i) / float(m - 1) - .5) * 2. * bl, t.y);
-      s += S(uAt, q);
-      x += S2(q, 0.);
-      y += S2(q, .5);
+      s += S(q, 0.);
+      x += S(q, 2.);
     }
-    float w = 1. / float(m);
-    s *= w;
-    x *= w;
-    y *= w;
+    s /= float(m);
+    x /= float(m);
   }
-  float wn = step(.5, uWin), A = mix(min(y.g, s.a), s.a, wn);
+  float A = s.a;
   if (A < .004) discard;
-  vec3 m = clamp(s.rgb / max(s.a, 1e-3), 0., 1.), z3 = clamp(x.rgb / max(y.g, 1e-3), 0., 1.);
-  float sn = clamp(y.r / max(s.a, 1e-3), 0., 1.) * wn;
+  vec3 m = clamp(s.rgb / A, 0., 1.);
+  vec4 z4 = clamp(x / A, 0., 1.);
+  vec3 z3 = z4.rgb;
+  float sn = z4.a;
   ${look}
   float f = 1. - exp(-max(z - uFg.x, 0.) / uFg.y);
   // 远了就淡进天边的颜色里，也是一粒粒的
@@ -291,11 +287,13 @@ uniform float uCam, uCl, uStar, uWet, uEl, uLf, uMt;
 uniform vec3 uScr, uBay;
 uniform vec4 uMo, uSu, uFu, uSn;
 uniform vec2 uBx;
-uniform sampler2D uFarT, uHillT, uFujiT, uBio;
+uniform sampler2D uBio;
+uniform sampler2DArray uFarT, uHillT, uFujiT;
+uniform vec3 uSy; // 三张各自的画占了几成高
 vec2 PX, PY;
-vec4 tx(sampler2D t, float u, float q, float su, float sq) {
+vec4 tx(sampler2DArray t, float y, float u, float q, float su, float sq) {
   if (q <= .002 || q >= .998) return vec4(0.);
-  vec4 s = textureGrad(t, vec2(u, 1. - q), PX * vec2(su, sq), PY * vec2(su, sq));
+  vec4 s = pair(t, vec2(u, (1. - q) * y), 0., PX * vec2(su, sq * y), PY * vec2(su, sq * y));
   s.rgb /= max(s.a, 1e-3);
   return s;
 }
@@ -338,14 +336,14 @@ ${o.hill}
 vec3 back(vec2 p) {
   vec2 r = vec2((p.x - XC) / uMt + XC, (p.y - uYh) / uMt);
   float y = r.y, fj = uFu.y, q = (y + .004) / ${fl(far[0])};
-  vec4 s = tx(uFarT, uScr.x * ${fl(turns(1.905, far))} - r.x / ${fl(far[1])}, q, 1. / (${fl(far[1])} * uMt), 1. / (${fl(far[0])} * uMt));
+  vec4 s = tx(uFarT, uSy.x, uScr.x * ${fl(turns(1.905, far))} - r.x / ${fl(far[1])}, q, 1. / (${fl(far[1])} * uMt), 1. / (${fl(far[0])} * uMt));
   float hid = s.a;
   vec4 f = vec4(0.);
   float qq = 0.;
   if (fj > .003) {
     float w = ${fl(fuji[1])} * uFu.z, u = (p.x - uFu.x) / (w * uMt) + .5;
     qq = (y + .004) / (w * ${fl(fuji[0])});
-    if (u > 0. && u < 1.) f = tx(uFujiT, u, qq, 1. / (w * uMt), 1. / (w * ${fl(fuji[0])} * uMt));
+    if (u > 0. && u < 1.) f = tx(uFujiT, uSy.z, u, qq, 1. / (w * uMt), 1. / (w * ${fl(fuji[0])} * uMt));
     hid = max(hid, f.a * fj);
   }
   vec3 c = sky(p, hid);
@@ -354,7 +352,7 @@ vec3 back(vec2 p) {
   if (f.a > .003) c = mix(c, land(c, f, p, qq, FC), fj);
   ${veil ? 'if (fj > .003) c = mix(c, veil(c, p, 1), fj);' : ''}
   q = (y + .008) / ${fl(near[0])};
-  s = tx(uHillT, uScr.y * ${fl(turns(1.744, near))} - r.x / ${fl(near[1])}, q, 1. / (${fl(near[1])} * uMt), 1. / (${fl(near[0])} * uMt));
+  s = tx(uHillT, uSy.y, uScr.y * ${fl(turns(1.744, near))} - r.x / ${fl(near[1])}, q, 1. / (${fl(near[1])} * uMt), 1. / (${fl(near[0])} * uMt));
   if (s.a > .003) c = slope(c, s, p, q, floor(FC + vec2(uScr.y * ${fl((turns(1.744, near) * near[1]).toFixed(4))} / uPix.x, 0.)));
   return ${veil ? 'veil(c, p, 2)' : 'c'};
 }

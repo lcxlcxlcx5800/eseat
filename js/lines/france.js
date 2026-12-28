@@ -19,11 +19,13 @@ uniform float uCam, uCl, uStar, uWet, uEl, uLf, uMt;
 uniform vec3 uScr, uBay;
 uniform vec4 uMo, uSu, uFu, uSn;
 uniform vec2 uBx;
-uniform sampler2D uFarT, uHillT, uFujiT, uBio;
+uniform sampler2D uBio;
+uniform sampler2DArray uFarT, uHillT, uFujiT;
+uniform vec3 uSy; // 三张各自的画占了几成高
 vec2 PX, PY;
-vec4 tx(sampler2D t, float u, float q, float su, float sq) {
+vec4 tx(sampler2DArray t, float y, float u, float q, float su, float sq) {
   if (q <= .002 || q >= .998) return vec4(0.);
-  vec4 s = textureGrad(t, vec2(u, 1. - q), PX * vec2(su, sq), PY * vec2(su, sq));
+  vec4 s = pair(t, vec2(u, (1. - q) * y), 0., PX * vec2(su, sq * y), PY * vec2(su, sq * y));
   s.rgb /= max(s.a, 1e-3);
   return s;
 }
@@ -132,10 +134,10 @@ vec3 mount(vec4 s, float hz, float q, vec3 a, vec3 b, vec3 c) {
   k = mix(k, kE1, step(.86, r) * .22 * m);
   return mix(k, cF, hz * smoothstep(.75, -.1, q));
 }
-vec4 pull(sampler2D t, float u, float q, float su, float sq, out vec2 g) { // 取一层山，顺便算坡度
-  vec4 s = tx(t, u, q, su, sq);
+vec4 pull(sampler2DArray t, float y, float u, float q, float su, float sq, out vec2 g) { // 取一层山，顺便算坡度
+  vec4 s = tx(t, y, u, q, su, sq);
   g = vec2(0.);
-  if (s.a > .003) g = vec2(tx(t, u + PX.x * su, q, su, sq).r - s.r, tx(t, u, q + PY.y * sq, su, sq).r - s.r) * .9;
+  if (s.a > .003) g = vec2(tx(t, y, u + PX.x * su, q, su, sq).r - s.r, tx(t, y, u, q + PY.y * sq, su, sq).r - s.r) * .9;
   return s;
 }
 vec3 back(vec2 p, out vec2 g) {
@@ -143,7 +145,7 @@ vec3 back(vec2 p, out vec2 g) {
   float y = r.y, fj = uFu.y;
   vec3 c = sky(p, g);
   float q = (y + .004) / .230;
-  vec4 s = pull(uFarT, uScr.x * 1.0026 - r.x / 1.9, q, 1. / (1.9 * uMt), 1. / (.230 * uMt), gg);
+  vec4 s = pull(uFarT, uSy.x, uScr.x * 1.0026 - r.x / 1.9, q, 1. / (1.9 * uMt), 1. / (.230 * uMt), gg);
   gg.x = -gg.x;
   if (s.a > .003) {
     vec3 k = mount(s, .50, q, kJ0, kJ1, kJ2);
@@ -152,12 +154,12 @@ vec3 back(vec2 p, out vec2 g) {
   if (fj > .003) {
     float w = 1.06 * uFu.z, u = (p.x - uFu.x) / (w * uMt) + .5, qq = (y + .004) / (w * .3516);
     if (u > 0. && u < 1.) {
-      vec4 f = pull(uFujiT, u, qq, 1. / (w * uMt), 1. / (w * .3516 * uMt), gg);
+      vec4 f = pull(uFujiT, uSy.z, u, qq, 1. / (w * uMt), 1. / (w * .3516 * uMt), gg);
       if (f.a > .003) c = mix(c, mount(f, .26, qq, kJ0, kJ1, kJ2), f.a * fj), g = mix(g, gg, f.a * fj);
     }
   }
   q = (y + .008) / .110;
-  s = pull(uHillT, uScr.y * 1.0259 - r.x / 1.7, q, 1. / (1.7 * uMt), 1. / (.110 * uMt), gg);
+  s = pull(uHillT, uSy.y, uScr.y * 1.0259 - r.x / 1.7, q, 1. / (1.7 * uMt), 1. / (.110 * uMt), gg);
   gg.x = -gg.x;
   if (s.a > .003) c = mix(c, mount(s, .26, q, kQ0, kQ1, kQ2), s.a), g = mix(g, gg, s.a);
   return c;
@@ -428,7 +430,7 @@ export default {
   route: '普罗旺斯',
   art: '厚油彩',
   base: 'art/france/',
-  view: { hz: 0.3 },
+  view: { hz: 0.3, span: [1.9, 1.7, 1.06] },
   map,
   palette,
   sign,
