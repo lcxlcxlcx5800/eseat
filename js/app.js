@@ -63,6 +63,7 @@ const set = {
   form: store.get('form', 'pane'), // 放在哪儿：车窗、名签、桌面
   line: store.get('line', 'fuji'), // 走哪条线
   tour: store.get('tour', false), // 每天换一国
+  season: store.get('season', null), // 窗外留在哪个季节（从零数的月份）；没留就跟着日子走
   rackX: store.get('rackX', 0.72), // 名签架挂在屏幕横向的什么位置
   tuck: store.get('tuck', false), // 没事时连流苏也收起来
   every: store.get('every', false), // 桌面形式：每块屏幕都画
@@ -74,11 +75,11 @@ const put = (k, v) => {
 };
 
 // ── 时间和天气 ──
-const W = { tod: null, mon: null },
+const W = { tod: null, mon: set.season },
   clock = () => {
     const d = new Date();
     if (W.mon !== null) {
-      d.setDate(15);
+      d.setDate(mode === 'app' ? Math.min(d.getDate(), 28) : 15); // 网页上每天看到的都一样；装好的那份，天气还是一天一个样
       d.setMonth(W.mon);
     }
     if (W.tod !== null) d.setHours(Math.floor(W.tod / 60), W.tod % 60, 0, 0);
@@ -394,6 +395,7 @@ function attire() {
 function label() {
   web.fold?.(here);
   web.ten?.(here);
+  web.year?.(here);
   for (const [k, t] of scenic()) {
     const b = $(`#ten [data-k='${k}']`);
     if (b) b.textContent = t;
@@ -1319,7 +1321,17 @@ const DO = {
     put('tour', on);
     await travel();
   },
+  season: (mon) => {
+    put('season', mon);
+    stay(mon);
+    N?.bus({ season: mon });
+  },
 };
+// 窗外留在哪个季节
+function stay(mon) {
+  W.mon = mon ?? null;
+  sky(true);
+}
 async function act(k, v) {
   await DO[k]?.(v);
   trayK = '';
@@ -1334,6 +1346,14 @@ const flag = (label, k, on = set[k]) => chk(label, on, () => act(k, !on)),
     click: () => act(k, v),
     ...more,
   });
+// 季节：跟着日子走，或者留在哪一季
+const YEAR = [
+  ['跟着日子走', null],
+  ['春', 3],
+  ['夏', 6],
+  ['秋', 9],
+  ['冬', 0],
+];
 // 菜单里的几组，各处拼着用
 const LIST = {
   cars: (n = 10) =>
@@ -1375,6 +1395,7 @@ const LIST = {
     ...LINES.map((l) => pickOne(`${l.name}　${l.route}`, 'line', l.id, l.id === here)),
     sep,
     flag('每天换一国', 'tour'),
+    { label: '季节', submenu: YEAR.map(([label, mon]) => pickOne(label, 'season', mon, set.season === mon)) },
   ],
   screens: () =>
     form !== 'pane' && (desk?.scr?.length || 0) > 1
@@ -1657,8 +1678,8 @@ function dial() {
 }
 // 十个词跟着线路换：日本是归帆、花火，中国是江渡、鱼灯
 const scenic = () => TEN.map((x) => (kit().words?.ten?.[x[0]] ? [x[0], ...kit().words.ten[x[0]]] : x));
-function caption(k) {
-  const t = scenic().find((x) => x[0] === k),
+function caption(k, own) {
+  const t = own ? [0, 0, 0, own] : scenic().find((x) => x[0] === k),
     c = $('#cap');
   for (const b of $('#ten').children) b.classList.toggle('lit', b.dataset.k === k);
   c.classList.add('off');
@@ -1723,7 +1744,15 @@ function web() {
         web.ten(here);
       })
       .catch((e) => console.warn(e));
-  async function visit(k, id, [mon, tod]) {
+  // 横着一年，竖着一天：点哪一格，就去那条线的那个季节、那个时辰
+  if (!web.year)
+    import('./lines/year.js')
+      .then(({ year }) => {
+        web.year = year($('#year'), { go: (id, when, say) => visit('', id, when, say) });
+        web.year(here);
+      })
+      .catch((e) => console.warn(e));
+  async function visit(k, id, [mon, tod], say) {
     const me = (visit.k = Symbol());
     demo.auto = false;
     W.mon = mon;
@@ -1738,7 +1767,11 @@ function web() {
       if (here !== id) return;
       await wait(still ? 300 : 3600); // 先看清“下一站”，出了隧道再说
     }
-    if (visit.k === me) demo.press(k);
+    if (visit.k !== me) return;
+    if (k) return demo.press(k);
+    demo.do('fuji');
+    if (scene?.fujiX < 0.3) scene.fujiX = 0.34; // 那座山就在当中慢慢显出来，和画上一样
+    caption('', say);
   }
   $('#tod').oninput = (e) => {
     W.tod = +e.target.value;
@@ -1841,6 +1874,7 @@ async function print(t) {
     s = con._need(t, run.length)[0] || (run.includes(con.cur) ? con.cur : run[0]) || con._need(t, 0)[0] || null,
     k = JSON.stringify([
       here,
+      set.season,
       s?.sid,
       s?.since,
       L.map((x) => [x.title, x.state]),
@@ -1854,6 +1888,7 @@ async function print(t) {
   const list = L.filter((x) => x !== s).slice(0, 7);
   N.press({
     line: here,
+    season: set.season,
     s: s?.pack() || null,
     list: list.map((x) => x.pack()),
     idle: today().k ? idle().slice(1) : idle(),
@@ -1901,8 +1936,9 @@ async function pressroom() {
       await scene?.loading;
     }
     if (turn || cold) await set3();
-    if (turn) off = false;
-    sky(true);
+    if (turn || (o.season ?? null) !== W.mon) off = false;
+    stay(o.season);
+    await scene?.loading; // 换了季节，树要重印
     const L = o.list.map((o) => Session.unpack(o)),
       s = o.s && Session.unpack(o.s);
     con3.sessions = s ? [s, ...L] : L;
@@ -2067,6 +2103,7 @@ async function wall() {
       sick.delete(m.line);
       travel();
     }
+    if ('season' in m) stay(m.season);
     if (m.look && by(m.look)) con.look(by(m.look));
     for (const id of m.gone || []) by(id)?.gone();
     if (m.seen && by(m.seen)) con.seen(by(m.seen));

@@ -117,6 +117,14 @@
         height: 25px;
         color: var(--dim);
       }
+      #seasons {
+        margin-left: auto;
+        margin-right: 26px;
+      }
+      #seasons button {
+        min-width: 24px;
+        padding: 0 6px;
+      }
       /* 七曲屏风：点哪一曲，窗外就走哪条线 */
       #fold {
         --ph: 178px;
@@ -324,6 +332,13 @@
   <body>
     <header>
       <h1>走哪条线</h1>
+      <p class="row" id="seasons" role="group" aria-label="季节">
+        <span>季节</span
+        ><span class="seg"
+          ><button data-m="">跟着日子</button><button data-m="3">春</button><button data-m="6">夏</button
+          ><button data-m="9">秋</button><button data-m="0">冬</button></span
+        >
+      </p>
       <button class="row" role="switch" data-k="tour">每天换一国</button>
     </header>
     <div id="fold"></div>
@@ -455,6 +470,7 @@
         }
         for (const b of all('[data-f]')) b.setAttribute('aria-pressed', b.dataset.f === s.form);
         for (const b of all('[data-size]')) b.setAttribute('aria-pressed', Math.abs(b.dataset.size - s.size) < 0.01);
+        for (const b of all('[data-m]')) b.setAttribute('aria-pressed', b.dataset.m === String(s.season ?? ''));
         for (const b of all('[data-k]')) b.setAttribute('aria-checked', !!s[b.dataset.k]);
         $('#hot').textContent = s.form === 'pane' ? '收起、唤出' : '展开最该看的一幅';
         $('#ver').textContent = s.app ? `E席　${s.app}` : '';
@@ -462,8 +478,9 @@
       document.addEventListener('click', (e) => {
         const b = e.target.closest('button');
         if (!b) return;
-        const { f, k, size, at, u } = b.dataset;
+        const { f, k, m, size, at, u } = b.dataset;
         if (f && f !== S.form) say('form', f);
+        if (m !== undefined) say('season', m === '' ? null : +m);
         if (size) say('size', +size);
         if (at) say('park', at);
         if (u) N.open('https://github.com/lcxlcxlcx5800/eseat' + u);

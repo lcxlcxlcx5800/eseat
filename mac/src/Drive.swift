@@ -5,6 +5,7 @@
 
   @MainActor final class Drive: NSObject {
     static let me = Drive()
+    static let seen = NSHashTable<Page>.weakObjects() // 开过的窗。关掉的该自己走掉，还在的就是漏了
     let dir = ProcessInfo.processInfo.environment["ESEAT_DRIVE"] ?? "/tmp/eseat-drive"
     var n = 0
     static func start() {
@@ -73,6 +74,7 @@
             "menu": titles(App.me.item?.menu), "front": NSWorkspace.shared.frontmostApplication?.localizedName ?? "",
             "bar": titles(NSApp.mainMenu), "dock": titles(Bar.me.short()), "badge": NSApp.dockTile.badgeLabel ?? "",
             "regular": NSApp.activationPolicy() == .regular, "set": Bar.me.set.map { Geo.out($0.win.frame) } ?? NSNull(),
+            "alive": Self.seen.allObjects.map(\.role).sorted(),
           ] as [String: Any])
       case "pick", "bar", "dock":
         let k = o["op"] as? String

@@ -113,6 +113,7 @@ final class Page: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDelegat
     win.backgroundColor = role == "set" ? NSColor(name: nil) { $0.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
       ? NSColor(red: 0.055, green: 0.09, blue: 0.18, alpha: 1) : NSColor(red: 0.95, green: 0.915, blue: 0.83, alpha: 1) } : .clear
     #if DRIVE // 有的虚拟机不把网页画到屏幕上，窗口全透明，点击就漏过去了；垫一层几乎看不见的底
+      Drive.seen.add(self)
       if ProcessInfo.processInfo.environment["ESEAT_BLANK"] == "1" {
         win.backgroundColor = NSColor(white: 0, alpha: 0.03)
       }

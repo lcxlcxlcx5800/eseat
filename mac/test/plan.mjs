@@ -32,6 +32,12 @@ export default async (E) => {
       await shot(name);
     },
     form = () => js(`return eseat.form`),
+    // 关掉的窗该真的走掉，不留在内存里
+    left = async (want, what) => {
+      let v;
+      for (let i = 0; i < 40; i++, await sleep(400)) if ((v = (await state()).alive.join()) === want) break;
+      ok(v === want, `${what}：${v}`);
+    },
     // 一张签在窗口里的什么地方：中心、宽、露出来多高
     tag = async (t) =>
       JSON.parse(
@@ -216,6 +222,7 @@ export default async (E) => {
     hand('key', 13, 'cmd');
     await sleep(900);
     ok(!(await state()).set && main(await state()).shown, '⌘W关掉设置，车窗还在');
+    await left('main', '设置关掉，它那一页也走了');
     // 不要程序坞图标，和从前一样
     await js(`const D = await claude.use('desktop'); return await D.native.dock(false)`);
     await sleep(900);
@@ -262,6 +269,23 @@ export default async (E) => {
     hand('click', s.set.x + x, s.set.y + y);
     ok((await at('china')) === 'china', '点屏风的第二曲，窗外是中国');
     await soon('屏风跟着换到中国', `${sealed} === 'china'`, 'set');
+    // 季节：留在秋天
+    const [u, v] = JSON.parse(
+      await js(
+        `const b = document.querySelector('#seasons [data-m="9"]').getBoundingClientRect(); return JSON.stringify([b.x + b.width / 2, b.y + b.height / 2])`,
+        'set',
+      ),
+    );
+    hand('click', s.set.x + u, s.set.y + v);
+    await soon(
+      '在设置里点秋，窗外就是秋天',
+      `return eseat.set.season === 9 && (${blank} || eseat.scene.season === 'autumn')`,
+    );
+    await soon(
+      '设置里圈着秋',
+      `return document.querySelector('#seasons [aria-pressed=true]').textContent === '秋'`,
+      'set',
+    );
     await mirror();
     await look('02j-设置，中国', 5200);
     hand('key', 13, 'cmd');
@@ -273,6 +297,7 @@ export default async (E) => {
       await sleep(1800);
       await woke('wall');
       ok((await at('china', 'wall')) === 'china', '桌面上也是中国');
+      ok((await js(`return eseat.scene.season`, 'wall')) === 'autumn', '桌面上也是秋天');
       await next.tell('away', 2500);
       await look('02k-桌面，中国', 2500);
       sh('open -g eseat://line/swiss');
@@ -285,10 +310,17 @@ export default async (E) => {
         await look('02m-桌面，瑞士的立轴', 1800);
         await away();
       }
+      log('选', await bar('走哪条线/季节/春'));
+      await soon('从菜单换到春天，桌面跟着换', `return eseat.scene.season === 'spring'`, 'wall');
+      await mirror('wall');
+      await look('02m2-桌面，瑞士的春天', 2600);
       await next.tell('back', 1500);
       log('选', await bar('放在哪儿/车窗'));
       await sleep(1500);
+      await left('main', '换回车窗，桌面那一页也走了');
     }
+    log('选', await bar('走哪条线/季节/跟着日子走'));
+    await soon('季节又跟着日子走', `return eseat.set.season === null`);
     // 关掉再开，还在原来那条线上
     sh('open -g eseat://line/portugal');
     ok((await at('portugal')) === 'portugal', '从链接换到葡萄牙');

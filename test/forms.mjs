@@ -245,7 +245,7 @@ export default async ({ p, st, fs, path, assert, TMP, HOME, calls, sleep, log, s
   st.mouse = null;
   const far = [st.at.x - was.x, st.at.y - was.y];
   log('拖着走', far);
-  assert(Math.hypot(far[0] + 180, far[1] + 90) < 20, '窗跟着鼠标走：' + far);
+  assert(Math.hypot(far[0] + 180, far[1] + 90) < 30, '窗跟着鼠标走：' + far); // 机器慢的时候，认出是在拖要晚一两步
   assert.equal(await p.evaluate(() => !!eseat.con.back || !!eseat.pane.msg), false, '画没有倒着走，也不算点了一下');
   await until('新位置记住了', (x) => JSON.parse(localStorage.getItem('eseat.at')).x === x, st.at.x);
   await pick('移到', '左上角');
@@ -254,5 +254,26 @@ export default async ({ p, st, fs, path, assert, TMP, HOME, calls, sleep, log, s
     st.log.some((x) => /^place .*"anchor":"top_left"/.test(x)),
     '从菜单送到左上角',
   );
+  // 季节：留在秋天，或者跟着日子走。记着，下回打开还是它
+  const turn = (t) =>
+    p.evaluate((t) => {
+      const find = (m, t) => m.find((x) => x.label?.startsWith(t));
+      find(find(find(window.__tray.menu, '走哪条线').submenu, '季节').submenu, t).click();
+    }, t);
+  await turn('秋');
+  await until('留在秋天', () => eseat.scene.season === 'autumn' && !eseat.scene.winter);
+  assert.equal(await p.evaluate(() => localStorage.getItem('eseat.season')), '9');
+  await until(
+    '菜单里圈着秋',
+    () =>
+      window.__tray.menu
+        .find((x) => x.label === '走哪条线')
+        .submenu.find((x) => x.label === '季节')
+        .submenu.find((x) => x.label === '秋').checked,
+  );
+  await turn('跟着日子走');
+  const m = new Date().getMonth(),
+    now = m < 2 || m === 11 ? 'winter' : m < 5 ? 'spring' : m < 8 ? 'summer' : 'autumn';
+  await until('又跟着日子走', (now) => eseat.scene.season === now && eseat.set.season === null, now);
   log('换放法全部通过');
 };

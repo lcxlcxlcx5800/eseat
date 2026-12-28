@@ -1881,7 +1881,8 @@
           margin-top: 30px;
           font-size: 16px;
         }
-        .lines {
+        .lines,
+        .nian {
           padding-top: clamp(20px, 4vh, 44px);
           padding-bottom: clamp(20px, 3vh, 36px);
         }
@@ -1949,7 +1950,7 @@
           background: linear-gradient(#f6ebcd, #e6d1a0);
         }
         /* 整页都是窗外时，字写在一张垫好的纸上 */
-        html[data-form='desk'] :is(.intro, .lines, .forms, .views, .hands, .end) {
+        html[data-form='desk'] :is(.intro, .lines, .nian, .forms, .views, .hands, .end) {
           background: color-mix(in srgb, var(--room) 94%, transparent);
           box-shadow:
             1px 0 0 var(--line),
@@ -2073,6 +2074,12 @@
         <p class="lead">七条线，七种当地的画法。点一曲屏风，车钻进隧道，出来就是另一个国家。</p>
         <div id="fold"></div>
         <p class="lead" id="route" aria-live="polite"></p>
+      </section>
+
+      <section class="web nian">
+        <h2 class="yun">四季</h2>
+        <p class="lead">横着走是一年，竖着走是一天。一条线一扇长窗，四格是同一处的春夏秋冬，同一座山从夏天横到秋天。</p>
+        <div id="year"></div>
       </section>
 
       <section class="web forms">

@@ -98,6 +98,25 @@ assert(
   '怎么用那几条不只说日本',
 );
 console.log('十景');
+// 横着一年，竖着一天：二十八格，每格一条线的一个季节；点一下就过去
+await p.waitForFunction(() => document.querySelectorAll('#year button').length === 28);
+await p.evaluate(() => (document.querySelector('#year img').loading = 'eager'));
+await p.waitForFunction(() => document.querySelector('#year img').naturalWidth);
+const cell = (id, m) => p.locator(`#year button[data-line=${id}][data-m="${m}"]`),
+  [box, all] = [await cell('usa', 0).boundingBox(), await p.locator('#year img').boundingBox()];
+assert(
+  Math.abs(box.x + box.width - all.x - all.width) < 2 && Math.abs(box.y + box.height - all.y - all.height) < 2,
+  '最后一格盖在右下角',
+);
+await cell('swiss', 9).hover();
+assert.match(await p.locator('#year figcaption').textContent(), /瑞士·秋天的正午.*落叶松/);
+await cell('swiss', 9).click();
+await p.waitForFunction("eseat.here === 'swiss' && eseat.scene.season === 'autumn' && eseat.scene.fujiOn", null, {
+  timeout: 30000,
+});
+await p.waitForFunction(() => /落叶松/.test(document.querySelector('#cap').textContent));
+assert.equal(await p.evaluate(() => document.querySelector('#seasons [aria-pressed=true]').textContent), '秋');
+console.log('四季');
 await p.context().close();
 // 手机
 p = await open(
