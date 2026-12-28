@@ -326,6 +326,8 @@ export default async (E) => {
       await sleep(1500);
       await left('main', '换回车窗，桌面那一页也走了');
     }
+    sh('open -g eseat://season/summer');
+    await soon('从链接换到夏天', `return eseat.set.season === 6`);
     log('选', await bar('走哪条线/季节/跟着日子走'));
     await soon('季节又跟着日子走', `return eseat.set.season === null`);
     // 关掉再开，还在原来那条线上

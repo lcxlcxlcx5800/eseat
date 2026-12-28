@@ -1349,12 +1349,13 @@ const flag = (label, k, on = set[k]) => chk(label, on, () => act(k, !on)),
   });
 // 季节：跟着日子走，或者留在哪一季
 const YEAR = [
-  ['跟着日子走', null],
-  ['春', 3],
-  ['夏', 6],
-  ['秋', 9],
-  ['冬', 0],
-];
+    ['跟着日子走', null],
+    ['春', 3],
+    ['夏', 6],
+    ['秋', 9],
+    ['冬', 0],
+  ],
+  TURN = { auto: null, spring: 3, summer: 6, autumn: 9, winter: 0 }; // 链接里怎么叫
 // 菜单里的几组，各处拼着用
 const LIST = {
   cars: (n = 10) =>
@@ -1986,7 +1987,7 @@ function alone() {
     if (m.ask === 'state') N.bus({ state: state() });
     if (m.do) act(...m.do);
   });
-  // eseat://session/会话号，eseat://shade/down，eseat://line/norway；小组件、通知和快捷指令从这里进来
+  // eseat://session/会话号，eseat://shade/down，eseat://line/norway，eseat://season/spring；小组件、通知和快捷指令从这里进来
   const go = (id) => {
     if (!riding || scan) return void (alone.want = id); // 刚被叫起来，日志还没读完
     const s = con.sessions.find((s) => s.sid === id);
@@ -2002,6 +2003,7 @@ function alone() {
   N.hear('open', (what, id) => {
     if (what === 'shade') draw(id === 'down' ? 1 : id === 'up' ? 0 : dnd() ? 0 : 1);
     if (what === 'line' && LINES.some((l) => l.id === id)) act('line', id);
+    if (what === 'season' && id in TURN) act('season', TURN[id]);
     if (what !== 'session') return;
     go(id);
   });

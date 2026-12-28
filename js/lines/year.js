@@ -70,7 +70,7 @@ const CSS = `
 .year figure { margin: 0; }
 .year .sheet { position: relative; margin: 62px 0 0 34px; }
 .year img { display: block; width: 100%; height: auto; }
-.year .sheet i { position: absolute; font: 400 21px/1.2 var(--zi); letter-spacing: 0; color: var(--soft); transition: color .3s; }
+.year .sheet i { position: absolute; white-space: nowrap; font: 400 21px/1.2 var(--zi); letter-spacing: 0; color: var(--soft); transition: color .3s; }
 .year .sheet .m { top: -35px; translate: -50%; }
 .year .sheet .t { right: calc(100% + 11px); writing-mode: vertical-rl; letter-spacing: .12em; translate: 0 -50%; }
 .year .sheet i.on { color: var(--hot); }
