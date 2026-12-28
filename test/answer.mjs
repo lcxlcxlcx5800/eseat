@@ -171,6 +171,28 @@ export default async ({ p, st, fs, path, assert, TMP, HOME, sleep, log, shot }) 
     '收起来以后，朱笔那一层还掉了',
   );
   log('圈了一条');
+  // 机器忙，一秒只画得出四五帧：圈还没合上，就先不寄
+  use('q2b', 'AskUserQuestion', Q);
+  h = call('AskUserQuestion', Q);
+  await until('信到了', `!!${S}.box`);
+  await open();
+  await p.evaluate(() => {
+    const raf = requestAnimationFrame,
+      K = eseat.hang.pick,
+      send = K.send;
+    window.requestAnimationFrame = (f) => setTimeout(() => f(performance.now()), 220);
+    K.send = (...a) => {
+      window.rings = K.ink.marks.map((m) => [m.on, m.p]);
+      window.requestAnimationFrame = raf;
+      K.send = send;
+      return send(...a);
+    };
+  });
+  await press('#zhou .tiao >> nth=0');
+  await till('钩子收到了', () => h.done);
+  assert.deepEqual(await p.evaluate(() => window.rings[0]), [true, 1], '圈合上了才寄');
+  await shut();
+  got('q2b');
   // 三、要批准的命令：没看到底，盖不下去
   const B = {
     command: Array.from({ length: 40 }, (_, i) => `step ${i + 1} --a-very-long-flag=${i}`).join(' &&\n'),

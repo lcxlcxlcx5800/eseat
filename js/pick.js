@@ -177,7 +177,8 @@ export class Pick {
       if (on) this.due = setTimeout(() => this.join?.(), 520);
       return;
     }
-    if (on && !sheet.q.multi) this.due = setTimeout(() => this.next(), WAIT);
+    const go = () => (this.ink.wet ? (this.due = setTimeout(go, 50)) : this.next());
+    if (on && !sheet.q.multi) this.due = setTimeout(go, WAIT);
     this.say?.();
   }
   // 数字键直接圈；上下键挪笔尖，回车圈上

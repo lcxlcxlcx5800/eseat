@@ -40,10 +40,15 @@ export class Ink {
   // 圈着的是哪几条。now：不用一笔一笔画，直接摆上
   press(S, now) {
     this.marks.forEach((m, i) => {
+      if (S.has(i) && !m.on) m.at = T();
       m.on = S.has(i);
       if (now) Object.assign(m, { p: m.on ? 1 : 0, d: 1 });
     });
     this.go();
+  }
+  // 圈还没画完。机器忙的时候画得慢，寄之前等它合上；真画不动了，也只等三秒
+  get wet() {
+    return this.marks.some((m) => m.on && m.p < 1 && T() - m.at < 3000);
   }
   // 笔尖停在第几条上，-1是提起来
   over(j) {

@@ -352,7 +352,8 @@ export class Pane {
     if (z.way === 'there') return false; // 这一问只能过去选
     if (j === sheet.q.opts.length) return (this._next(), true);
     if (j > sheet.q.opts.length) return false;
-    const on = sheet.tap(j);
+    const on = sheet.tap(j),
+      go = () => (this.ink.wet ? (z.due = setTimeout(go, 50)) : this._next());
     this.ink.press(sheet.set);
     if (on && z.way === 'join')
       z.due = setTimeout(() => {
@@ -360,7 +361,7 @@ export class Pane {
         z.up = false;
         this.tk = 0;
       }, 560);
-    else if (on && !sheet.q.multi) z.due = setTimeout(() => this._next(), 820);
+    else if (on && !sheet.q.multi) z.due = setTimeout(go, 820);
     return true;
   }
   async _next() {
