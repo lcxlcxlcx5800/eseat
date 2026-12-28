@@ -13,6 +13,7 @@ import { Hang, ART, BOX } from './hang.js';
 import { Tags } from './tags.js';
 import { Press } from './press.js';
 import { Halo } from './halo.js';
+import { Strain } from './strain.js';
 import { Desk, PANE, store, trayIcon, dockIcon } from './desk.js';
 import { absent, totals, Session } from './sessions.js';
 import { cq, cn, how, say } from './words.js';
@@ -415,7 +416,8 @@ function rest() {
   p._paint(0, { id: '帘子', title: '请勿打扰', kind: '', state: 'nap' });
   root.style.setProperty('--rest', `url(${p.c.toDataURL()})`);
 }
-let q = 1;
+const strain = new Strain();
+let px = devicePixelRatio;
 const EDGE = 34,
   hq = /[?&]hq/.test(location.search);
 function fit() {
@@ -442,7 +444,7 @@ function fit() {
   }
   const W0 = glass.clientWidth,
     H0 = glass.clientHeight,
-    dpr = Math.min(devicePixelRatio || 1, 2) * q;
+    dpr = Math.min(devicePixelRatio || 1, 2) * strain.q;
   con.scale = pane.k;
   if (form === 'pane' && !scroll.on) halo.size(W0, H0, W0 / PANE.w, shell ? Desk.PAD : (46 * W0) / PANE.w);
   if (!scene) return;
@@ -457,8 +459,6 @@ let asleep = 0,
   shade = 0,
   hover = false,
   last = 0,
-  slow = 0,
-  n = 0,
   bat = null,
   gk = 0;
 try {
@@ -496,6 +496,7 @@ function frame(t) {
     return;
   }
   requestAnimationFrame(frame);
+  strain.tick(t);
   if (parked) wake();
   if (asleep) {
     const g = t - asleep;
@@ -505,12 +506,13 @@ function frame(t) {
       if (form === 'pane') pane.greet(300);
     }
   }
-  const rest = scene && scene.mode === 'stop' && !pane.on && !pane.writing;
-  if (
-    last &&
-    t - last < (WALL ? pace() : hover || pane.writing || mode === 'web' ? 12 : (bat && !bat.charging) || rest ? 39 : 30)
-  )
-    return;
+  const rest = scene && scene.mode === 'stop' && !pane.on && !pane.writing,
+    due = WALL ? pace() : hover || pane.writing || mode === 'web' ? 12 : (bat && !bat.charging) || rest ? 39 : 30;
+  if (last && t - last < due) return;
+  if (px !== devicePixelRatio) {
+    px = devicePixelRatio; // 拖到另一块屏幕上，点的粗细变了，重新量一遍
+    fit();
+  }
   const gap = last ? t - last : 16;
   last = t;
   const dt = Math.min(0.1, gap / 1000),
@@ -537,17 +539,10 @@ function frame(t) {
     scene2.step(dt);
     scene2.render();
   }
-  if (gap < 400) {
-    slow += gap;
-    if (++n === 50) {
-      const a = slow / n;
-      if (a > 52 && Math.min(devicePixelRatio || 1, 2) * q * 0.75 > 0.99 && !hq) {
-        q *= 0.75;
-        fit();
-      }
-      n = slow = 0;
-    }
-  } // 机器吃力就降一点清晰度，但不低于屏幕本来的，不然字会糊
+  if (!hq && strain.frame(gap, due, Math.min(devicePixelRatio || 1, 2))) {
+    fit();
+    scene.render(); // 画布换了大小就空了，马上补一张，不闪
+  }
 }
 
 // ── 声音 ──（车厢声只有凑近了才听得清）

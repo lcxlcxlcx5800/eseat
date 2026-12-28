@@ -1,6 +1,43 @@
 // 歇着再醒：没人看的时候显卡里不留东西，再看的时候画得和原来一样；来回多少趟都不越攒越多
 import assert from 'assert';
 import { browser, URL_ } from './env.mjs';
+import { Strain } from '../js/strain.js';
+
+// 什么时候降清晰度。hz：屏幕多快；due：打算隔多久画一张；cost：画一张实际要多久；sec：开多少秒
+const drive = (hz, due, cost, sec, s = new Strain(), px = 2) => {
+  let t = s.at ?? 0,
+    last = 0,
+    busy = 0;
+  for (const end = t + sec * 1e3; t < end;) {
+    t += 1000 / hz;
+    if (t < busy) continue;
+    s.tick(t);
+    if (last && t - last < due) continue;
+    s.frame(last ? t - last : 16, due, px);
+    last = t;
+    busy = t + cost(t);
+  }
+  return s.q;
+};
+for (const [what, ...a] of [
+  ['停在站里，每两秒卡一下', 60, 39, (t) => (t % 2000 < 40 ? 200 : 3), 300],
+  ['低电量，屏幕一秒三十回', 30, 39, () => 3, 300],
+  ['桌面只露一条边，本来就慢慢画', 60, 78, () => 3, 300],
+  ['桌面用电池', 120, 117, () => 3, 300],
+])
+  assert.equal(drive(...a), 1, `${what}，不该降清晰度`);
+const tired = new Strain();
+assert(drive(60, 30, () => 80, 60, tired) < 0.6, '真走不动了，该降');
+assert.equal(
+  drive(60, 30, () => 80, 60, new Strain(), 1),
+  1,
+  '一倍的屏幕不能再降',
+);
+assert.equal(
+  drive(60, 30, () => 3, 200, tired),
+  1,
+  '缓过来了，该还原',
+);
 
 const b = await browser(),
   bad = [],
@@ -90,6 +127,16 @@ assert.deepEqual(
   '照片没撤，或者多了一块画布',
 );
 await seen('来回十几趟');
+assert.deepEqual(
+  await p.evaluate(() => {
+    const e = window.eseat,
+      s = e.scene;
+    e.fit();
+    return [s.W / document.querySelector('#glass').clientWidth, s.plate.d >= s._want.d];
+  }),
+  [await p.evaluate(() => Math.min(devicePixelRatio, 2)), true],
+  '醒来以后画得没有原来细',
+);
 console.log('歇醒', n0);
 
 // 帘子拉着的时候换了线、换了季节，拉开就是新的
