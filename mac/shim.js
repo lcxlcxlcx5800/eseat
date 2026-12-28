@@ -88,6 +88,7 @@
     pick: (id) => fns.get(id)?.({}),
     mouse: ghost,
     bus: (m) => hear.bus?.(m),
+    print: (o) => hear.print?.(o), // 印小组件的那扇：等印完了才回话
     cover: (o) => hear.cover?.(o),
     screens: () => hear.screens?.(),
     open: (...a) => (hear.open ? hear.open(...a) : (early = a)),

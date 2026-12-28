@@ -13,8 +13,8 @@ stamp() { stat -f %m "$PICS/now.json" 2>/dev/null; }
 # 等到now.json换了一份：等几次，每次几秒
 fresh() {
   local was="$1" i
-  for i in $(seq 1 "$2"); do [ "$(stamp)" != "$was" ] && break; sleep "$3"; done
-  echo "等了$((i * $3))秒"
+  for i in $(seq 1 "$2"); do [ "$(stamp)" != "$was" ] && echo "等了$((i * $3))秒" && return; sleep "$3"; done
+  echo "✗ 等了$((i * $3))秒，没等到"
 }
 
 echo "── 装上"

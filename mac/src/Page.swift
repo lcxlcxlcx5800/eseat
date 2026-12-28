@@ -86,6 +86,9 @@ final class Page: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDelegat
     c.preferences.isElementFullscreenEnabled = false
     c.mediaTypesRequiringUserActionForPlayback = []
     c.suppressesIncrementalRendering = false
+    if role == "press", #available(macOS 14.0, *) { // 从来不上屏幕的网页，系统会叫它睡着，画就印到一半
+      c.preferences.inactiveSchedulingPolicy = .none
+    }
     web = Glass(frame: NSRect(origin: .zero, size: frame.size), configuration: c)
     if role == "press" { // 看不见，也不进窗口列表
       win = NSWindow(contentRect: frame, styleMask: [.borderless], backing: .buffered, defer: true)

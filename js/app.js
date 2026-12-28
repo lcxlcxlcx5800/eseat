@@ -269,6 +269,7 @@ function wake() {
   Promise.resolve(scene.loading).then(() => setTimeout(gone, 1300));
 }
 setInterval(() => {
+  if (PRESS) return; // 印小组件的那扇，印完自己会歇
   if (!idleView()) offAt = 0;
   else if (!parked) {
     offAt ||= Date.now();
@@ -1958,9 +1959,7 @@ async function pressroom() {
     park(); // 印完就把版放掉，下一单来了再印
   };
   let line3 = Promise.resolve(); // 一单一单地印，不插队
-  N.hear('bus', (m) => {
-    if (m.press) line3 = line3.then(() => job(m.press)).catch((e) => console.warn(e));
-  });
+  N.hear('print', (o) => (line3 = line3.then(() => job(o)).catch((e) => console.warn(e))));
   N.press('ready');
 }
 

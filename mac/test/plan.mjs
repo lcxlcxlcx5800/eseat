@@ -22,6 +22,8 @@ export default async (E) => {
       out,
       next,
       again,
+      fs,
+      home,
     } = E,
     T = 60000,
     blank = !!process.env.BLANK,
@@ -33,10 +35,10 @@ export default async (E) => {
     },
     form = () => js(`return eseat.form`),
     // 关掉的窗该真的走掉，不留在内存里
-    left = async (want, what) => {
+    left = async (role, what) => {
       let v;
-      for (let i = 0; i < 40; i++, await sleep(400)) if ((v = (await state()).alive.join()) === want) break;
-      ok(v === want, `${what}：${v}`);
+      for (let i = 0; i < 40; i++, await sleep(400)) if (!(v = (await state()).alive).includes(role)) break;
+      ok(!v.includes(role), `${what}，还在的：${v.join()}`);
     },
     // 一张签在窗口里的什么地方：中心、宽、露出来多高
     tag = async (t) =>
@@ -236,7 +238,7 @@ export default async (E) => {
     hand('key', 13, 'cmd');
     await sleep(900);
     ok(!(await state()).set && main(await state()).shown, '⌘W关掉设置，车窗还在');
-    await left('main', '设置关掉，它那一页也走了');
+    await left('set', '设置关掉，它那一页也走了');
     // 不要程序坞图标，和从前一样
     await js(`const D = await claude.use('desktop'); return await D.native.dock(false)`);
     await sleep(900);
@@ -332,7 +334,7 @@ export default async (E) => {
       await next.tell('back', 1500);
       log('选', await bar('放在哪儿/车窗'));
       await sleep(1500);
-      await left('main', '换回车窗，桌面那一页也走了');
+      await left('wall', '换回车窗，桌面那一页也走了');
     }
     sh('open -g eseat://season/summer');
     await soon('从链接换到夏天', `return eseat.set.season === 6`);
@@ -548,6 +550,29 @@ export default async (E) => {
     await sleep(900);
   });
 
+  await step('印小组件', async () => {
+    const now = `${home}/Library/Application Support/eseat/widget/now.json`,
+      at = () => (fs.existsSync(now) ? fs.statSync(now).mtimeMs : 0),
+      // 交一张活，看它印不印得出来
+      press = async (what, line) => {
+        const was = at(),
+          t = Date.now();
+        await js(
+          `const L = eseat.con.counts().all;
+           eseat.desk.N.press({ line: '${line}', season: null, s: L[0].pack(), list: L.slice(1).map((x) => x.pack()), idle: ['', ''] });
+           return 1`,
+        );
+        while (at() === was && Date.now() - t < T) await sleep(100);
+        ok(at() !== was, `${what}，${((Date.now() - t) / 1000).toFixed(1)}秒`);
+      };
+    await press('印一张', 'fuji');
+    await sleep(7000); // 那扇窗不在屏幕上，闲一会儿就可能被系统叫去睡，再来活的时候得醒得过来
+    await press('隔一会儿再印', 'fuji');
+    await sleep(7000);
+    await press('换条线印', 'norway');
+    await sleep(38000);
+    await left('press', '四十秒没活，印画的那扇也走了');
+  });
   await step('费不费电', async () => {
     await pick('放在哪儿/名签');
     await sleep(4000);
