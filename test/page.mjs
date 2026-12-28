@@ -74,6 +74,30 @@ await p.locator('#where [data-f=pane]').click();
 await p.waitForFunction(() => eseat.form === 'pane' && document.querySelector('#where').hidden);
 const g = await p.locator('#glass').boundingBox();
 assert(g.width > 600 && g.width < 1280);
+// 沿途十景：一景一扇长窗，七格七条线。指到哪一格说哪条线，点一下就过去看
+await p.waitForFunction(() => document.querySelectorAll('#prints button').length === 70);
+await p.evaluate(() => document.querySelectorAll('#prints img').forEach((i) => (i.loading = 'eager')));
+await p.waitForFunction(() => [...document.querySelectorAll('#prints img')].every((i) => i.naturalWidth));
+const pane = (k, id) => p.locator(`#prints figure:nth-child(${k}) button[data-line=${id}]`),
+  said = (k) => p.locator(`#prints figure:nth-child(${k}) small`).textContent(),
+  spot = await pane(4, 'norway').boundingBox(),
+  long = await p.locator('#prints figure:nth-child(4) img').boundingBox();
+assert(Math.abs(spot.x + spot.width / 2 - long.x - (long.width * 3.5) / 7) < 3, '第四格正好盖在挪威上');
+await pane(4, 'norway').hover();
+assert.match(await said(4), /挪威·峡湾.*峡湾边/);
+await pane(4, 'china').hover();
+assert.match(await said(4), /中国·江渡/);
+await pane(5, 'norway').click();
+await p.waitForFunction("eseat.here === 'norway' && eseat.scene.burstAt !== undefined", null, { timeout: 30000 });
+assert.equal(await p.evaluate(() => document.querySelector('#ten .lit').textContent), '极光');
+assert.equal(await p.locator('#prints button[aria-current]').count(), 10, '每扇长窗上都标出正走着的那条');
+assert(
+  !/日本|鹤|富士/.test(
+    await p.evaluate(() => [...document.querySelectorAll('.hands, #cap')].map((e) => e.textContent).join()),
+  ),
+  '怎么用那几条不只说日本',
+);
+console.log('十景');
 await p.context().close();
 // 手机
 p = await open(

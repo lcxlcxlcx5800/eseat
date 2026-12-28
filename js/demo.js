@@ -24,7 +24,7 @@ export const TEN = [
   ['fuji', '富士', '朝雪富士', '一口气跑满40分钟，山自己会出来。'],
   ['crane', '叩窗', '孤鹤叩窗', '远处的鹤是别的会话。哪一只有事，就衔着名签飞到窗边。'],
   ['arrive', '候人', '雪站候人', '跑完了，停在以它命名的小站，有人撑着伞等你。'],
-  ['ask', '问路', '红灯问路', '有事要你定，车就停在一盏红灯笼前。'],
+  ['ask', '问路', '红灯问路', '有事要你定，车就停在一盏写着“候”的灯前。'],
 ];
 export class Demo {
   constructor(con, cap) {
@@ -105,6 +105,7 @@ export class Demo {
     if (k !== 'crane') {
       c.pinned = null;
       if (c.cur !== this.a && c.cur) c.look(this.a);
+      if (c.busy) return this.later(150, () => this.do(k)); // 正换着车：等画面淡完再演，不然这一下就看不见了
     }
     if (k === 'edit') this.tool('Edit', '/x/' + FILES[this.i++ % FILES.length], 900);
     else if (k === 'tunnel') this.tool('Bash', 'npm run build\\u0001构建生产包', 9500);

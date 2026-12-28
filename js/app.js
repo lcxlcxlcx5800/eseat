@@ -310,6 +310,7 @@ function attire() {
 // 网页上那十个词，还有屏风上盖着印的那一曲
 function label() {
   web.fold?.(here);
+  web.ten?.(here);
   for (const [k, t] of scenic()) {
     const b = $(`#ten [data-k='${k}']`);
     if (b) b.textContent = t;
@@ -1584,7 +1585,7 @@ function web() {
       hall.scrollIntoView({ behavior: still ? 'auto' : 'smooth', block: 'center' });
   };
   if (!$('#ten').children.length) {
-    for (const [k, a, b, c] of TEN) {
+    for (const [k, a] of TEN) {
       const t = Object.assign(document.createElement('button'), { textContent: a });
       t.dataset.k = k;
       t.onclick = async () => {
@@ -1593,38 +1594,6 @@ function web() {
         demo.press(k);
       };
       $('#ten').append(t);
-      const p = document.createElement('button'),
-        s = document.createElement('span');
-      p.append(
-        Object.assign(new Image(), { src: `prints/${k}.webp`, alt: '', loading: 'lazy', width: 1240, height: 645 }),
-        s,
-      );
-      s.append(
-        Object.assign(document.createElement('b'), { textContent: b }),
-        Object.assign(document.createElement('small'), { textContent: c }),
-      );
-      p.onclick = () => {
-        const [m, h] = p.dataset.w.split(',');
-        W.mon = +m;
-        W.tod = +h;
-        sky(true);
-        dial();
-        top();
-        t.click();
-      };
-      p.dataset.w = {
-        edit: '0,1130',
-        tunnel: '9,1010',
-        rain: '5,1290',
-        sea: '6,850',
-        commit: '6,1265',
-        meet: '9,1073',
-        fuji: '0,432',
-        crane: '0,830',
-        arrive: '0,1175',
-        ask: '3,1240',
-      }[k];
-      $('#prints').append(p);
     }
   }
   // 七曲屏风：点哪一曲走哪条线
@@ -1646,6 +1615,31 @@ function web() {
         web.fold(here);
       })
       .catch((e) => console.warn(e));
+  // 沿途十景：点哪一格，就走那条线，看那一景
+  if (!web.ten)
+    import('./lines/sights.js')
+      .then(({ sights }) => {
+        web.ten = sights($('#prints'), { go: visit });
+        web.ten(here);
+      })
+      .catch((e) => console.warn(e));
+  async function visit(k, id, [mon, tod]) {
+    const me = (visit.k = Symbol());
+    demo.auto = false;
+    W.mon = mon;
+    W.tod = tod;
+    sky(true);
+    dial();
+    top();
+    if (scroll.on) await scroll.close();
+    if (dnd()) draw(0);
+    if (id !== here || set.tour) {
+      await act('line', id);
+      if (here !== id) return;
+      await wait(still ? 300 : 3600); // 先看清“下一站”，出了隧道再说
+    }
+    if (visit.k === me) demo.press(k);
+  }
   $('#tod').oninput = (e) => {
     W.tod = +e.target.value;
     sky();
