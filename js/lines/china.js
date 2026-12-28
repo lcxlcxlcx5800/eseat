@@ -256,8 +256,9 @@ const LOOK = `
   c = mix(c, lf, sn * mix(.80, .92, step(6.5, vK.z)));
   c = mix(c, mix(kD1, kZ3, max(z3.g * .8, .25) * gl), z3.r);
   if (uDong > .5 && k < 6.5 && vK.w < .99) { // 屋顶、树冠朝天的一面全是雪，只留几道瓦垄；枝头顶上也压着一条
-    vec4 bg = textureGrad(uAt, vec3(vR.xy + t * vR.zw, 0.), vec2(vR.z * .07, 0.), vec2(0., vR.w * .05));
-    float roof = smoothstep(.36, .58, bg.r) * (1. - z3.g);
+    vec2 mi = .62 * uF / (uPix.x * z) * vec2(length(vec2(dFdx(t.x), dFdy(t.x))), length(vec2(dFdx(t.y), dFdy(t.y)))); // 半米多见方抹匀了还是黑的，才是一面屋顶；瓦当、枝条没那么宽
+    vec4 bg = textureGrad(uAt, vec3(vR.xy + t * vR.zw, 0.), vec2(vR.z * mi.x, 0.), vec2(0., vR.w * mi.y));
+    float roof = smoothstep(.38, .60, bg.r) * (1. - z3.g);
     c = mix(c, kK0, m.r * .94);
     c = mix(c, mix(kP0, kP1, smoothstep(.62, .9, m.r) * .8), roof * .86 * smoothstep(1.02, .80, m.r));
   } else c = mix(c, kK0, m.r * .94);
