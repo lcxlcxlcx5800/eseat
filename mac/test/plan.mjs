@@ -650,6 +650,28 @@ export default async (E) => {
     await pick('放在哪儿/车窗');
     await sleep(2000);
     ok((await form()) === 'pane' && main(await state()).frame.width === 712, '换回车窗');
+    // 挪到高清屏上，画面要跟着变细；挪回来再变回去
+    const fine = spawn('build/screen', ['2'], { stdio: 'ignore' }),
+      put = (x, y) =>
+        js(
+          `await claude.use('desktop').then((D) => D.window.setBounds({ x: ${x}, y: ${y}, width: 712, height: 414 })); return 1`,
+        );
+    await sleep(8000);
+    const q = JSON.parse(
+      await js(
+        `const D = await claude.use('desktop'); return JSON.stringify((await D.screen.getAllDisplays()).find((d) => !d.primary)?.bounds || null)`,
+      ),
+    );
+    if (q) {
+      const fits = (n) =>
+        `return devicePixelRatio === ${n} && eseat.scene?.W === ${n} * document.querySelector('#glass').clientWidth`;
+      await put(q.x + 200, q.y + 120);
+      await soon('挪到高清屏上，一个点画两个像素', fits(2));
+      await put(200, 200);
+      await soon('挪回来，一个点画一个', fits(1));
+    } else log('没认出高清的那块');
+    fine.kill('SIGKILL');
+    await sleep(4000);
   });
 
   await step('登录时打开', async () => {
