@@ -167,7 +167,7 @@ function build() {
   (sc.loading || Promise.resolve()).then(() => {
     if (scene === sc && sc.lost && line) {
       detour(); // 素材没取到
-      sc.gl.getExtension('WEBGL_lose_context')?.loseContext();
+      sc.quit();
       return;
     }
     view.classList.add('on');
@@ -246,8 +246,7 @@ async function park() {
     );
   }
   view.classList.remove('on');
-  sc.gl.getExtension('WEBGL_lose_context')?.loseContext();
-  view.width = view.height = 1;
+  sc.quit();
 }
 function wake() {
   const pic = parked?.pic;
@@ -330,7 +329,7 @@ async function bore(k, to, L, quick) {
   was.before(cv); // 先垫在底下，画好了再换上来
   let nx = null;
   const drop = (sc, c) => {
-    sc?.gl.getExtension('WEBGL_lose_context')?.loseContext();
+    sc?.quit();
     c.remove();
   };
   try {
@@ -350,7 +349,7 @@ async function bore(k, to, L, quick) {
   if (scroll.on) await scroll.close();
   if (scene2) {
     clearTimeout(easel.t);
-    scene2.gl.getExtension('WEBGL_lose_context')?.loseContext();
+    scene2.quit();
     scene2.cv.remove();
     con.also = scene2 = con2 = null;
   }
@@ -884,7 +883,7 @@ function unease() {
   clearTimeout(easel.t);
   easel.t = setTimeout(() => {
     if (!scene2 || hang.up) return;
-    scene2.gl.getExtension('WEBGL_lose_context')?.loseContext();
+    scene2.quit();
     scene2.cv.remove();
     con.also = scene2 = con2 = null;
   }, 90e3);
@@ -1011,7 +1010,7 @@ async function setForm(f) {
   pane.roof = f === 'desk' ? spot.mb : 0;
   if (f !== 'desk' && scene2) {
     clearTimeout(easel.t);
-    scene2.gl.getExtension('WEBGL_lose_context')?.loseContext();
+    scene2.quit();
     scene2.cv.remove();
     con.also = scene2 = con2 = null;
   }

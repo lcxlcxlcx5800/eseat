@@ -472,6 +472,28 @@ export class Scene {
       this.tex.fuji = null;
     }
   }
+  // 这扇窗不要了：显卡里的东西一样样还回去。只把上下文关掉的话，它们要等到下一回垃圾回收才真放掉
+  quit() {
+    const gl = this.gl;
+    this.ready = false;
+    clearTimeout(this._rt);
+    if (!gl.isContextLost()) {
+      this.cv.width = this.cv.height = 1; // 画布自己也占着两三张
+      for (const t of [
+        ...['far', 'hill', 'fuji', 'atlas'].map((k) => this.tex[k]),
+        ...['tN', 'tB', 'tMd', 'tO', 'tS', 'tSg', 'tSl', 'tD', 'tRf', 'tXi'].map((k) => this[k]),
+      ])
+        if (t) gl.deleteTexture(t);
+      for (const p of ['pBG', 'pSP', 'pST', 'pFX', 'pWX', 'pPO', 'pXI', 'pRO'])
+        if (this[p]) gl.deleteProgram(this[p].p);
+      gl.deleteFramebuffer(this.fb);
+      gl.finish();
+      gl.getExtension('WEBGL_lose_context')?.loseContext();
+    }
+    this.glass.free();
+    this.drops.free();
+    this.slips.free();
+  }
   // 眼下要一副什么样的版：画面高的一个单位合多少像素，什么季节
   get _want() {
     const L = this.line;
