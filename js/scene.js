@@ -510,6 +510,10 @@ export class Scene {
       }
       if (!rest)
         for (const o of [...PROG.map((k) => this[k]), ...Object.values(this.plates?.p || {})]) gl.deleteProgram(o?.p);
+      if (rest) {
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        gl.clear(gl.COLOR_BUFFER_BIT); // 交一张小的上去，屏幕才肯放下原来那张大的
+      }
       gl.finish();
       if (!rest) gl.getExtension('WEBGL_lose_context')?.loseContext();
     }

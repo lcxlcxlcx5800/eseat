@@ -52,8 +52,9 @@ await p.addInitScript(() => {
   const G = WebGL2RenderingContext.prototype,
     get = HTMLCanvasElement.prototype.getContext,
     all = (window.gls = []),
+    KEEP = ['Texture', 'Framebuffer', 'Renderbuffer', 'Buffer', 'VertexArray', 'Program'],
     st = window.setTimeout;
-  for (const k of ['Texture', 'Framebuffer', 'Renderbuffer', 'Program']) {
+  for (const k of KEEP) {
     const make = G['create' + k],
       drop = G['delete' + k];
     G['create' + k] = function () {
@@ -69,13 +70,13 @@ await p.addInitScript(() => {
   HTMLCanvasElement.prototype.getContext = function (k, ...a) {
     const g = get.call(this, k, ...a);
     if (k === 'webgl2' && g && !g.has) {
-      g.has = { Texture: new Set(), Framebuffer: new Set(), Renderbuffer: new Set(), Program: new Set() };
+      g.has = Object.fromEntries(KEEP.map((k) => [k, new Set()]));
       all.push(g);
     }
     return g;
   };
   window.setTimeout = (f, ms, ...a) => st(f, ms === 90e3 ? 900 : ms, ...a);
-  window.left = (g) => ['Texture', 'Framebuffer', 'Renderbuffer'].map((k) => g.has[k].size);
+  window.left = (g) => KEEP.slice(0, 5).map((k) => g.has[k].size);
 });
 await p.goto(URL_);
 await p.waitForFunction(() => window.eseat?.scene?.ready && window.eseat.demo, null, { timeout: 60e3 });
@@ -107,7 +108,7 @@ const rest = await p.evaluate(async () => {
   const pic = document.querySelector('#glass img.view');
   return { parked: e.parked, scene: !!e.scene, left: window.left(window.gls[0]), pic: !!pic };
 });
-assert.deepEqual(rest, { parked: true, scene: false, left: [0, 0, 0], pic: true }, '歇着的时候显卡里还有东西');
+assert.deepEqual(rest, { parked: true, scene: false, left: [0, 0, 0, 2, 2], pic: true }, '歇着的时候显卡里还有东西');
 await ready();
 await seen('歇过再醒');
 // 来回十几趟，还是那一个上下文，着色器也没有重编
@@ -201,7 +202,7 @@ await hang();
 const n2 = await p.evaluate(() => window.gls.length);
 for (let i = 0; i < 3; i++) {
   await p.waitForFunction(() => !window.eseat.scene2, null, { timeout: 20e3 });
-  assert.deepEqual(await p.evaluate(() => window.left(window.gls.at(-1))), [0, 0, 0], '立轴撤了，显卡里还有东西');
+  assert.deepEqual(await p.evaluate(() => window.left(window.gls.at(-1))), [0, 0, 0, 2, 2], '立轴撤了，显卡里还有东西');
   await hang(i % 2);
 }
 assert.equal(await p.evaluate(() => window.gls.length), n2, '立轴开一回就多开一个');

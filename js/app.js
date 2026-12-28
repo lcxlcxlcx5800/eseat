@@ -387,6 +387,7 @@ async function bore(k, to, L, quick) {
   last = 0;
   nudge();
   view.classList.add('on');
+  if (!PRESS) setTimeout(sweep, 9000);
   await wait(60);
   box.classList.remove('bore');
 }
@@ -2276,9 +2277,10 @@ async function ride() {
     if (!ok && scan && !scan[1]) scan = null;
   }, 9000);
 }
-// 头一回要把一个月的日志读一遍，读过的字都成了垃圾，浏览器却要等攒够了才收，能在内存里躺上半个小时，有时上百兆。
+// 头一回要把一个月的日志读一遍，读过的字都成了垃圾，网页却要等攒够了才收，能在内存里躺上半个小时，有时上百兆；换掉一条线也会留下一摊。
 // 要一大块空地，歇一会儿再还掉（只是要了，一下也没碰，不真占内存），它就知道该收拾了
 async function sweep() {
+  if (!N) return;
   try {
     const a = new ArrayBuffer(160 << 20);
     await wait(200);
