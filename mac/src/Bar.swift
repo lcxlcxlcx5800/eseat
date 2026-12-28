@@ -130,6 +130,6 @@ import WebKit
   func closed(_ g: Page) {
     guard g === set else { return }
     set = nil
-    DispatchQueue.main.async { g.web.stopLoading(); g.win.contentView = nil } // 等它关完了再拆
+    DispatchQueue.main.async { g.quit() } // 等它关完了再拆
   }
 }

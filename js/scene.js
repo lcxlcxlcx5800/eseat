@@ -524,7 +524,6 @@ export class Scene {
     }
     const near = NEAR[L?.id || 'fuji'],
       a = this.plates.sheet(I[0], I[1], this._map, (n) => fine(1e4 / (near[n] || 6) / now.d), L ? w.s : 1);
-    for (const i of I) i.src = '';
     if (this.tex.atlas) gl.deleteTexture(this.tex.atlas);
     this.tex.atlas = a.t;
     // sd、sh：山那几张是照多细印的。等图的时候窗又换了大小，山就还是原来那副，得另外记着，好回头重印
@@ -543,7 +542,6 @@ export class Scene {
   _strip(n, im, i, w) {
     const span = (this.view.span || [1.905, 1.744, 1.08])[i] * w.high * (i === 2 && w.high > 1 ? FAR.fuji : 1),
       r = this.plates.strip(im, fine(im.naturalWidth / span / w.d), i < 2);
-    im.src = '';
     if (this.tex[n]) this.gl.deleteTexture(this.tex[n]);
     this.tex[n] = r.t;
     this.sy[i] = r.y;

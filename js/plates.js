@@ -140,9 +140,10 @@ export class Plates {
     return (this.p[k] = { p, u });
   }
   // 临时放一张进显卡，连同它的各级缩小
-  _in(src, w = src.naturalWidth, h = src.naturalHeight) {
+  _in(im, w = im.naturalWidth, h = im.naturalHeight) {
     const gl = this.gl,
       t = gl.createTexture();
+    let src = im;
     if (w !== src.naturalWidth || h !== src.naturalHeight) {
       const c = Object.assign(document.createElement('canvas'), { width: w, height: h });
       c.getContext('2d', { willReadFrequently: true }).drawImage(src, 0, 0, w, h);
@@ -153,6 +154,7 @@ export class Plates {
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, src);
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+    im.src = ''; // 解开的原图几十兆一张，进了显卡就放掉，不等下一张也解开
     gl.generateMipmap(gl.TEXTURE_2D);
     return { t, w, h };
   }

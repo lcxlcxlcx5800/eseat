@@ -17,11 +17,7 @@ import AppKit
     if ready, let j = job { page?.send("bus", [["press": j]]); job = nil }
   }
   @objc private func close() {
-    guard let p = page else { return }
-    Runner.shared.drop(p)
-    p.web.stopLoading()
-    p.win.contentView = nil
-    p.win.close()
+    page?.quit()
     page = nil
     ready = false
   }

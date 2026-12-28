@@ -147,6 +147,20 @@ final class Page: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDelegat
     if let e = Env.extra { q += (q.isEmpty ? "?" : "&") + e }
     web.load(URLRequest(url: URL(string: HOST + (role == "set" ? "set.html" : "index.html") + q)!))
   }
+  // 这一扇不要了。传话的那根线把网页和这个对象牵在一起，不先摘掉，两边都走不了，网页那个进程就一直占着内存
+  func quit() {
+    Runner.shared.drop(self)
+    web.stopLoading()
+    let u = web.configuration.userContentController
+    u.removeAllScriptMessageHandlers()
+    u.removeAllUserScripts()
+    web.navigationDelegate = nil
+    web.uiDelegate = nil
+    queue = []
+    win.delegate = nil
+    win.contentView = nil
+    win.close()
+  }
   // 层级和跨桌面的规矩
   func style(spaces: Bool = true, full: Bool = false) {
     guard role == "main" else { return }
