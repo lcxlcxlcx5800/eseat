@@ -115,6 +115,12 @@ export class Tags {
       on ? 60 : 420,
     );
   }
+  // 在一张签上停够了才算指着它。中间要是卡了一下，鼠标早就走开了也还没轮到说，那就再等一拍，最多三回
+  _dwell(ms, f, n = 3) {
+    const t = T();
+    clearTimeout(this.dt);
+    this.dt = setTimeout(() => (n && T() - t > ms + 60 ? this._dwell(70, f, n - 1) : f()), ms);
+  }
   // 亮个相：整排垂下来，没人指着，过一会儿自己收上去
   wave(ms = 2600) {
     if (this.nap) return;
@@ -217,11 +223,9 @@ export class Tags {
         this.warm?.();
         i.va += clamp((e.movementX || 0) * 1.6, -22, 22);
         this.wake();
-        clearTimeout(this.dt);
-        this.dt = setTimeout(
-          () => this.on && !this.nap && !this.shy && this.hang.open(s, 'peek'),
-          this.hang.up ? 340 : 260,
-        );
+        this._dwell(this.hang.up ? 340 : 260, () => {
+          if (this.on && !this.nap && !this.shy) this.hang.open(s, 'peek');
+        });
       };
     el.addEventListener('pointerenter', (e) => {
       if (e.pointerType === 'mouse' && (moved(e) || !this.it.has(this.hold?.i.s))) point(e);

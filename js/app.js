@@ -151,9 +151,10 @@ const ask = (l = line) => ({
   line: l,
   least: PRESS ? 950 : 0,
 });
-function build() {
+// by：刚才歇着的那扇，它的笔还能用
+function build(by) {
   try {
-    scene = new Scene(view, ask());
+    scene = new Scene(view, { ...ask(), by });
   } catch (e) {
     scene = con.scene = null;
     console.warn('窗外画不出来', e);
@@ -161,7 +162,7 @@ function build() {
   }
   con.scene = scene;
   if (WALL && cover.open < 0.35 && cover.box) scene.box = cover.box;
-  watch();
+  if (!by) watch();
   sky(true);
   fit();
   const sc = scene;
@@ -192,23 +193,27 @@ function detour() {
 }
 // 显卡把画弄丢了，过一会儿重画
 function watch() {
-  const sc = scene;
-  view.addEventListener(
+  const cv = view;
+  cv.addEventListener(
     'webglcontextlost',
     (e) => {
       e.preventDefault();
-      if (scene !== sc) return;
+      if (scene?.cv !== cv) return;
       scene = con.scene = null;
       setTimeout(rebuild, 900);
     },
     { once: true },
   );
 }
-function rebuild() {
-  const n = view.cloneNode(false);
-  view.replaceWith(n);
-  view = n;
-  const ok = build();
+function rebuild(by) {
+  // 歇着的时候换了线，或者显卡把它弄丢了，那支笔就用不上了
+  if (by && (by.line !== line || by.gl.isContextLost())) by = by.quit();
+  if (!by) {
+    const n = view.cloneNode(false);
+    view.replaceWith(n);
+    view = n;
+  }
+  const ok = build(by);
   if (ok) {
     scroll.on ? scroll.repaint() : con.build(con.cur && con.cur.live ? con.cur : null);
     if (bound() !== here) setTimeout(travel, 1500); // 正换着线，显卡把画弄丢了：接着换
@@ -251,12 +256,17 @@ async function park() {
       0.92,
     );
   }
+  // 没人在看，不用慢慢隐下去；画布还要接着用，别让下回醒得早的人看见它还黑着
+  view.style.transition = 'none';
   view.classList.remove('on');
-  sc.quit();
+  view.offsetWidth;
+  view.style.transition = '';
+  sc.quit(true);
+  parked.by = sc;
 }
 function wake() {
-  const pic = parked?.pic;
   if (!parked) return;
+  const { pic, by } = parked;
   parked = null;
   offAt = 0;
   const gone = () => {
@@ -264,7 +274,7 @@ function wake() {
     pic.remove();
     URL.revokeObjectURL(pic.src);
   };
-  if (!rebuild()) return gone();
+  if (!rebuild(by)) return gone();
   if (!pic) view.style.transition = 'none'; // 没有照片可换的，画好就在，不用慢慢显
   Promise.resolve(scene.loading).then(() => setTimeout(gone, 1300));
 }
@@ -354,12 +364,7 @@ async function bore(k, to, L, quick) {
   box.classList.add('bore');
   if (!quick) await wait(still ? 10 : 460);
   if (scroll.on) await scroll.close();
-  if (scene2) {
-    clearTimeout(easel.t);
-    scene2.quit();
-    scene2.cv.remove();
-    con.also = scene2 = con2 = null;
-  }
+  strike();
   line = L;
   here = to.id;
   scene = con.scene = nx;
@@ -869,11 +874,14 @@ $('#tas').prepend($('#cord svg').cloneNode(true));
 function easel() {
   clearTimeout(easel.t);
   if (scene2) return;
-  const cv = document.createElement('canvas');
+  let by = easel.by;
+  easel.by = null;
+  if (by && (by.line !== line || by.gl.isContextLost())) by = by.quit();
+  const cv = by?.cv || document.createElement('canvas');
   cv.className = 'view';
   heart.prepend(cv);
   try {
-    scene2 = new Scene(cv, { date: clock(), seed: 5, lantern: ART.lantern, line });
+    scene2 = new Scene(cv, { date: clock(), seed: 5, lantern: ART.lantern, line, by });
   } catch {
     cv.remove();
     return;
@@ -894,12 +902,18 @@ function easel() {
 }
 function unease() {
   clearTimeout(easel.t);
-  easel.t = setTimeout(() => {
-    if (!scene2 || hang.up) return;
-    scene2.quit();
+  easel.t = setTimeout(() => scene2 && !hang.up && strike(true), 90e3);
+}
+// 撤掉。rest：过一阵多半还要点开，笔留着
+function strike(rest) {
+  clearTimeout(easel.t);
+  if (scene2) {
+    scene2.quit(rest);
     scene2.cv.remove();
+    if (rest) easel.by = scene2;
     con.also = scene2 = con2 = null;
-  }, 90e3);
+  }
+  if (!rest && easel.by) easel.by = easel.by.quit();
 }
 const hang = new Hang({
     el: $('#zhou'),
@@ -1021,12 +1035,7 @@ async function setForm(f) {
   if (scene) scene.lx = f === 'tags' ? ART.lantern : 0.435;
   pane.wide = f === 'desk';
   pane.roof = f === 'desk' ? spot.mb : 0;
-  if (f !== 'desk' && scene2) {
-    clearTimeout(easel.t);
-    scene2.quit();
-    scene2.cv.remove();
-    con.also = scene2 = con2 = null;
-  }
+  if (f !== 'desk') strike();
   roof.classList.toggle('on', f !== 'pane');
   scale();
   stand();
@@ -2251,6 +2260,7 @@ async function ride() {
       idleAt = 0;
       tick();
       alone.go?.();
+      setTimeout(sweep, 2500);
       if (first) setTimeout(welcome, 2600);
       teaching ||= setTimeout(() => setInterval(teach, 21e3), first ? 2000 : 30e3);
     },
@@ -2270,6 +2280,15 @@ async function ride() {
   setTimeout(() => {
     if (!ok && scan && !scan[1]) scan = null;
   }, 9000);
+}
+// 头一回要把一个月的日志读一遍，读过的字都成了垃圾，浏览器却要等攒够了才收，能在内存里躺上半个小时，有时上百兆。
+// 要一大块空地，歇一会儿再还掉（只是要了，一下也没碰，不真占内存），它就知道该收拾了
+async function sweep() {
+  try {
+    const a = new ArrayBuffer(160 << 20);
+    await wait(200);
+    return a.byteLength;
+  } catch {}
 }
 let rolling = false;
 async function roll(L0 = con.sessions, now) {

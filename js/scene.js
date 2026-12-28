@@ -67,17 +67,23 @@ export const HORIZON = 0.405;
 const fine = (r) => Math.max(0, Math.min(3, Math.floor(Math.log2(Math.max(r, 1e-3)) + 0.1)));
 let GRAIN = {}; // 眼下这条线的料子
 const HOUSE = ['ga', 'gb', 'gc', 'gd', 'ge', 'ma', 'mb'];
+// 编好的着色器和顶点，叫它笔。歇着的时候画都还掉，笔留在显卡里：没多大，重新编却要等
+const PROG = ['pBG', 'pSP', 'pST', 'pFX', 'pWX', 'pPO', 'pXI', 'pRO'],
+  PENS = [...PROG, 'vF', 'vS', 'inst', 'bI', 'plates', 'mt'];
 
 export class Scene {
+  // by：同一条线上歇着的那一扇，画都还了，笔还在，接过来就能画
   constructor(canvas, o = {}) {
     this.cv = canvas;
-    const gl = (this.gl = canvas.getContext('webgl2', {
-      alpha: false,
-      antialias: false,
-      depth: false, // 一层层按远近画，用不着深度，省下一整块
-      powerPreference: 'low-power',
-      preserveDrawingBuffer: !!o.keep,
-    }));
+    const gl = (this.gl =
+      o.by?.gl ||
+      canvas.getContext('webgl2', {
+        alpha: false,
+        antialias: false,
+        depth: false, // 一层层按远近画，用不着深度，省下一整块
+        powerPreference: 'low-power',
+        preserveDrawingBuffer: !!o.keep,
+      }));
     if (!gl) throw new Error('no webgl2');
     // 走哪条线：不给就是日本。别的线各有各的素材、着色、配色和沿途的摆法（js/lines/）
     this.line = o.line || null;
@@ -116,6 +122,8 @@ export class Scene {
     this.gd = 1;
     this.lf = 0;
     this.world(o.seed || 7);
+    if (o.by) for (const k of PENS) this[k] = o.by[k];
+    else this._pens();
     this._gl();
     this.setClock(o.date || new Date());
   }
@@ -397,7 +405,7 @@ export class Scene {
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
     if (mip) gl.generateMipmap(gl.TEXTURE_2D);
   }
-  _gl() {
+  _pens() {
     const gl = this.gl,
       G = { ...GLSL, ...this.line?.shaders };
     this.pBG = this._prog(VS_FULL, G.FS_BG, '远景');
@@ -430,13 +438,16 @@ export class Scene {
       gl.vertexAttribDivisor(1 + i, 1);
     }
     gl.bindVertexArray(null);
+    this.plates = new Plates(gl, this.vF, this.raw);
+  }
+  _gl() {
+    const gl = this.gl;
     this.tN = this._tx({ rep: 2, mip: 1 });
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 256, 256, 0, gl.RGBA, gl.UNSIGNED_BYTE, waves());
     gl.generateMipmap(gl.TEXTURE_2D);
     this.tB = this._tx();
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, NB, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
     this.bioB = new Uint8Array(NB * 4);
-    this.plates = new Plates(gl, this.vF, this.raw);
     this.tMd = this._tx({ rep: 2 }); // 料子本身的纹理：石版的砂目、木板的木纹、画布上的油彩……
     if (this.line?.medium) {
       const m = (GRAIN.of === this.line ? GRAIN : (GRAIN = { of: this.line, m: this.line.medium() })).m; // 算一张要两三百毫秒，歇过再醒就不重算
@@ -474,10 +485,13 @@ export class Scene {
       this.tex.fuji = null;
     }
   }
-  // 这扇窗不要了：显卡里的东西一样样还回去。只把上下文关掉的话，它们要等到下一回垃圾回收才真放掉
-  quit() {
-    const gl = this.gl;
+  // 这扇窗不要了：显卡里的东西一样样还回去。只把上下文关掉的话，它们要等到下一回垃圾回收才真放掉。
+  // rest：只是歇一歇，画都还掉，笔留着，再醒的时候新的那一扇接过去用
+  quit(rest) {
+    const gl = this.gl,
+      y = this.tiny;
     this.ready = false;
+    this.gone = true;
     clearTimeout(this._rt);
     if (!gl.isContextLost()) {
       this.cv.width = this.cv.height = 1; // 画布自己也占着两三张
@@ -486,11 +500,18 @@ export class Scene {
         ...['tN', 'tB', 'tMd', 'tO', 'tS', 'tSg', 'tSl', 'tD', 'tRf', 'tXi'].map((k) => this[k]),
       ])
         if (t) gl.deleteTexture(t);
-      for (const p of ['pBG', 'pSP', 'pST', 'pFX', 'pWX', 'pPO', 'pXI', 'pRO'])
-        if (this[p]) gl.deleteProgram(this[p].p);
       gl.deleteFramebuffer(this.fb);
+      if (y) {
+        // 它还牵着整张画，不撤掉，那张画就还不回去
+        gl.deleteFramebuffer(y.from);
+        gl.deleteFramebuffer(y.to);
+        gl.deleteRenderbuffer(y.rb);
+        gl.deleteSync(y.sync);
+      }
+      if (!rest)
+        for (const o of [...PROG.map((k) => this[k]), ...Object.values(this.plates?.p || {})]) gl.deleteProgram(o?.p);
       gl.finish();
-      gl.getExtension('WEBGL_lose_context')?.loseContext();
+      if (!rest) gl.getExtension('WEBGL_lose_context')?.loseContext();
     }
     this.glass.free();
     this.drops.free();
@@ -515,7 +536,7 @@ export class Scene {
       N = [...(keep ? [] : ['far', 'hill']), L ? 'atlas' : 'atlas_' + w.s, ...(L ? ['aux'] : [])],
       I = await Promise.all(N.map((n) => img(this.base + n + '.webp'))),
       now = this._want;
-    if (gl.isContextLost()) return;
+    if (this.gone || gl.isContextLost()) return;
     if (now.s !== w.s) return this.loading; // 等图的时候又换了季节，那一回会接着印
     if (!keep) {
       this._strip('far', I.shift(), 0, now);
@@ -552,7 +573,7 @@ export class Scene {
     this._pt0 = this.t;
     if (this.tex.fuji && !again) return Promise.resolve();
     return (this._pk ||= img(this.base + 'fuji.webp')
-      .then((im) => this.gl.isContextLost() || this._strip('fuji', im, 2, this._want))
+      .then((im) => this.gone || this.gl.isContextLost() || this._strip('fuji', im, 2, this._want))
       .catch((e) => console.warn(e))
       .finally(() => (this._pk = null)));
   }
