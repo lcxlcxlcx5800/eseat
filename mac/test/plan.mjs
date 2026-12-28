@@ -60,12 +60,20 @@ export default async (E) => {
       ),
     // 慢的机器上，拖窗的时候先别画，不然鼠标的动静要排半天队
     calm = (on) => process.env.SLOW && js(`window.__calm = ${on}; return 1`),
-    tassel = async () =>
-      JSON.parse(
-        await js(
-          `const b = eseat.tags.tas.getBoundingClientRect(); return JSON.stringify([b.x + b.width / 2, b.bottom - 6])`,
-        ),
-      ),
+    // 立轴刚收起，那一排还在往回挪：等流苏站稳了再说它在哪儿
+    tassel = async () => {
+      let was;
+      for (let i = 0; i < 40; i++, await sleep(150)) {
+        const at = JSON.parse(
+          await js(
+            `const b = eseat.tags.tas.getBoundingClientRect(); return JSON.stringify([b.x + b.width / 2, b.bottom - 6])`,
+          ),
+        );
+        if (was && Math.hypot(at[0] - was[0], at[1] - was[1]) < 0.6) return at;
+        was = at;
+      }
+      return was;
+    },
     // 看过的签只露个尾巴：先指一下流苏，整排都垂下来，再挪过去
     reach = async (t) => {
       const f = main(await state()).frame,
