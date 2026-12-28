@@ -271,7 +271,7 @@ curl -fsSL https://raw.githubusercontent.com/lcxlcxlcx5800/eseat/main/install.sh
 把E席装到这台Mac上，照这里说的做：https://github.com/lcxlcxlcx5800/eseat/blob/main/AGENTS.md
 ```
 
-要macOS 13或更新的系统，小组件要14以上；在15、26、27上试过。Apple芯片和Intel都能跑。车窗和名签占一百七八十兆内存，整张桌面三百五十兆上下，看不见的时候还会再放掉一些。以前从Claude里装过E席的，把那一扇退掉，不然两扇一起响铃。
+要macOS 13或更新的系统，小组件要14以上；在15、26、27上试过。Apple芯片和Intel都能跑。车窗和名签占两百兆上下的内存，整张桌面不到四百兆，看不见的时候还会再放掉一些。以前从Claude里装过E席的，把那一扇退掉，不然两扇一起响铃。
 
 <details>
 <summary>自己编译</summary>
@@ -347,6 +347,7 @@ curl -fsSL https://raw.githubusercontent.com/lcxlcxlcx5800/eseat/main/install.sh
 | `index.html` | 页面和样式。装好以后只剩窗、签和画 |
 | `js/scene.js` | 窗外的世界：村子、林子、海、车站、天气，按里程生成，往回拖还是原样 |
 | `js/plates.js`、`js/near.js` | 制版：素材照整张桌面画，窗有多大、这样东西离得多近，就留多细，在显卡里压好，原图随手放掉 |
+| `js/strain.js` | 看机器画不画得动：真走不动了才降一档清晰度，缓过来就还原 |
 | `js/shaders.js`、`js/palette.js` | 四种纸，泥金和水墨，四季的颜色 |
 | `js/lines/` | 另外六条线：各自的天、山、水、隧道、车站，沿途怎么摆；`screen.js`是挑线路的屏风，`year.js`、`sights.js`是网页上能点的四季和十景 |
 | `js/kits/` | 各条线的行头：名签、立轴、帘子、坠子、印章、说的话 |
