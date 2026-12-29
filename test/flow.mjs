@@ -301,7 +301,7 @@ export default async ({ p, st, fs, path, assert, TMP, HOME, calls, sleep, log, s
   }));
   log('横卷', s, st.log.filter((l) => l.startsWith('place')).pop());
   assert.equal(s.t, '折叠侧栏');
-  assert.equal(s.n, 71);
+  assert.equal(s.n, 72);
   await p.locator('#hem [data-k=older]').click();
   await sleep(3500);
   await shot('x_scroll2');
