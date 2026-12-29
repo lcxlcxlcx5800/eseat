@@ -3,6 +3,7 @@ import { PERL, PYTHON } from './helper.js';
 import { Reader, base, own } from './sessions.js';
 import { Stubs } from './stubs.js';
 import { HOOK, hook, hooked, parse } from './ask.js';
+import { WIRE_PERL, WIRE_PYTHON } from './codex.js';
 const DIR = '~/Library/Application Support/eseat',
   CC = '~/.claude/settings.json'; // Claude Code自己的设置
 const WANT = { c: 'claude', x: 'codex', g: 'antigravity' }, // Orca里各家的叫法
@@ -372,6 +373,14 @@ export class Desk {
     return this.D.fs.writeFile(`${DIR}/ask/${id}.do`, json, 'utf8');
   }
 
+  // 连Codex的那根线，js/codex.js里用
+  wire(lang) {
+    const P = this.D.childProcess;
+    return lang === 'perl'
+      ? P.spawn('/usr/bin/perl', ['-e', WIRE_PERL])
+      : P.spawn('/usr/bin/env', ['python3', '-c', WIRE_PYTHON]);
+  }
+
   // ── 读日志 ──
   async start(cb, days = 30) {
     let home = '';
@@ -515,13 +524,14 @@ export class Desk {
     return { ok: false, why: C.length > 1 ? 'many' : 'none' };
   }
   // 这台Mac上每个进程的所在文件夹；拿不到就返回null。
-  // agy跑着的时候一直占着自己那个会话的锁文件，正好认出哪个进程是哪个会话；带-p的是别的程序叫它跑的，没人在等
+  // agy跑着的时候一直占着自己那个会话的锁文件，正好认出哪个进程是哪个会话；带-p的是别的程序叫它跑的，没人在等。
+  // Codex退了界面，后台那个app-server还留着，停在头一回开它的文件夹里，那不算有会话开着
   async procs() {
     const l = await this.run(
         '/bin/sh',
         [
           '-c',
-          `u="$(id -u)"; /usr/sbin/lsof -w -a -d cwd -u "$u" -Fpcn; /usr/sbin/lsof -w -a -c agy -u "$u" -Fpn | grep -E '^p|/presence/' | sed 's/^/@/'; /bin/ps -axo pid=,args= | grep -E '(^|/| )agy ' | sed 's/^ */#/'`,
+          `u="$(id -u)"; /usr/sbin/lsof -w -a -d cwd -u "$u" -Fpcn; /usr/sbin/lsof -w -a -c agy -u "$u" -Fpn | grep -E '^p|/presence/' | sed 's/^/@/'; /bin/ps -axo pid=,args= | grep -E '(^|/| )(agy |codex .*app-server)' | sed 's/^ */#/'`,
         ],
         12000,
       ),
@@ -534,7 +544,9 @@ export class Desk {
         else p?.conv.push((x.match(/\/presence\/([^/]+)\.lock$/) || [])[1]);
       } else if (x[0] === '#') {
         const q = M.get(parseInt(x.slice(1)));
-        if (q) q.print = / (-p|--print|--prompt)( |=|$)/.test(x);
+        if (!q) continue;
+        if (/codex .*app-server/.test(x)) q.srv = /unix:|daemon/.test(x);
+        else q.print = / (-p|--print|--prompt)( |=|$)/.test(x);
       } else if (p && x[0] === 'c') p.comm = x.slice(1);
       else if (p && x[0] === 'n') p.cwd = x.slice(1);
     }
@@ -542,7 +554,7 @@ export class Desk {
   }
   async host(s) {
     const P = (await this.procs()) || [],
-      L = P.filter((p) => p.cwd === s.cwd),
+      L = P.filter((p) => p.cwd === s.cwd && !p.srv),
       hit =
         (s.kind === 'g' && P.find((p) => p.conv.includes(s.sid))) ||
         L.find((p) => COMM[s.kind].test(p.comm)) ||

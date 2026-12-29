@@ -77,6 +77,16 @@ async function drive(op, arg, page, ms = +process.env.SLOW || 15000) {
   fs.renameSync(f + '.tmp', f + '.cmd');
   for (const t = Date.now(); Date.now() - t < ms; await sleep(25))
     if (fs.existsSync(f + '.out')) return JSON.parse(fs.readFileSync(f + '.out', 'utf8')).v;
+  // 整个不理人了：看看它卡在哪儿，只看头一回
+  if (!drive.hung) {
+    drive.hung = true;
+    log(
+      sh(
+        `sample eseat 2 -mayDie 2>/dev/null | sed -n '/Call graph/,/Total number/p' | grep -v '^$' | cut -c1-170 | head -70`,
+      ).stdout,
+    );
+    log(sh(`ps -axo pid,stat,%cpu,rss,comm | grep -iE 'eseat|webkit|perl' | grep -v grep | cut -c1-150`).stdout);
+  }
   throw new Error(`没有回话：${op} ${String(arg).slice(0, 80)}`);
 }
 const js = (code, page) => drive('js', code, page),

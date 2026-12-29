@@ -1,25 +1,47 @@
 # 给agent看的说明
 
-E席是一个Mac应用：每个Claude Code、Codex、Antigravity会话都是一趟车，窗外的风景就是它在做的事。用什么agent都能照这一页装好，不需要Claude。
+E席是一个Mac应用：每个Claude Code、Codex、Antigravity会话都是一趟车，窗外的风景就是它在做的事。用什么agent都能照这一页做，不需要Claude。
 
-## 装
+## 一键设置
 
-先看系统：`sw_vers -productVersion`要13以上（小组件要14以上）。不是Mac就停下来，告诉用户装不了。
+用户请你把E席装好、接好，跑这一行：
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/lcxlcxlcx5800/eseat/main/install.sh | sh -s -- --setup
+```
+
+它依次做四件事，一两分钟：
+
+1. 从Releases取最新的安装包，对过校验值，放进“应用程序”。装着的已经是最新，就跳过。不用管理员密码。
+2. 往`~/.claude/settings.json`里加一条PermissionRequest钩子。加了它，Claude Code停下来问选哪个、等批准的时候，用户在E席的立轴上就能答；Claude Code自己窗口里的框照常在，哪边先答算哪边的。别的设置原样留着，原来那份留底在`~/Library/Application Support/eseat/claude-settings.bak`。没用过Claude Code，就跳过。
+3. 打开E席。
+4. 从头查一遍，一样一行：`✓`好了，`·`告诉用户一声就行，`✗`要修，后面写着怎么修。没有`✗`，退出码就是0。
+
+动手以前，先看三样：
+
+- 只有Mac能装，要macOS 13以上（小组件要14以上）。不是，就停下来告诉用户。
+- 第2件要用户同意。他给你的话里写了同意，就直接跑；没写，先问；不同意，就用下面“只装，或者更新”那一行。
+- 它要连GitHub，要写“应用程序”和家目录。你在沙盒里，就申请到沙盒外面跑；批不下来，把这一行交给用户，请他在终端里敲。
+
+有`✗`，照它后面写的做，再只查一遍，直到没有为止。同一项修了两回还不过，就停下，把那一行原样告诉用户：
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/lcxlcxlcx5800/eseat/main/install.sh | sh -s -- --check
+```
+
+最后用几句话告诉用户：
+
+- 装的是哪一版；Claude Code、Codex、Antigravity，停下来问他的时候，哪几个能在立轴上答，照自查那几行说。
+- 还要他自己点的：头一回发通知，系统会问，点“允许”；想要小组件，在桌面空白处点右键，选“编辑小组件”，搜“E席”。
+- 他说过想放在哪儿、走哪条线，就替他换好，见“命令行里能做的”。没说，就告诉他点程序坞里的图标，屏幕左上角的菜单里都能换。
+
+## 只装，或者更新
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/lcxlcxlcx5800/eseat/main/install.sh | sh
 ```
 
-它从Releases取最新的安装包，对过校验值，放进“应用程序”，然后打开。Releases里没有，就取源码当场编一份，要装过苹果的命令行工具（`xcode-select --install`），一两分钟。不用管理员密码，不改任何设置。再跑一遍就是更新。
-
-你在沙盒里，连不上网或者写不了“应用程序”，就把这一行交给用户，请他在终端里敲。
-
-装完核对这两件事，再告诉用户：
-
-```sh
-pgrep -x eseat                                          # 有进程号，就是开着
-defaults read /Applications/E席.app/Contents/Info CFBundleShortVersionString
-```
+不碰Claude Code的设置。Releases里没有安装包，就取源码当场编一份，要装过苹果的命令行工具（`xcode-select --install`）。
 
 用户想自己编译，或者改了代码想装上看看，就从源码装，不用Xcode：
 
@@ -27,23 +49,21 @@ defaults read /Applications/E席.app/Contents/Info CFBundleShortVersionString
 git clone https://github.com/lcxlcxlcx5800/eseat && cd eseat && sh mac/build.sh --install
 ```
 
-## 告诉用户
+## 用户可能会问的
 
-- 点程序坞里的图标，屏幕左上角就是它的菜单：“放在哪儿”里换车窗、名签、桌面，“E席 → 设置…”（⌘,）里也能换。在程序坞图标、车窗、签上点右键，或者点菜单栏右边那块小玻璃，都有同样的几项。
-- 走哪条线：日本、中国、瑞士、挪威、法国、葡萄牙、美国，在“走哪条线”那张菜单里换，设置里是一架屏风；也能每天换一国。每条线都有四季，平时跟着日子走，在同一处也能留在某一季。
-- 车窗抓住就能拖。
-- 小组件：在桌面空白处点右键，选“编辑小组件”，搜“E席”。
-- 它只读`~/.claude/projects`、`~/.codex/sessions`和`~/.gemini/antigravity*`，不联网。
-- Claude Code停下来问选哪个、等批准的时候，能直接在立轴上答：点一条圈上，命令盖“准”。用户头一回点，它会先问要不要往`~/.claude/settings.json`里加一条PermissionRequest钩子，点了“加上”才加；设置里“在立轴上直接答”能开能关。这一条要用户自己决定，别替他改设置文件。
+- 换放法、换线：点程序坞里的图标，屏幕左上角就是它的菜单，“放在哪儿”里换车窗、名签、桌面，“走哪条线”里换日本、中国、瑞士、挪威、法国、葡萄牙、美国；“E席 → 设置…”（⌘,）里也都有。在程序坞图标、车窗、签上点右键，或者点菜单栏右边那块小玻璃，都有同样的几项。每条线都有四季，平时跟着日子走，在同一处也能留在某一季。车窗抓住就能拖。
+- 它读什么：`~/.claude/projects`、`~/.codex/sessions`和`~/.gemini/antigravity*`里的会话记录，只读，不联网。
+- 在立轴上答：设置最底下，Claude Code和Codex各有一个开关。Claude Code那个，开就是加上面那条钩子，关就是撤走。Codex不用装什么，E席连的是它自己在这台Mac上开的app-server，两边同时收到那一问，要0.157以后的。Antigravity还没有给别的程序留口子，得回它那边答。
 - 以前从Claude里装过E席的，把那一扇退掉，不然两扇一起响铃。
 
 ## 命令行里能做的
 
 ```sh
-open -g "eseat://shade/down"          # 落帘，请勿打扰
-open -g "eseat://shade/up"            # 收帘
+open -g "eseat://form/tags"           # 换放法：pane车窗，tags名签，desk桌面
 open -g "eseat://line/norway"         # 换一条线：fuji china swiss norway france portugal usa
 open -g "eseat://season/spring"       # 留在哪一季：spring summer autumn winter；auto是跟着日子走
+open -g "eseat://shade/down"          # 落帘，请勿打扰
+open -g "eseat://shade/up"            # 收帘
 open "eseat://session/<会话的uuid>"   # 看某一个会话
 ```
 
@@ -53,7 +73,7 @@ open "eseat://session/<会话的uuid>"   # 看某一个会话
 curl -fsSL https://raw.githubusercontent.com/lcxlcxlcx5800/eseat/main/install.sh | sh -s -- --remove
 ```
 
-画卷留在`~/Library/Application Support/eseat`，问过用户再删。
+那条钩子会一起撤走。画卷留在`~/Library/Application Support/eseat`，问过用户再删。
 
 ## 改代码的时候
 
@@ -63,6 +83,8 @@ curl -fsSL https://raw.githubusercontent.com/lcxlcxlcx5800/eseat/main/install.sh
 - 素材不直接进显卡：`js/plates.js`照画布的大小和这一季要什么，印成一副紧凑的版。留多细看`js/near.js`，所以加了东西、挪了远近，要跑一遍`node brush/near.mjs`重量，不然近处会糊。着色器里凡是拿图集坐标当尺子的，要换算成米或者像素，因为版的大小会变。
 - 没人看的时候，`park()`把画全还给显卡，只留着编好的着色器，醒来的那扇接过去用。所以在`Scene`里新开了贴图、帧缓冲，`quit()`里也要还掉，`test/rest.mjs`会数。不在屏幕上的网页，没有人等它，系统会让它干到一半睡过去：要它做事，就像`Press.swift`那样等它回话。
 - 在立轴上直接答：`js/ask.js`是问和答的逻辑，还有那段钩子（`HOOK`，纯sh）；钩子把一问放进`~/Library/Application Support/eseat/ask`，`js/helper.js`里的小助手一直捏着它的管子，页面写好回执由小助手递过去，所以E席一退钩子就自己走。同时开着两份E席，信只归后来的那份（信箱里的`on`写着是谁）。规矩有三条，改的时候别破：没人看着的会话、子代理来问的，钩子必须立刻退出，不然那边会一直卡着；回执只对着某一封信，投信以前的动静一概不算；要批准的东西原样摆出来，看不见的字符也露出来，没看到底不给盖。`js/pick.js`画在纸上，`js/pane.js`画在云上，圈是`js/ring.js`一笔一笔画的，每条线的笔写在`js/kits/`的`brush`里。
+- Codex那边走的是`js/codex.js`：连上它自己的app-server（`~/.codex/app-server-control`里的插座，WebSocket，一帧一条JSON），中间那根线是一小段Perl，没有就用Python，两份要一起改。只接它眼下开着的会话，没开着的不碰；它问什么就原样摆出来，认不全的（`kind: 'see'`）只说它在等，不给在这儿答；没有它的车在跑，四十秒后收线。协议用`codex app-server generate-ts`看，`test/codex-fake.mjs`演的就是那几样。
+- `install.sh`里也有一份加钩子、撤钩子，和`js/ask.js`的`hook()`写出来的一字不差，`test/install.mjs`会比。设置页和README里那封给agent的信也是同一段，改了一处，另一处跟着改。
 - `npm start`开演示页，`sh mac/build.sh`编译应用，`npm test`跑全套测试（先`npm install && npx playwright install chromium`）。
 - `mac/test/`里的脚本只在GitHub的Mac上跑（Actions里手动开mac那一项），别在用户的电脑上跑：它们会接管鼠标键盘，往家目录写假日志，结束叫claude和codex的进程。
 - 发新版：改`package.json`里的版本号，在`CHANGELOG.md`顶上加一段，推上`main`，再到[Releases](https://github.com/lcxlcxlcx5800/eseat/releases/new)新建一个`v版本号`的标签，点发布。安装包由Actions编好挂上去，再照那一行命令真的装一遍。

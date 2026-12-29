@@ -1,5 +1,7 @@
-// 在立轴上直接答：头一回先问要不要接上；接上以后圈选项、盖准、写不准，车窗的云上也能圈。钩子是真的那一段，扮演Claude Code的是这里
+// 在立轴上直接答：头一回先问要不要接上；接上以后圈选项、盖准、写不准，车窗的云上也能圈。钩子是真的那一段，扮演Claude Code的是这里；
+// Codex那边连的是一个假的app-server
 import { spawn } from 'child_process';
+import { Fake } from './codex-fake.mjs';
 export default async ({ p, st, fs, path, assert, TMP, HOME, sleep, log, shot }) => {
   const DIR = HOME + '/Library/Application Support/eseat',
     SET = HOME + '/.claude/settings.json',
@@ -10,6 +12,13 @@ export default async ({ p, st, fs, path, assert, TMP, HOME, sleep, log, shot }) 
         await p.waitForFunction(g, a, { timeout: ms });
       } catch {
         await shot('x_answer_fail');
+        log(
+          '这会儿',
+          await p.evaluate(() => {
+            const { up, o, pin, s } = eseat.hang;
+            return JSON.stringify([eseat.form, up, o, pin, s?.title, s?.state, innerWidth, innerHeight]);
+          }),
+        );
         assert.fail(what);
       }
     },
@@ -339,4 +348,130 @@ export default async ({ p, st, fs, path, assert, TMP, HOME, sleep, log, shot }) 
   fs.rmSync(SET);
   assert(fs.existsSync(DIR + '/claude-settings.bak'), '改之前留了底');
   log('车窗也能圈；开关都干净');
+  // 十、Codex：不装钩子，连着它自己的插座，它问什么，纸上就摆什么
+  const x = await p.evaluate(() => eseat.con.sessions.find((s) => s.kind === 'x' && s.state === 'run').sid),
+    X = `eseat.con.sessions.find((s) => s.sid === '${x}')`,
+    CMD = 'item/commandExecution/requestApproval',
+    look = async () => {
+      await p.mouse.move(1, 215); // 刚才圈云上那条，鼠标还停在那儿，窗口一变就成了指着旁边的签
+      await p.evaluate(`eseat.hang.open(${X}, 'pin')`);
+      await until('立轴展开', () => eseat.hang.up && eseat.hang.o > 0.99);
+      await sleep(520);
+    },
+    last = () => F.said.filter((m) => m.method === undefined).at(-1)?.result,
+    F = new Fake(HOME);
+  F.loaded = [x];
+  await F.open();
+  await p.evaluate(() => eseat.act('form', 'tags'));
+  await until('换成名签', () => eseat.form === 'tags');
+  await until('接上了', () => eseat.wire?.up && eseat.wire.on.size === 1, null, 40000);
+  assert.equal(await p.evaluate(`${X}.state`), 'run');
+  F.ask(CMD, {
+    command: `/bin/zsh -lc 'rm -rf dist && npm run build'`,
+    reason: '清掉旧的，重新打包',
+    cwd: '/Users/me/Projects/api',
+  });
+  await until('车停下来', `${X}.state === 'ask' && ${X}.box?.kind === 'let'`);
+  await until('签垂下来', `[...eseat.tags.it.values()].some((i) => i.s === ${X} && i.at === 'full' && i.d > 0.95)`);
+  await look();
+  assert.equal((await p.locator('#zhou .ling').textContent()).trim(), 'rm -rf dist && npm run build');
+  assert.match(await p.locator('#zhou .body').textContent(), /要跑一条命令：清掉旧的，重新打包/);
+  await press('#zhou .zhun .y');
+  await till('准了', () => last()?.decision === 'accept');
+  await shut();
+  assert.equal(await p.evaluate(`${X}.state`), 'run', '车接着走');
+  // 选项
+  F.ask('item/tool/requestUserInput', {
+    questions: [
+      {
+        id: 'side',
+        header: '按哪边',
+        question: '接口和文档对不上，按哪边改？',
+        isSecret: false,
+        options: [
+          { label: '按文档改接口', description: '调用方不用动' },
+          { label: '按接口改文档', description: '最快' },
+        ],
+      },
+    ],
+  });
+  await until('问来了', `${X}.box?.kind === 'pick'`);
+  await look();
+  await press('#zhou .tiao >> nth=1');
+  await sleep(480);
+  await shot('x_codex_ring');
+  await till('选好了', () => last()?.answers);
+  assert.deepEqual(last(), { answers: { side: { answers: ['按接口改文档'] } } });
+  await shut();
+  // 不准，写怎么改
+  F.ask(CMD, { command: `/bin/zsh -lc 'git push -f'` });
+  await until('又问', `${X}.box?.kind === 'let'`);
+  await look();
+  await p.locator('#zhou .pen').focus();
+  await p.keyboard.type('别强推，先拉下来');
+  await p.keyboard.press('Enter');
+  await till('那句话到了', () => F.said.some((m) => m.method === 'turn/start'));
+  assert.deepEqual(
+    [last(), F.said.find((m) => m.method === 'turn/start').params.input[0].text],
+    [{ decision: 'decline' }, '别强推，先拉下来'],
+  );
+  await shut();
+  // 一口气问两件，一件一件来；头一件在终端里答了，纸上换成第二件
+  const one = F.ask(CMD, { command: 'touch one' });
+  F.ask(CMD, { command: 'touch two' });
+  await until('先问头一件', `${X}.box?.body === 'touch one'`);
+  await look();
+  F._get([...F.on][0], { id: one.id, result: { decision: 'accept' } });
+  await until('换成第二件', () => document.querySelector('#zhou .ling')?.textContent.trim() === 'touch two');
+  await sleep(700);
+  await press('#zhou .zhun .n');
+  await till('不准，停下', () => last()?.decision === 'cancel');
+  await until('停下来等你开口', `${X}.state === 'idle'`);
+  await p.evaluate(() => eseat.hang.up && eseat.hang.close());
+  await shut();
+  // 这一步只能去那边定的：看得见它在等，不装作能答
+  F.ask('mcpServer/elicitation/request', { message: '让它读你的日历？' });
+  await until('知道它在等', `${X}.state === 'ask' && ${X}.box?.kind === 'see'`);
+  await look();
+  assert.deepEqual(
+    await p.evaluate(() => {
+      const { p, pen } = eseat.hang;
+      return [p.body.textContent, p.trail.textContent, pen.disabled, document.querySelector('#zhou .xuan').hidden];
+    }),
+    ['让它读你的日历？', '点上面的画，去那边定', true, true],
+  );
+  await shot('x_codex_see');
+  await p.evaluate(() => eseat.hang.close());
+  await shut();
+  F._get([...F.on][0], { id: F.n - 1, result: { action: 'accept' } });
+  await until('那边定了，车接着走', `${X}.state === 'run'`);
+  // 到了站的，写一句，直接送进它的终端。线已经收了，就现接一根
+  const log2 = await p.evaluate(`${X}.path`),
+    rec = (o) =>
+      fs.appendFileSync(
+        log2,
+        JSON.stringify({ timestamp: new Date().toISOString(), type: 'event_msg', payload: { ...o, turn_id: '1' } }) +
+          '\n',
+      );
+  rec({ type: 'task_complete', last_agent_message: '打好了，要发版吗？' });
+  await until('到站了', `${X}.state === 'wait'`);
+  await p.evaluate(() => eseat.wire.hang());
+  await until('收线了', () => !eseat.wire.p);
+  await look();
+  await p.locator('#zhou .pen').focus();
+  await p.keyboard.type('发吧');
+  await p.keyboard.press('Enter');
+  await till('话送到了', () => F.said.at(-1).params?.input?.[0].text === '发吧');
+  await shut();
+  rec({ type: 'task_started' });
+  await until('又开了', `${X}.state === 'run'`);
+  // 关掉开关就收线；Codex退了，正问着的也收走
+  await p.evaluate(() => eseat.act('codex', false));
+  assert.equal(await p.evaluate(() => eseat.set.codex), false);
+  await p.evaluate(() => eseat.act('codex', true));
+  F.ask(CMD, { command: 'ls' });
+  await until('还在问', `!!${X}.box`);
+  F.close();
+  await until('它退了', `!${X}.box && !eseat.wire.p`);
+  log('Codex问的，也在纸上答了');
 };

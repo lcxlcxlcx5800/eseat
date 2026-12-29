@@ -214,6 +214,9 @@ export function letter(s, now, here, ask) {
               : '',
     };
   }
+  // 知道它在等，可这一步只能过去定
+  if (s.state === 'ask' && s.box?.kind === 'see')
+    return { when: `${ago}停下来，等你点头`, body: s.now?.q || '有一步等你定。', trail: '点上面的画，去那边定' };
   if (s.state === 'ask')
     return { when: `${ago}停下来问你`, body: gist(s.now?.q) || '有几个选项等你挑。', trail: '点上面的画，去那边选' };
   if (s.state === 'err') return { when: `${ago}停在红灯前`, body: say(s, now)[1], trail: gist(s.err, 60) };

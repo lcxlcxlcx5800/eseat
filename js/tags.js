@@ -251,7 +251,8 @@ export class Tags {
         i.va += clamp((e.movementX || 0) * 1.6, -22, 22);
         this.wake();
         this._dwell(this.hang.up ? 340 : 260, () => {
-          if (this.on && !this.nap && !this.shy) this.hang.open(s, 'peek');
+          const half = this.hang.up && this.hang.pen.value.trim(); // 写了一半的，扫过别的签不翻走
+          if (this.on && !this.nap && !this.shy && !half) this.hang.open(s, 'peek');
         });
       };
     el.addEventListener('pointerenter', (e) => {

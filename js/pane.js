@@ -618,7 +618,7 @@ export class Pane {
           ? this.tips.run
           : s.state !== 'ask'
             ? this.tips.stop
-            : s.box?.kind === 'let'
+            : s.box && s.box.kind !== 'pick'
               ? '点一下，去那边定'
               : this.tips.ask;
     const own = tip && (run || b.length > 9); // 第二行已经不短了，提示就另起一行

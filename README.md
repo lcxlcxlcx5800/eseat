@@ -138,7 +138,7 @@ E席是Mac上的一扇车窗：开在桌面上，挂在屏幕顶上，铺满整�
 
 <img src="readme/pens.webp" width="100%" alt="七幅小立轴并排，每条线一幅，各裱着当地的料子。上面一个数字，用那条线自己的笔圈上；下面盖着那条线自己的印“准”。日本是带飞白的朱墨，方印；中国是蘸足的朱砂，圆角的石印；瑞士是石版印的正圆，一颗红心；挪威是一刀一刀刻的尖核，八角星；法国是绕了两圈的蜡笔，火漆；葡萄牙是青花，一块花砖；美国是丝网印的圆，国家公园的圆戳">
 
-每条线有自己的一支笔、一方印。头一回点，它会先问你：要在这儿替你答，得往Claude Code的设置里加一条钩子。加不加都行；加了，它自己窗口里的框也照常在，哪边先答算哪边的。眼下只有Claude Code能这样答，Codex和Antigravity还得点一下画，过去选。
+每条线有自己的一支笔、一方印。头一回点，它会先问你：要在这儿替你答，得往Claude Code的设置里加一条钩子。加不加都行；加了，它自己窗口里的框也照常在，哪边先答算哪边的。Codex问的也能这样答，什么都不用装。Antigravity还没给别的程序留这个口子，得点一下画，过去选。
 
 <br>
 <h4><img src="readme/slip-desk.svg" alt="桌面"></h4>
@@ -277,10 +277,19 @@ curl -fsSL https://raw.githubusercontent.com/lcxlcxlcx5800/eseat/main/install.sh
 
 **下载安装包。** 到[Releases](https://github.com/lcxlcxlcx5800/eseat/releases/latest)取`eseat.dmg`，打开，把E席拖进“应用程序”。它没有经过苹果公证，第一次打开会被拦下来：去“系统设置 → 隐私与安全性”，拉到最下面，点“仍要打开”；macOS 14和更早的，右键点它，选“打开”。只有第一次要这样。
 
-**交给agent。** Codex、Antigravity、Claude Code，或者别的，都行。对它说：
+**交给agent。** 抄下这封信，贴给Codex、Antigravity、Claude Code，或者别的，都行。它替你装好，往Claude Code的设置里加上在立轴上答要用的那条钩子，从头查一遍，哪样没过就修哪样。E席的设置最底下也有这封信，点一下就抄走。
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="readme/letter-dark.webp"><img src="readme/letter-light.webp" width="100%" alt="一封写在朱丝栏信纸上的短信，右上角贴着一枚带齿孔的邮票，画的是夜里的富士山，盖着红色的邮戳"></picture>
 
 ```text
-把E席装到这台Mac上，照这里说的做：https://github.com/lcxlcxlcx5800/eseat/blob/main/AGENTS.md
+帮我在这台Mac上装好、接好E席，照下面这页做。我同意往Claude Code的设置里加它那条钩子。自查没过的修好，最后告诉我还有什么要自己点。
+https://raw.githubusercontent.com/lcxlcxlcx5800/eseat/main/AGENTS.md
+```
+
+不想劳动agent，自己在终端里敲这一行，做的是同一件事；把`--setup`换成`--check`，就只查，什么都不动：
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/lcxlcxlcx5800/eseat/main/install.sh | sh -s -- --setup
 ```
 
 要macOS 13或更新的系统，小组件要14以上；在15、26、27上试过。Apple芯片和Intel都能跑。名签平时占一百多兆内存，车窗、展开的立轴两百兆上下，整张桌面三百多兆，看不见的时候还会再放掉一些。以前从Claude里装过E席的，把那一扇退掉，不然两扇一起响铃。
@@ -340,18 +349,20 @@ curl -fsSL https://raw.githubusercontent.com/lcxlcxlcx5800/eseat/main/install.sh
 
 画卷留在`~/Library/Application Support/eseat`，不想要了就把这个文件夹也删掉。
 
-往Claude Code里加过钩子的，用上面这行命令会一起撤走；要是用拖的，先在设置里关掉“在立轴上直接答”。忘了也不碍事，那条钩子找不到E席，立刻就退出。
+往Claude Code里加过钩子的，用上面这行命令会一起撤走；要是用拖的，先在设置最底下把“在立轴上直接答”的Claude Code关掉。忘了也不碍事，那条钩子找不到E席，立刻就退出。
 
 </details>
 <br>
 
 **只读，不联网。** 它读这台Mac上的`~/.claude/projects`、`~/.codex/sessions`和`~/.gemini/antigravity*`，别人的东西一概不改。它自己只写两处：`~/Library/Application Support/eseat`里的画卷记录、到站旋律和小组件的画，和你点“存成图”时的`~/Pictures/E席`。
 
-**只有你点了“加上”，才动一处设置。** 往`~/.claude/settings.json`里添一条[PermissionRequest钩子](https://code.claude.com/docs/en/hooks)，好把你圈的、盖的递给Claude Code。一问一答只在这台Mac上走，不留底；E席没开、没人看着的任务、子代理来问的，钩子都立刻让开，不耽误事。在设置里关掉“在立轴上直接答”就撤走，卸载时也会一起撤。
+**只有你点了“加上”，或者叫agent替你设置，才动一处设置。** 往`~/.claude/settings.json`里添一条[PermissionRequest钩子](https://code.claude.com/docs/en/hooks)，好把你圈的、盖的递给Claude Code。一问一答只在这台Mac上走，不留底；E席没开、没人看着的任务、子代理来问的，钩子都立刻让开，不耽误事。在设置里关掉就撤走，卸载时也会一起撤。
 
-**接进快捷指令。** `eseat://shade/down`落帘，`eseat://shade/up`收帘，`eseat://session/会话号`翻到那一趟，`eseat://line/norway`换到挪威，`eseat://season/spring`留在春天（`auto`是跟着日子走）。在快捷指令里用“打开URL”，就能让它跟着专注模式一起安静。
+**Codex那边，一处设置都不动。** 新版的Codex，会话都跑在这台Mac上它自己的一个app-server里，终端只是连上去的一扇窗；E席也连上去，它停下来问你，两边同时收到，先答的算。只在有Codex的车跑着的时候连着，车都停了就断开；设置里也能关掉。要0.157以后的Codex。
 
-**有一处要接上才看得出来。** 弹窗里等你批准的那一下，日志里不写，窗外会一直像在跑。加了上面那条钩子，Claude Code一等你点头，车就停下来；子代理来问的，还有Codex，还看不出来。
+**接进快捷指令。** `eseat://shade/down`落帘，`eseat://shade/up`收帘，`eseat://form/tags`换成名签（`pane`是车窗，`desk`是桌面），`eseat://session/会话号`翻到那一趟，`eseat://line/norway`换到挪威，`eseat://season/spring`留在春天（`auto`是跟着日子走）。在快捷指令里用“打开URL”，就能让它跟着专注模式一起安静。
+
+**有一处要接上才看得出来。** 弹窗里等你批准的那一下，日志里不写，窗外会一直像在跑。加了上面那条钩子，Claude Code一等你点头，车就停下来；Codex连上就看得出来。子代理来问的，还有Antigravity，还看不出来。
 
 <br>
 <h3 id="inside"><picture><source media="(prefers-color-scheme: dark)" srcset="readme/inside-dark.svg"><img src="readme/inside-light.svg" alt="仓库里有什么"></picture></h3>
@@ -375,13 +386,14 @@ curl -fsSL https://raw.githubusercontent.com/lcxlcxlcx5800/eseat/main/install.sh
 | `js/slips.js`、`js/tags.js` | 名签：纸、红绳、竖写的名字、朱印，和挂在屏幕顶上的那一排 |
 | `js/hang.js`、`js/scroll.js`、`js/poem.js` | 点开签的立轴，一趟一幅的横卷，停下来题在天上的诗 |
 | `js/ask.js`、`js/pick.js` | 它问、你答：挂在Claude Code上的那段钩子，纸上的选项和“准”“不准” |
+| `js/codex.js` | 连着Codex自己的app-server：它问什么，纸上就摆什么，答好了递回去 |
 | `js/ring.js`、`js/ink.js` | 圈选的那一笔：笔锋、飞白、刻痕、网点，每条线一支笔 |
 | `js/sessions.js`、`js/helper.js`、`js/stubs.js` | 读Claude Code、Codex和Antigravity的日志，认出每个会话在做什么；跑过的每一趟压成一张存根，展开横卷时才取出来 |
 | `js/desk.js` | 窗口、权限、菜单栏、快捷键，跳到Orca或终端 |
 | `js/words.js` | 窗上所有的话 |
 | `js/press.js` | 给小组件印画 |
 | `mac/` | 独立的Mac应用：窗口、菜单栏、快捷键、整张桌面、小组件。Swift写的，画面还是上面那些 |
-| `install.sh`、`AGENTS.md` | 一行安装，和给agent看的说明 |
+| `install.sh`、`AGENTS.md` | 一行安装、一键设置、自查，和给agent看的说明 |
 | `brush/` | 画图的程序。`npm run brush`从零重画全部素材，六条新线的在`brush/lines/`；`brush/near.mjs`量每样东西离窗最近时有多大 |
 | `test/` | `npm install && npx playwright install chromium && npm test`，用假日志和模拟的Mac窗口跑完整流程；真机上的那一套在`mac/test/` |
 

@@ -19,21 +19,33 @@ codesign --verify --deep --strict "$APP"
 lipo -archs "$APP/Contents/MacOS/eseat"
 xattr -p com.apple.quarantine "$APP" 2>/dev/null && { echo "带着隔离标记，第一次打开会被拦"; exit 1; }
 echo "装好、打开了：E席 $GOT"
-# 设置里加过钩子的，卸的时候一起撤走，别人的一条不少
-mkdir -p "$HOME/.claude"
-cat >"$HOME/.claude/settings.json" <<'JSON'
+# 一键设置：原来的设置一样不少，钩子加上，E席听着；再只查一遍，也都好
+SET="$HOME/.claude/settings.json"
+mkdir -p "$HOME/.claude/projects"
+cat >"$SET" <<'JSON'
 {
     "model": "opus",
     "hooks": {
         "PermissionRequest": [
-            { "matcher": "Bash", "hooks": [{ "type": "command", "command": "echo 别人的" }] },
-            { "matcher": "", "hooks": [{ "type": "command", "command": "f=\"$HOME/Library/Application Support/eseat/ask.sh\"; [ ! -f \"$f\" ] || exec sh \"$f\"", "timeout": 86400 }] }
+            { "matcher": "Bash", "hooks": [{ "type": "command", "command": "echo 别人的" }] }
         ]
     }
 }
 JSON
+chmod 600 "$SET"
+if [ -n "${1:-}" ]; then ESEAT_FROM="file://$(cd "$1" && pwd)" sh install.sh --setup; else sh install.sh --setup; fi || { echo "一键设置没成"; exit 1; }
+python3 - "$SET" <<'PY' || { echo "钩子没加对"; cat "$SET"; exit 1; }
+import json, os, sys
+o = json.load(open(sys.argv[1], encoding='utf-8'))
+L = [h for g in o['hooks']['PermissionRequest'] for h in g['hooks']]
+assert o['model'] == 'opus' and len(L) == 2 and '别人的' in L[0]['command'] and 'eseat/ask.sh' in L[1]['command']
+assert os.stat(sys.argv[1]).st_mode & 0o777 == 0o600
+PY
+sh install.sh --check || { echo "自查没过"; exit 1; }
+[ "$(sh install.sh --setup | grep -c "加了一条钩子")" = 0 ] || { echo "钩子加了两遍"; exit 1; }
+# 卸的时候一起撤走，别人的一条不少
 sh install.sh --remove
-if grep -q eseat "$HOME/.claude/settings.json" || ! grep -q 别人的 "$HOME/.claude/settings.json"; then echo "钩子没撤对"; cat "$HOME/.claude/settings.json"; exit 1; fi
-rm "$HOME/.claude/settings.json"
+if grep -q eseat "$SET" || ! grep -q 别人的 "$SET"; then echo "钩子没撤对"; cat "$SET"; exit 1; fi
+rm "$SET"
 [ ! -d "$APP" ] && ! pgrep -x eseat >/dev/null || { echo "没卸干净"; exit 1; }
 echo "也卸干净了"

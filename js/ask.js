@@ -148,20 +148,32 @@ export function knock(id, raw, whole = true) {
   return k;
 }
 
-// 回执
+// 回执。Claude Code的是一行JSON，由钩子念给它听；Codex的交给js/codex.js去递
 const say = (decision) =>
   JSON.stringify({ hookSpecificOutput: { hookEventName: 'PermissionRequest', decision } }) + '\n';
-export const yes = () => say({ behavior: 'allow' });
+export const yes = (k) => (k?.via ? { yes: 1 } : say({ behavior: 'allow' }));
 // 说了为什么，它就照着改；没说，就停下来等你开口，和在终端里点No一样
-export const no = (why) =>
-  say(
-    why
-      ? { behavior: 'deny', message: `这一步我没有批准。${why}` }
-      : { behavior: 'deny', message: '这一步我没有批准。', interrupt: true },
-  );
+export const no = (why, k) =>
+  k?.via
+    ? { no: 1, why: why || '', halt: !why }
+    : say(
+        why
+          ? { behavior: 'deny', message: `这一步我没有批准。${why}` }
+          : { behavior: 'deny', message: '这一步我没有批准。', interrupt: true },
+      );
 // picks：每一问挑了哪几条（第几个）；own：自己写的话，写了就算它
 export function answer(k, picks, own = []) {
   const answers = {};
+  // Codex按题号收。自己写的那句，和在终端里写备注是同一个格式
+  if (k.via) {
+    k.qs.forEach((q, i) => {
+      const w = (own[i] || '').trim();
+      answers[q.id] = {
+        answers: w ? ['None of the above', 'user_note: ' + w] : [...(picks[i] || [])].map((j) => q.opts[j].key),
+      };
+    });
+    return { answers };
+  }
   k.qs.forEach((q, i) => {
     const w = (own[i] || '').trim();
     answers[q.key] =

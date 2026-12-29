@@ -223,7 +223,7 @@ export class Pick {
       return this.say?.(this.k.long ? '太长了，点上面的画，去那边看全再定' : '还没看完，往下看到底再盖');
     this.done = true;
     this.zhun.classList.add(ok ? 'ok' : 'nay');
-    return this.send(this.k, ok ? yes() : no(why));
+    return this.send(this.k, ok ? yes(this.k) : no(why, this.k));
   }
   // 没寄成：重新能点
   undo() {

@@ -66,7 +66,7 @@
       }
       body {
         position: relative;
-        min-height: max(100%, 756px);
+        min-height: max(100%, 886px);
         background:
           linear-gradient(var(--wash), var(--wash)),
           var(--paper) 0 0 / 460px;
@@ -226,7 +226,7 @@
       section {
         padding: 0 24px;
         border-left: 1px solid var(--line);
-        min-height: 206px;
+        min-height: 187px;
       }
       section:first-child {
         padding-left: 1px;
@@ -306,6 +306,135 @@
       #spots button:hover {
         background: var(--gold);
       }
+      /* 最底下：谁问的能在立轴上答；一封写好的信，点一下抄走，交给哪个agent都行 */
+      .more2 {
+        grid-template-columns: minmax(0, 1.16fr) minmax(0, 2fr);
+        margin-top: 13px;
+      }
+      .more2 section {
+        min-height: 0;
+      }
+      .row.oops {
+        font-size: 12px;
+        line-height: 15px;
+      }
+      .row em {
+        font-style: normal;
+        font-size: 12px;
+        color: var(--dim);
+      }
+      .hd {
+        display: flex;
+        justify-content: space-between;
+      }
+      .hd small {
+        font-size: 12px;
+        line-height: 17px;
+        color: var(--dim);
+      }
+      #letter {
+        position: relative;
+        display: block;
+        width: 100%;
+        min-height: 116px;
+        padding: 12px 15px;
+        border-radius: 3px;
+        color: #2a2520;
+        background:
+          linear-gradient(
+            transparent 49.4%,
+            rgba(90, 66, 24, 0.13) 50%,
+            rgba(255, 255, 255, 0.4) 50.7%,
+            transparent 53%
+          ),
+          linear-gradient(rgba(250, 242, 220, 0.66), rgba(250, 242, 220, 0.66)),
+          var(--p-day) 0 0 / 460px;
+        box-shadow:
+          0 0 0 1px rgba(120, 92, 44, 0.3),
+          0 7px 18px rgba(4, 8, 22, 0.2);
+        transition:
+          box-shadow 0.25s,
+          translate 0.25s;
+      }
+      #letter:hover {
+        translate: 0 -2px;
+        box-shadow:
+          0 0 0 1px rgba(120, 92, 44, 0.4),
+          0 12px 26px rgba(4, 8, 22, 0.27);
+      }
+      #words {
+        display: block;
+        font:
+          14.5px/23px Zhuque,
+          serif;
+        letter-spacing: 0.02em;
+        background: linear-gradient(transparent 22px, rgba(184, 53, 42, 0.26) 22px) 0 0 / 100% 23px;
+      }
+      #words q {
+        quotes: none;
+        display: block;
+        font:
+          10px/23px ui-monospace,
+          'SF Mono',
+          Menlo,
+          monospace;
+        letter-spacing: -0.01em;
+        color: #6b5738;
+        white-space: nowrap;
+      }
+      /* 邮票：正在走的那条线，齿孔是一圈小圆 */
+      .you {
+        float: right;
+        width: 63px;
+        height: 77px;
+        margin: -3px -4px 0 13px;
+        filter: drop-shadow(0 1px 1.5px rgba(60, 40, 8, 0.45));
+        rotate: 1.4deg;
+      }
+      .you i {
+        display: block;
+        height: 100%;
+        border: 5px solid transparent;
+        background:
+          var(--you) var(--eye, 50%) 50% / cover padding-box,
+          linear-gradient(#fbf5e4, #fbf5e4) border-box;
+        -webkit-mask:
+          linear-gradient(#000 0 0) 50% / calc(100% - 7px) calc(100% - 7px) no-repeat,
+          radial-gradient(farthest-side, transparent 2.3px, #000 2.8px) -3.5px -3.5px / 7px 7px;
+        mask:
+          linear-gradient(#000 0 0) 50% / calc(100% - 7px) calc(100% - 7px) no-repeat,
+          radial-gradient(farthest-side, transparent 2.3px, #000 2.8px) -3.5px -3.5px / 7px 7px;
+      }
+      /* 邮戳：抄走的时候盖上 */
+      #chuo {
+        position: absolute;
+        right: 34px;
+        top: 15px;
+        width: 122px;
+        height: 66px;
+        overflow: visible;
+        color: #b3261c;
+        opacity: 0;
+        scale: 1.35;
+        rotate: -9deg;
+        pointer-events: none;
+      }
+      .done #chuo {
+        opacity: 0.82;
+        scale: 1;
+        transition:
+          opacity 0.08s 0.05s,
+          scale 0.17s cubic-bezier(0.4, 0, 0.8, 0.5);
+      }
+      #chuo text {
+        font: 8.6px Zhuque;
+        fill: currentColor;
+        letter-spacing: 0.12em;
+      }
+      #chuo .d {
+        font-size: 12.5px;
+        letter-spacing: 0;
+      }
       footer {
         position: absolute;
         left: 34px;
@@ -371,16 +500,54 @@
         >
           在程序坞里
         </button>
+        <button class="row" role="switch" data-k="shade">请勿打扰</button>
+        <p class="row"><span id="hot"></span><span class="z" style="letter-spacing: 0.1em">⌥⇧E</span></p>
+      </section>
+    </main>
+    <main class="more2">
+      <section>
+        <h2>在立轴上直接答</h2>
         <button
           class="row"
           role="switch"
           data-k="bond"
-          title="Claude Code停下来问你时，选项直接圈，命令盖“准”就跑。打开时会在~/.claude/settings.json里加一个钩子，关上就撤走"
+          title="它停下来问你时，选项直接圈，命令盖“准”就跑。打开时会在~/.claude/settings.json里加一条钩子，关上就撤走"
         >
-          在立轴上直接答
+          Claude Code
         </button>
-        <button class="row" role="switch" data-k="shade">请勿打扰</button>
-        <p class="row"><span id="hot"></span><span class="z" style="letter-spacing: 0.1em">⌥⇧E</span></p>
+        <button
+          class="row"
+          role="switch"
+          data-k="codex"
+          title="连着它自己在这台Mac上开的那个口子，不动它的设置。要0.157以后的"
+        >
+          Codex
+        </button>
+        <p class="row" title="它停下来等你的时候，还没有给别的程序留口子">
+          <span>Antigravity</span><em>还得去它那边</em>
+        </p>
+      </section>
+      <section>
+        <div class="hd">
+          <h2>让agent替你设置</h2>
+          <small id="hint">点一下信纸，抄下来</small>
+        </div>
+        <button id="letter" aria-describedby="hint">
+          <span class="you"><i></i></span><span id="words"></span>
+          <svg id="chuo" viewBox="0 0 122 66" fill="none" stroke="currentColor" aria-hidden="true">
+            <path id="up" d="M66 33a23 23 0 0 1 46 0" stroke="none" />
+            <path id="dn" d="M61.5 33a27.5 27.5 0 0 0 55 0" stroke="none" />
+            <circle cx="89" cy="33" r="31" stroke-width="1.5" />
+            <circle cx="89" cy="33" r="19.5" stroke-width="0.8" />
+            <path
+              d="M14 17q6-5 12 0t12 0 12 0 12 0M10 27q6-5 12 0t12 0 12 0 12 0M10 37q6-5 12 0t12 0 12 0 12 0M14 47q6-5 12 0t12 0 12 0 12 0"
+              stroke-width="1.3"
+            />
+            <text text-anchor="middle" stroke="none"><textPath href="#up" startOffset="50%" id="lu"></textPath></text>
+            <text text-anchor="middle" stroke="none"><textPath href="#dn" startOffset="50%">E席</textPath></text>
+            <text class="d" x="89" y="37.4" text-anchor="middle" stroke="none"></text>
+          </svg>
+        </button>
       </section>
     </main>
     <footer>
@@ -390,6 +557,7 @@
     <script type="module">
       import { screen, KIT } from './js/lines/screen.js';
       import { chop } from './js/kits/index.js';
+      import { lineAt } from './js/lines/index.js';
       // 每条线自己的纸和四幅小画。指到哪一曲就先取好，点下去就不闪
       const dir = (id) => (id && id !== 'fuji' ? `art/${id}/` : 'art/'),
         ART = ['pane', 'tags', 'desk', 'widget'],
@@ -434,6 +602,39 @@
           tags: ['名签', sw('tuck', '没事时流苏也收起来')],
           desk: ['桌面', sw('every', '每块屏幕都画') + sw('tuck', '没事时流苏也收起来')],
         };
+      // 那封信：抄走的就是这几个字。README里是同一段
+      const LETTER =
+          '帮我在这台Mac上装好、接好E席，照下面这页做。我同意往Claude Code的设置里加它那条钩子。自查没过的修好，最后告诉我还有什么要自己点。',
+        PAGE = 'https://raw.githubusercontent.com/lcxlcxlcx5800/eseat/main/AGENTS.md',
+        HINT = $('#hint').textContent;
+      $('#words').append(LETTER, Object.assign(document.createElement('q'), { textContent: PAGE }));
+      const copy = (t) =>
+        new Promise((r) => {
+          const p = D.childProcess.spawn('/usr/bin/pbcopy', [], {
+            env: { LANG: 'en_US.UTF-8', LC_ALL: 'en_US.UTF-8' },
+          });
+          p.on('close', (c) => r(c === 0));
+          p.on('error', () => r(false));
+          p.stdin
+            .write(t)
+            .then(() => p.stdin.end())
+            .catch(() => r(false));
+        });
+      $('#letter').onclick = async () => {
+        const L = $('#letter'),
+          ok = await copy(LETTER + '\n' + PAGE),
+          d = new Date();
+        L.classList.remove('done');
+        $('#chuo .d').textContent = `${d.getMonth() + 1}.${d.getDate()}`;
+        void L.offsetWidth;
+        L.classList.toggle('done', ok);
+        $('#hint').textContent = ok ? '抄好了，贴给哪个agent都行' : '没抄成，再点一下';
+        clearTimeout(copy.t);
+        copy.t = setTimeout(() => {
+          L.classList.remove('done');
+          $('#hint').textContent = HINT;
+        }, 9000);
+      };
       let S = {},
         was = '',
         here;
@@ -450,7 +651,10 @@
             '--yin': k.sealInk,
             '--yz': k.sealFont,
             '--yd': id === 'fuji' ? 0 : Math.max(0, -2 * (k.sealDrop || 0)),
+            '--you': `url(art/cards/${id}.webp)`,
+            '--eye': lineAt(id).eye + '%',
           };
+        $('#lu').textContent = lineAt(id).route;
         for (const [a, b] of Object.entries(V)) document.documentElement.style.setProperty(a, b ?? '');
         for (const b of all('[data-art]')) {
           b.style.setProperty('--art', `url(${L}set-${b.dataset.art}.webp)`);
@@ -483,8 +687,12 @@
         if (s.oops) {
           const b = $('[data-k="bond"]');
           b.firstChild.textContent = s.oops;
+          b.classList.add('oops');
           clearTimeout(paint.t);
-          paint.t = setTimeout(() => (b.firstChild.textContent = '在立轴上直接答'), 9000);
+          paint.t = setTimeout(() => {
+            b.firstChild.textContent = 'Claude Code';
+            b.classList.remove('oops');
+          }, 9000);
         }
         $('#hot').textContent = s.form === 'pane' ? '收起、唤出' : '展开最该看的一幅';
         $('#ver').textContent = s.app ? `E席　${s.app}` : '';

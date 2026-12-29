@@ -253,9 +253,9 @@ export class Session {
     if (same) Object.assign(this.now, { label: '在等你回答', q: qs[0].q, qs, input });
     else {
       this.now =
-        k.kind === 'let'
-          ? { k: 'ask', label: '在等你点头', q: k.why ? `${k.title}：${k.why}` : k.title, t }
-          : { k: 'ask', label: '在等你回答', q: qs[0].q, qs, input, t };
+        k.kind === 'pick'
+          ? { k: 'ask', label: '在等你回答', q: qs[0].q, qs, input, t }
+          : { k: 'ask', label: '在等你点头', q: [k.title, k.why].filter(Boolean).join('：'), t };
       if (was === 'ask') this.since = t;
     }
     this.last = Math.max(this.last, t);
@@ -286,7 +286,7 @@ export class Session {
     return { e: 'depart' };
   }
   _free() {
-    if (this.box) this.freed = this.box.id;
+    if (this.box && !this.box.via) this.freed = this.box.id;
     this.box = null;
   }
   // 日志里这一步开始了、做完了：信箱里要是正为它等着，就是你已经在终端里答过了
@@ -523,7 +523,7 @@ export class Session {
   // 它在问什么。有信箱里那一封，就能在这儿答；没有，日志里的也能看
   get ask() {
     if (this.state !== 'ask') return null;
-    if (this.box) return this.box;
+    if (this.box) return this.box.kind === 'see' ? null : this.box; // see：看得见它在等，得去那边答
     const { qs, input } = this.now || {};
     return qs ? { id: '', kind: 'pick', tool: 'AskUserQuestion', qs, input } : null;
   }
@@ -773,7 +773,10 @@ export function absent(list, procs, now) {
       String(p || '')
         .replace(/^\/private(?=\/)/, '')
         .replace(/\/+$/, ''),
-    P = procs.map((p) => ({ c: p.comm, d: nz(p.cwd) })).filter((p) => /claude|codex|^node|^\d+\.\d+\.\d+/i.test(p.c)),
+    P = procs
+      .filter((p) => !p.srv)
+      .map((p) => ({ c: p.comm, d: nz(p.cwd) }))
+      .filter((p) => /claude|codex|^node|^\d+\.\d+\.\d+/i.test(p.c)),
     A = procs.filter((p) => /^agy/i.test(p.comm)),
     held = new Set(A.flatMap((p) => p.conv || [])),
     gui = procs.some((p) => /^antigravity/i.test(p.comm)),

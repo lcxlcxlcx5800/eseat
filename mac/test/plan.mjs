@@ -1,5 +1,6 @@
 // 试车的路线：像人一样用一遍，每一步看它该有的反应有没有来
 import { spawn } from 'child_process';
+import { Fake } from '../../test/codex-fake.mjs';
 export default async (E) => {
   const {
       sh,
@@ -134,6 +135,41 @@ export default async (E) => {
         T,
       );
       await mirror(page);
+    },
+    // 屏幕上哪一点：立轴、车窗里的一样东西的正中
+    at = async (q) => {
+      const f = main(await state()).frame,
+        b = JSON.parse(
+          await js(
+            `const b = document.querySelectorAll(${JSON.stringify(q[0])})[${q[1] || 0}].getBoundingClientRect(); return JSON.stringify([b.x + b.width / 2, b.y + b.height / 2])`,
+          ),
+        );
+      return [f.x + b[0], f.y + b[1]];
+    },
+    // 点一张签，展开它的立轴
+    unroll = async (name, again) => {
+      if (!(await down(name))) return false;
+      const q = await firm(name);
+      hand('click', q[0], q[1]);
+      const v = await soon((v) => '点签，立轴展开' + (v ? '：' + v : ''), OPEN);
+      // 特别慢的机器上，量好了位置，整排又挪了一下，点到旁边那张：记一笔，收了再点一次
+      if (v && v !== name && !again) {
+        log('点偏了', v, JSON.stringify(q));
+        hand('key', 53);
+        await soon('收起', SHUT);
+        await away(3000);
+        return unroll(name, true);
+      }
+      if (!v)
+        log(
+          '没展开的时候',
+          await js(
+            `return JSON.stringify([eseat.hang.up, eseat.hang.o, eseat.hang.s?.title, eseat.tags.over, eseat.tags.size])`,
+          ),
+          JSON.stringify([q, main(await state()).frame, main(await state()).hot]),
+        );
+      await sleep(700);
+      return v;
     };
   const OPEN = `return eseat.hang.up && eseat.hang.o > 0.98 && eseat.hang.s.title`,
     SHUT = `return !eseat.hang.up && eseat.hang.o < 0.02`;
@@ -262,6 +298,20 @@ export default async (E) => {
     await look('02f-设置，换成名签', 1200);
     await press('[data-f=pane]');
     await soon('再换回来', `return eseat.form === 'pane'`);
+    // 最底下：那封给agent的信，点一下抄走；Codex的开关
+    await press('#letter');
+    await soon('信抄走了，盖上邮戳', `return document.querySelector('#letter').classList.contains('done')`, 'set');
+    await look('02f-那封信', 500);
+    const got = sh('LANG=en_US.UTF-8 pbpaste').stdout,
+      want = await js(`return document.querySelector('#words').textContent`, 'set');
+    ok(
+      got.replace('\n', '') === want && /^帮我在这台Mac上/.test(got) && /AGENTS\.md$/.test(got),
+      `剪贴板里是整封信：${got.slice(0, 24)}`,
+    );
+    await press('[data-k=codex]');
+    await soon('关掉Codex那一样', `return eseat.set.codex === false`);
+    await press('[data-k=codex]');
+    await soon('再打开', `return eseat.set.codex === true`);
     hand('key', 13, 'cmd');
     await sleep(900);
     ok(!(await state()).set && main(await state()).shown, '⌘W关掉设置，车窗还在');
@@ -585,6 +635,9 @@ export default async (E) => {
     log('CPU 落帘', cpu());
     sh('open -g eseat://shade/up');
     await soon('收帘', `return !eseat.tags.nap`);
+    sh('open -g eseat://form/tags');
+    await soon('从链接换放法', `return eseat.form === 'tags'`);
+    await sleep(3000);
     const id = await js(`return eseat.con.sessions.find((s) => s.title === 'login-refactor')?.sid`);
     sh(`open -g eseat://session/${id}`);
     await soon('从链接打开一个会话', `return eseat.hang.up && eseat.hang.s.title === 'login-refactor'`);
@@ -650,40 +703,7 @@ export default async (E) => {
           return {};
         }
       },
-      // 屏幕上哪一点：立轴、车窗里的一样东西的正中
-      at = async (q) => {
-        const f = main(await state()).frame,
-          b = JSON.parse(
-            await js(
-              `const b = document.querySelectorAll(${JSON.stringify(q[0])})[${q[1] || 0}].getBoundingClientRect(); return JSON.stringify([b.x + b.width / 2, b.y + b.height / 2])`,
-            ),
-          );
-        return [f.x + b[0], f.y + b[1]];
-      },
-      open = async (again) => {
-        if (!(await down('docs-site'))) return false;
-        const q = await firm('docs-site');
-        hand('click', q[0], q[1]);
-        const v = await soon((v) => '点签，立轴展开' + (v ? '：' + v : ''), OPEN);
-        // 特别慢的机器上，量好了位置，整排又挪了一下，点到旁边那张：记一笔，收了再点一次
-        if (v && v !== 'docs-site' && !again) {
-          log('点偏了', v, JSON.stringify(q));
-          hand('key', 53);
-          await soon('收起', SHUT);
-          await away(3000);
-          return open(true);
-        }
-        if (!v)
-          log(
-            '没展开的时候',
-            await js(
-              `return JSON.stringify([eseat.hang.up, eseat.hang.o, eseat.hang.s?.title, eseat.tags.over, eseat.tags.size])`,
-            ),
-            JSON.stringify([q, main(await state()).frame, main(await state()).hot]),
-          );
-        await sleep(700);
-        return v;
-      },
+      open = () => unroll('docs-site'),
       // 鼠标挪过去停在一条上。人的手一路都在动，这里也多动两下，慢的机器上头一下可能赶不上
       point = async (q, what, code) => {
         for (let i = 0; i < 3; i++) {
@@ -821,6 +841,72 @@ export default async (E) => {
     use('toolu_ask2', 'AskUserQuestion', { questions: [{ question: '用哪个主题？' }] });
     await soon('又停下来问你', `return ${S}.state === 'ask'`);
     await js(`await eseat.choose('tags'); return 1`);
+    await away();
+  });
+
+  // Codex：连着它自己的app-server。扮演它的在test/codex-fake.mjs；中间那根线是真的，由这台Mac自带的Perl去跑
+  await step('在立轴上答，Codex', async () => {
+    const CMD = 'item/commandExecution/requestApproval',
+      sid = await until(
+        'Codex的车在跑',
+        `return eseat.con.sessions.find((s) => s.kind === 'x' && s.state === 'run' && !s.headless)?.sid`,
+      ),
+      S = `eseat.con.sessions.find((s) => s.sid === '${sid}')`,
+      name = await js(`return ${S}.title`),
+      F = new Fake(home),
+      last = () => F.said.filter((m) => m.method === undefined).at(-1)?.result,
+      told = async (what, f) => {
+        for (const t = Date.now(); !f() && Date.now() - t < 9000;) await sleep(60);
+        return ok(f(), what);
+      },
+      wires = () => +sh(`pgrep -f 'app-server-control[.]sock' | wc -l`).stdout;
+    await js(`await eseat.choose('tags'); return 1`);
+    await away(process.env.SLOW ? 9000 : 4500);
+    ok(!wires() || !(await js(`return eseat.wire?.up`)), 'Codex没开，不占着');
+    F.loaded = [sid];
+    await F.open();
+    // 没开的时候隔一会儿才试一回，最多等一分钟
+    await until('连上了', `return eseat.wire?.up && eseat.wire.on.size === 1 ? 1 : 0`, '', 80000);
+    ok(true, `连上了，它是${await js(`return eseat.wire.agent`)}`);
+    log('那根线', sh(`ps -o pid=,rss=,%cpu= -p $(pgrep -f 'app-server-control[.]sock' | head -1)`).stdout.trim());
+    F.ask(CMD, { command: `/bin/zsh -lc 'rm -rf dist && npm run build'`, reason: '清掉旧的构建，重新打包' });
+    await soon('车停下来', `return ${S}.state === 'ask' && ${S}.box?.kind === 'let'`);
+    if (await unroll(name)) {
+      await look('07h-Codex要批准');
+      hand('click', ...(await at(['#zhou .zhun .y'])));
+      await told('准了，它收到了', () => last()?.decision === 'accept');
+      await soon('答完自己卷起来', SHUT);
+    }
+    await soon('车接着走', `return ${S}.state === 'run'`);
+    await away(1500);
+    F.ask('item/tool/requestUserInput', {
+      questions: [
+        {
+          id: 'side',
+          header: '按哪边',
+          question: '有两个接口的返回和文档对不上，按哪边改？',
+          isSecret: false,
+          options: [
+            { label: '按文档改接口', description: '调用方不用动' },
+            { label: '按接口改文档', description: '最快' },
+          ],
+        },
+      ],
+    });
+    await soon('给了选项', `return ${S}.box?.kind === 'pick'`);
+    if (await unroll(name)) {
+      hand('click', ...(await at(['#zhou .tiao', 1])));
+      await sleep(560);
+      await look('07i-Codex的选项');
+      await told('圈好的，它收到了', () => last()?.answers?.side?.answers[0] === '按接口改文档');
+      await soon('答完自己卷起来', SHUT);
+    }
+    // 它退了，线跟着断，不留人；正问着的也收走
+    F.ask(CMD, { command: 'ls' });
+    await soon('还在问', `return !!${S}.box`);
+    F.close();
+    await soon('它退了，那一问也收走', `return !${S}.box && !eseat.wire.p`);
+    ok(!wires(), '那根线没留下');
     await away();
   });
 

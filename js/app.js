@@ -17,6 +17,7 @@ import { Strain } from './strain.js';
 import { Desk, PANE, store, trayIcon, dockIcon } from './desk.js';
 import { absent, totals, Session } from './sessions.js';
 import { cq, cn, how, say } from './words.js';
+import { Codex } from './codex.js';
 import { Demo, samples, TEN } from './demo.js';
 
 const $ = (s) => document.querySelector(s),
@@ -70,6 +71,7 @@ const set = {
   every: store.get('every', false), // 桌面形式：每块屏幕都画
   screen: store.get('screen', null), // 名签挂在哪块屏幕
   bond: store.get('bond', null), // 在立轴上直接答：没问过，答应了，还是说了先不用
+  codex: store.get('codex', true), // Codex问的，也在立轴上答
 };
 const put = (k, v) => {
   set[k] = v;
@@ -597,8 +599,9 @@ async function ring(name, ask) {
 // ── 报站 ──
 const asks = (s) => {
   const b = s.box,
-    q = String((b ? (b.kind === 'let' ? s.now?.q : b.qs[0].q) : s.now?.q) || '').slice(0, 110);
-  return q ? (b?.kind === 'let' ? `等你点头，${q}` : `问你，${q}`) : '有事问你，车停在红灯前';
+    nod = b && b.kind !== 'pick',
+    q = String((b && !nod ? b.qs[0].q : s.now?.q) || '').slice(0, 110);
+  return nod ? `等你点头，${q || '车停在红灯前'}` : q ? `问你，${q}` : '有事问你，车停在红灯前';
 };
 con.notify = (s, kind, ev) => {
   refresh();
@@ -830,7 +833,7 @@ async function post(s, t) {
     return { ok: true };
   }
   const L = con.counts().all.filter((x) => x.kind === s.kind && x.cwd === s.cwd && !x.headless),
-    r = await desk.send(s, t, L.length);
+    r = s.kind === 'x' && set.codex && (await codex()?.say(s.sid, t)) ? { ok: true } : await desk.send(s, t, L.length);
   if (r.ok) {
     put('wrote', set.wrote + 1);
     hints();
@@ -848,6 +851,32 @@ async function post(s, t) {
   };
 }
 // ── 在这儿替你答 ──
+// 连着Codex的那根线。有它的车在跑才接上，它问什么，那趟车就停站
+let wire = null;
+function codex() {
+  if (!desk || mode === 'web') return null;
+  return (wire ??= new Codex({
+    ver: alone.info?.app || '',
+    spawn: (l) => desk.wire(l),
+    knock: (sid, k) => heard(sid, (s) => s.knock(k)),
+    gone: (sid, id, mine) => heard(sid, (s) => s.unknock(id, mine)),
+  }));
+}
+function heard(sid, f) {
+  const s = [...(desk.reader?.byId.values() || [])].find((s) => s.sid === sid),
+    ev = s && f(s);
+  if (ev) desk.reader.cb.event?.(s, ev);
+}
+function listen() {
+  if (!wire && !con.sessions.some((s) => s.kind === 'x' && s.live)) return;
+  codex()?.keep(
+    set.codex
+      ? con.sessions
+          .filter((s) => s.kind === 'x' && !s.headless && (s.state === 'run' || s.state === 'ask'))
+          .map((s) => s.sid)
+      : [],
+  );
+}
 let bonded = false; // 跟Claude Code打过招呼没有
 // 它在问什么，能不能在这儿答：go能；join还没打过招呼；there只能去那边
 function asking(s) {
@@ -881,9 +910,9 @@ async function reply(s, k, json) {
   }
   const lost = { ok: false, lines: ['这一问递不过去', '点上面的画，去那边答'] };
   if (!b || b.kind !== k.kind || (k.id && b.id !== k.id)) return lost;
-  b.halt = /"interrupt":true/.test(json);
+  b.halt = b.via ? json.halt : /"interrupt":true/.test(json);
   try {
-    await desk.reply(b.id, json);
+    if (b.via ? !(await codex().answer(b, json)) : (await desk.reply(b.id, json), false)) return lost;
   } catch {
     return lost;
   }
@@ -993,11 +1022,13 @@ const hang = new Hang({
     can: (s) =>
       !s?.live
         ? '这趟车已经收了'
-        : s.state !== 'ask' || mode === 'web' || s.box
-          ? true
-          : s.ask
-            ? '想自己写，点上面的画过去'
-            : '选项在它的窗口里，点画过去选',
+        : s.box?.kind === 'see'
+          ? '这一步在这儿答不了'
+          : s.state !== 'ask' || mode === 'web' || s.box
+            ? true
+            : s.ask
+              ? '想自己写，点上面的画过去'
+              : '选项在它的窗口里，点画过去选',
     send: (s, t) => post(s, t),
     ask: (s) => asking(s),
     quill: (brow) => (scene2 || scene)?.pal && quill(scene2 || scene, brow),
@@ -1381,6 +1412,10 @@ const DO = {
     const r = await bond(on);
     if (!r.ok) N?.bus({ state: { ...state(), oops: r.t } });
   },
+  codex: (on) => {
+    put('codex', on);
+    listen();
+  },
   top: async (on) => {
     put('top', on);
     await desk.remember();
@@ -1684,6 +1719,7 @@ for (const b of document.querySelectorAll('#hem button'))
 // ── 每秒几次 ──
 let trayK = '',
   tourAt = Date.now(),
+  callAt = 0,
   trayAt = 0,
   skyAt = 0,
   freeAt = Date.now() + 70e3;
@@ -1753,6 +1789,10 @@ function tick() {
     skyAt = t;
     if (!con.frozen && !shift) sky();
     if (mode === 'web' && W.tod === null) dial();
+  }
+  if (riding && !WALL && t - callAt > 1200) {
+    callAt = t;
+    listen();
   }
   if (set.tour && t - tourAt > 30e3) {
     tourAt = t;
@@ -2091,7 +2131,7 @@ function alone() {
     if (m.ask === 'state') N.bus({ state: state() });
     if (m.do) act(...m.do);
   });
-  // eseat://session/会话号，eseat://shade/down，eseat://line/norway，eseat://season/spring；小组件、通知和快捷指令从这里进来
+  // eseat://session/会话号，eseat://form/tags，eseat://shade/down，eseat://line/norway，eseat://season/spring；小组件、通知和快捷指令从这里进来
   const go = (id) => {
     if (!riding || scan) return void (alone.want = id); // 刚被叫起来，日志还没读完
     const s = con.sessions.find((s) => s.sid === id);
@@ -2106,6 +2146,7 @@ function alone() {
   };
   N.hear('open', (what, id) => {
     if (what === 'shade') draw(id === 'down' ? 1 : id === 'up' ? 0 : dnd() ? 0 : 1);
+    if (what === 'form' && ['pane', 'tags', 'desk'].includes(id) && id !== form) act('form', id);
     if (what === 'line' && LINES.some((l) => l.id === id)) act('line', id);
     if (what === 'season' && id in TURN) act('season', TURN[id]);
     if (what !== 'session') return;
@@ -2548,6 +2589,9 @@ window.eseat = {
   },
   get keyed() {
     return keyed;
+  },
+  get wire() {
+    return wire;
   },
   get desk() {
     return desk;

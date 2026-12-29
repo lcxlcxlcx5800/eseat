@@ -1,4 +1,4 @@
-// npm test：造一批假日志，依次跑解析、装好后的完整流程、换会话、换放法、七条线、网页、歇着再醒、长跑
+// npm test：造一批假日志，依次跑解析、安装脚本、装好后的完整流程、换会话、换放法、七条线、网页、歇着再醒、长跑
 import fs from 'fs';
 import path from 'path';
 import { spawn, execFileSync } from 'child_process';
@@ -29,7 +29,9 @@ try {
   await run('读日志', 'parser.mjs');
   await run('读Antigravity', 'antigravity.mjs');
   await run('问的、答的、那段钩子', 'ask.mjs');
+  await run('Codex问的，连着它自己的插座', 'codex.mjs');
   await run('页面和本机的接头', 'shim.mjs');
+  await run('装、一键设置、自查、卸', 'install.mjs');
   await run('装好以后的一整天', 'app.mjs', './flow.mjs');
   fresh();
   await run('上下滑换会话', 'app.mjs', './swipe.mjs');
