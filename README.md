@@ -174,7 +174,7 @@ curl -fsSL https://raw.githubusercontent.com/lcxlcxlcx5800/eseat/main/install.sh
 </tr>
 <tr>
 <td valign="top"><img src="readme/slip-usa.svg" alt="美国·加州微风号"><br><br><img src="readme/line-usa.webp" alt="美国：开满野花的荒原和双翼机，落日前的红岩拱门，百衲被裱的立轴"><br>丝网海报，学的是1938到1941年那批国家公园海报。</td>
-<td valign="top"><img src="readme/screen.webp" alt="一架四曲屏风，同一片雪野和富士山画在四种纸上"><br><b>日本那条会换纸</b><br>夜里磁青泥金，将明未明是黛紫，破晓和入暮用金笺，白天是水墨。</td>
+<td valign="top"><img src="readme/screen.webp" alt="四幅挂轴并排，拼成一整座富士山和山脚的雪村：夜里是磁青泥金，将明未明是黛紫，破晓入暮是金笺和红日，白天是水墨，飞过三只鹤"><br><b>日本那条一天换四种纸</b><br>夜里磁青泥金，将明未明是黛紫，破晓和入暮用金笺，白天是水墨。</td>
 </tr>
 </table>
 
@@ -217,7 +217,7 @@ curl -fsSL https://raw.githubusercontent.com/lcxlcxlcx5800/eseat/main/install.sh
 https://raw.githubusercontent.com/lcxlcxlcx5800/eseat/main/AGENTS.md
 ```
 
-自己敲也行，做的是同一件事。把`--setup`换成`--check`，就只查，什么都不动：
+自己敲也行，做的是同一件事。把`--setup`换成`--check`，就只查，什么都不动；查过还是不对，[说一声](https://github.com/lcxlcxlcx5800/eseat/issues)。
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/lcxlcxlcx5800/eseat/main/install.sh | sh -s -- --setup
@@ -315,14 +315,12 @@ curl -fsSL https://raw.githubusercontent.com/lcxlcxlcx5800/eseat/main/install.sh
 <br>
 <h3 id="inside"><picture><source media="(prefers-color-scheme: dark)" srcset="readme/inside-dark.svg"><img src="readme/inside-light.svg" alt="仓库里有什么"></picture></h3>
 
-没有框架，没有打包。画是程序画的，声音是现算的，没有录音。
+没有框架，没有打包。画是程序画的，声音是现算的。
 
-| | |
-| :-- | :-- |
-| `index.html`、`js/` | 画面、会话、交互 |
-| `mac/` | 独立的Mac应用，Swift写的：窗口、菜单栏、快捷键、整张桌面、小组件 |
-| `brush/` | 画素材的程序，`npm run brush`从零重画一遍 |
-| `test/` | `npm install && npx playwright install chromium && npm test`，用假日志跑完整流程；真机上的在`mac/test/` |
-| `AGENTS.md` | 给agent看的说明。想改代码也从这儿看起，每个文件做什么、要留心什么，都写着 |
+- `index.html`、`js/`：画面、会话、交互。
+- `mac/`：独立的Mac应用，Swift写的，管窗口、菜单栏、快捷键、整张桌面、小组件。
+- `brush/`：画素材的程序，`npm run brush`从零重画一遍。
+- `test/`：`npm install && npx playwright install chromium && npm test`，用假日志跑完整流程。真机上的在`mac/test/`。
+- `AGENTS.md`：给agent看的说明。想改代码也从这儿看起，每个文件做什么、要留心什么，都写着。
 
 代码和画都是[MIT许可证](LICENSE)，随便用、随便改，留着许可证就行。字体除外：全部的字都是[朱雀仿宋](https://github.com/TrionesType/zhuque)，裁到了常用字，SIL OFL 1.1，许可证在[font/OFL.txt](font/OFL.txt)。
