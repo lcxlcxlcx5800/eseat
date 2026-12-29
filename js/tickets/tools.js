@@ -1,7 +1,7 @@
 // 画车票用的几样：铺纸、贴画、排字、打孔、盖戳，还有背面那本账
 import { dice } from '../kits/index.js';
 import { TYPE } from '../type.js';
-import { cn, cq, how } from '../words.js';
+import { cn, cq, how, opening } from '../words.js';
 export { dice, cn, cq, how };
 export const W = 440,
   H = 238; // 卡纸票全世界都差不多大：57.2×31毫米
@@ -290,7 +290,7 @@ export function ledger(g, t, o) {
     free = Math.floor(room - from);
   if (free >= 1 && t.final) {
     put(g, '它说', x0, y(from), 11, dim, { ls: 0.06 });
-    wrap(g, t.final, mid - x0 - 46, z, free).forEach((s, i) =>
+    wrap(g, opening(t.final), mid - x0 - 46, z, free).forEach((s, i) =>
       put(g, s, x0 + 32, y(from + i), z, all ? dim : ink, { w: mid - x0 - 42 }),
     );
   }

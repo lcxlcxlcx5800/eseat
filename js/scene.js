@@ -631,6 +631,17 @@ export class Scene {
     this.high = far ? FAR.high : 1;
     this.XR = (W / H) * this.A;
     this.yh = far ? FAR.foot * this.A + FAR.drop : AH * this.hz;
+    if (!this._sheet()) throw new Error('fbo');
+    const dw = Math.min(660, Math.round(W * 0.62));
+    this.drops.resize(dw, Math.round((dw * H) / W));
+    this.glass.resize(H / W);
+    this.xia.size(w, h, dpr, this.XR, cut);
+    if (this.tSg && this.signT && this.slim !== this._slim) this.sign(this.signT);
+    this._refit();
+  }
+  // 照眼下的大小铺一张画纸
+  _sheet() {
+    const gl = this.gl;
     gl.bindTexture(gl.TEXTURE_2D, this.tS);
     let ok = false;
     // 每种颜色十位，四个字节一个点：比八位的细，比半精度浮点省一半
@@ -638,7 +649,7 @@ export class Scene {
       [gl.RGB10_A2, gl.UNSIGNED_INT_2_10_10_10_REV],
       [gl.RGBA8, gl.UNSIGNED_BYTE],
     ]) {
-      gl.texImage2D(gl.TEXTURE_2D, 0, i, W, H, 0, gl.RGBA, t, null);
+      gl.texImage2D(gl.TEXTURE_2D, 0, i, this.W, this.H, 0, gl.RGBA, t, null);
       gl.bindFramebuffer(gl.FRAMEBUFFER, this.fb);
       gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, this.tS, 0);
       if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE) {
@@ -647,26 +658,50 @@ export class Scene {
       }
     }
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    if (!ok) throw new Error('fbo');
-    const dw = Math.min(660, Math.round(W * 0.62));
-    this.drops.resize(dw, Math.round((dw * H) / W));
-    this.glass.resize(H / W);
-    this.xia.size(w, h, dpr, this.XR, cut);
-    if (this.tSg && this.signT && this.slim !== this._slim) this.sign(this.signT);
-    this._refit();
+    return ok;
+  }
+  // 给这一站留张影：画面里的一方[x, y, 宽, 高]（占几成，从左上角数起），另开一张纸照着细细画一遍，n个点见方。
+  // 云、题字、凑到窗前的都不要，只留景和等着的人。屏幕上那张不动
+  shoot([x, y, w, h], n) {
+    const gl = this.gl,
+      { W, H, cut, tS, fb, want } = this,
+      z = n / (w * cut[2]);
+    this.tS = this._tx({ mip: 1 });
+    this.fb = gl.createFramebuffer();
+    this.W = Math.round(W * z);
+    this.H = Math.round(H * z);
+    this.cut = [Math.round((cut[0] + x * cut[2]) * z), Math.round((cut[1] + (1 - y - h) * cut[3]) * z), n, n];
+    const t = this._tx();
+    this.out = gl.createFramebuffer();
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, n, n, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.out);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0);
+    let c = null;
+    if (this._sheet()) {
+      this.bare = true;
+      this.want = false;
+      this.render();
+      c = this.photo(n, n);
+      this.bare = false;
+    }
+    gl.deleteFramebuffer(this.out);
+    gl.deleteFramebuffer(this.fb);
+    gl.deleteTexture(t);
+    gl.deleteTexture(this.tS);
+    Object.assign(this, { W, H, cut, tS, fb, want, out: null });
+    return c;
   }
   // 把刚画好的这一张取出来，小组件和存图用。从显卡里一行行读，不拿WebGL画布直接往别的画布上画：macOS 27上那样得到的是空的
-  photo() {
+  photo(w = this.cv.width, h = this.cv.height) {
     const gl = this.gl,
-      w = this.cv.width,
-      h = this.cv.height,
       row = w * 4,
       d = new Uint8Array(row * h),
       c = Object.assign(document.createElement('canvas'), { width: w, height: h }),
       g = c.getContext('2d', { alpha: false, willReadFrequently: true }),
       I = g.createImageData(w, h);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.out || null);
     gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, d);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     for (let y = 0; y < h; y++) I.data.set(d.subarray((h - 1 - y) * row, (h - y) * row), y * row); // 显卡里是倒着放的
     g.putImageData(I, 0, 0);
     return c;
@@ -1297,8 +1332,8 @@ export class Scene {
     const T = this._tun(x);
     this._draw(L.filter((o) => o.z > 20));
     if (!this.plain) this._wires(x);
-    if (!T) this._xia(0);
-    this._mail();
+    if (!T && !this.bare) this._xia(0);
+    if (!this.bare) this._mail();
     const on = st ? ss(0.1, 0.5, this.night + 0.25) : 0;
     const XR = this.XR,
       lh = this.lampI
@@ -1346,9 +1381,11 @@ export class Scene {
       this._quads(act.draw(this.man), 900, 0.3, act.tex);
       this._draw(near.slice(i + 1));
     }
-    if (!T) this._xia(1);
-    if (this.haze > 0.004) this._ring();
-    if (!T) this._front();
+    if (!this.bare) {
+      if (!T) this._xia(1);
+      if (this.haze > 0.004) this._ring();
+      if (!T) this._front();
+    }
     if (T) {
       gl.bindVertexArray(this.vF);
       f = this._u(this.pFX);
@@ -1368,7 +1405,7 @@ export class Scene {
       this._front();
     }
     gl.disable(gl.SCISSOR_TEST);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.out || null);
     gl.disable(gl.BLEND);
     gl.viewport(-this.cut[0], -this.cut[1], this.W, this.H);
     gl.activeTexture(gl.TEXTURE1);

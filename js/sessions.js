@@ -284,7 +284,7 @@ export class Session {
     if (done && halt) {
       this.pend.clear();
       this.now = null;
-      if (this.cur) this.cur.done = true;
+      if (this.cur) this.cur.done = this.cur.cut = true;
       this._set('idle', t);
       return { e: 'cut' };
     }
@@ -359,7 +359,7 @@ export class Session {
         if (f.includes('i')) {
           if (T) {
             T.t1 = t;
-            T.done = true;
+            T.done = T.cut = true; // 半路叫停的，不算到站
           }
           this.pend.clear();
           this.now = null;
@@ -506,7 +506,7 @@ export class Session {
       case 'X': {
         const T2 = this._open(t);
         T2.t1 = t;
-        T2.done = true;
+        T2.done = T2.cut = true;
         T2.final = one(J(a), 220);
         this.err = J(a);
         this.pend.clear();
@@ -539,24 +539,26 @@ export class Session {
     }
     if (p?.ci && !due.some((q) => q.length < 3)) T.log.push(['', one(p.ci, 90)]); // 让git别吭声的，只有它自己写的那句
   }
-  // 这一程的车票：最后一回从你开口，到它停下
-  fare() {
-    const T = this.turns[this.turns.length - 1];
+  // 一程的车票：从你开口，到它停下。不说哪一程，就是最近那一程
+  fare(T = this.turns[this.turns.length - 1]) {
     if (!T?.done || !T.t0) return null;
-    const F = [...T.diff] // 想改没改成的，不在里头
+    const at = this.turns.indexOf(T),
+      till = this.turns[at + 1]?.t0 || Infinity,
+      F = [...T.diff] // 想改没改成的，不在里头
         .map(([f, d]) => [f, ...d])
         .sort((a, b) => b[1] + b[2] - a[1] - a[2])
         .map(([f, a, d, n]) => [base(f), a, d, n ? 1 : 0]),
-      L = this.tl.filter((e) => e.t >= T.t0 && /^(edit|bash|commit|err|web|agent)$/.test(e.k)),
+      L = this.tl.filter((e) => e.t >= T.t0 && e.t < till && /^(edit|bash|commit|err|web|agent)$/.test(e.k)),
       step = Math.max(1, L.length / 60);
     return {
       id: `${this.sid}-${Math.round(T.t0 / 1000).toString(36)}`,
       sid: this.sid,
       kind: this.kind,
+      entry: this.entry,
       cwd: this.cwd,
       project: this.project,
       title: this.title,
-      leg: this.turns.length + (this.base?.turns || 0),
+      leg: at + 1 + (this.base?.turns || 0),
       t0: T.t0,
       t1: Math.max(T.t1, T.t0),
       files: F.slice(0, 8),
@@ -569,7 +571,7 @@ export class Session {
       agents: T.agents,
       reads: T.reads,
       steps: T.steps,
-      left: +this.left.toFixed(2),
+      left: till === Infinity ? +this.left.toFixed(2) : undefined, // 早先那几程剩多少，没记
       prompt: T.prompt,
       final: T.final,
       tl: L.filter((_, i) => i % step < 1).map((e) => [Math.round((e.t - T.t0) / 1000), e.k]),

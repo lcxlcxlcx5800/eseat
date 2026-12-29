@@ -52,6 +52,7 @@ export async function install(ctx, page, st) {
       P.set(id, p);
       const send = (k, d) =>
         pg.evaluate(([i, k, d]) => window.__on && window.__on(i, k, d), [id, k, d]).catch(() => {});
+      p.stdin.on('error', () => {}); // 它已经走了，还在往里写：真机上也只是写不进去
       p.stdout.setEncoding('utf8');
       p.stderr.setEncoding('utf8');
       p.stdout.on('data', (d) => send('out', d));
@@ -129,6 +130,10 @@ export async function install(ctx, page, st) {
     st.log.push(op + ' ' + JSON.stringify(a).slice(0, 1500));
     return true;
   });
+  await desktop(page);
+}
+// 一页里的那套“desktop”。另开一扇窗（票夹、设置）也用得上
+export async function desktop(page) {
   await page.addInitScript((HOME) => {
     for (const [k, v] of [
       ['availWidth', 1512],

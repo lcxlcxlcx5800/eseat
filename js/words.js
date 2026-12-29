@@ -135,20 +135,31 @@ export function note(m) {
     }[m.k] || m.l,
   ];
 }
+// 标题、列表、表格、代码的记号。挤成一行没法看，往下拉开再摆
+const MARK = String.raw`\s+(?:#{1,6}|[-*•]|\d{1,2}[.)]|\||\x60{3}\w*)\s`,
+  TOP = new RegExp(`^(.{16,}?)${MARK}`, 'su'),
+  CUT = new RegExp(MARK, 'su'),
+  plain = (s) =>
+    String(s || '')
+      .replace(/[*_`#>|]+/g, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+// 打头那一段，去掉记号
+export const opening = (s) => plain(TOP.exec(String(s || ''))?.[1] ?? s);
 // 长话留头，也留住最后那句问话
-const gist = (s, n = 96) => {
-  // 一长串的，只取打头那一段：后头的标题、列表挤成一行没法看，往下拉开再摆
-  const top = /^(.{16,}?)\s+(?:#{1,6}|[-*•]|\d{1,2}[.)]|\||```\w*)\s/su.exec(String(s || ''))?.[1],
-    plain = (s) =>
-      String(s || '')
-        .replace(/[*_`#>|]+/g, '')
-        .replace(/\s+/g, ' ')
-        .trim();
-  s = plain(s);
+const gist = (raw, n = 96) => {
+  const s = plain(raw),
+    top = opening(raw);
   if ([...s].length <= n) return s;
-  const q = (s.match(/[^。！？!?；;…]*[？?]\s*$/) || [''])[0].trim(),
-    k = n - [...q].length - 2;
-  if (top && [...top].length < k) return plain(top) + (q ? `…… ${q}` : '……');
+  let q = (plain(
+    String(raw || '')
+      .split(CUT)
+      .pop(),
+  ).match(/[^。！？!?；;…]*[？?]\s*$/) || [''])[0].trim();
+  if ([...q].length > 44) q = q.split(/[，,]/).slice(-2).join('，'); // 一逗到底的，只要末了那半句
+  if ([...q].length > 60) q = '';
+  const k = n - [...q].length - 2;
+  if (top !== s && [...top].length < k) return top + (q ? `…… ${q}` : '……');
   if (q && k > 14)
     return (
       [...s]

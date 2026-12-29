@@ -1,0 +1,447 @@
+// 一张拿得起来的票：平时插在窗角，指到就往上抽一点；点开拿到眼前，再点翻面，光跟着手走。
+// 你回了话，它被剪一个口，收进票夹
+import { draw, small, W, H } from './ticket.js';
+import { nip } from './tickets/tools.js';
+const CSS = `
+.piao { position: absolute; inset: 0; z-index: 4; pointer-events: none; }
+.piao .mu { position: absolute; inset: 0; background: rgba(5, 8, 18, .62); opacity: 0; transition: opacity .38s; }
+.piao.big .mu { opacity: 1; pointer-events: auto; }
+.piao.fore { z-index: 9; }
+#zhou .piao .mu { inset: 26px 0 14px; }
+.piao button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+.piao .yi { position: absolute; left: 0; top: 0; width: ${W}px; height: ${H}px; margin: ${-H / 2}px 0 0 ${-W / 2}px; pointer-events: auto; will-change: transform;
+  outline: none; -webkit-tap-highlight-color: transparent; }
+.piao .yi::before { content: ''; position: absolute; inset: 5px 4px 1px; border-radius: 5px; transform: scaleX(var(--sx, 1)); box-shadow: 0 var(--sy, 10px) var(--sb, 22px) rgba(2, 4, 12, var(--sa, .6)); }
+.piao.big .yi:focus-visible .ye { outline: 1px solid rgba(243, 220, 164, .5); outline-offset: 5px; border-radius: 4px; }
+.piao .ye, .piao .ye > b { display: block; position: absolute; inset: 0; }
+.piao .ye { transform-style: preserve-3d; }
+.piao .ye > b { -webkit-backface-visibility: hidden; backface-visibility: hidden; }
+.piao .bei { transform: rotateY(180deg); }
+.piao canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.piao .ye i { position: absolute; inset: 0; opacity: var(--lo, 0); -webkit-mask: var(--m) 0 0 / 100% 100%; mask: var(--m) 0 0 / 100% 100%;
+  background: linear-gradient(104deg, transparent 36%, rgba(255, 250, 232, .05) 43%, rgba(255, 250, 232, .24) 48.4%, rgba(255, 250, 232, .07) 52%, transparent 58%) var(--lx, 50%) 0 / 280% 100%; }
+.piao .bei i { transform: scaleX(-1); }
+.piao .xie { position: absolute; left: 0; top: 0; width: 26px; height: 26px; margin: -13px; opacity: 0; }
+.piao .lan { position: absolute; left: 0; top: 0; margin: 0; padding: 0 17px 1px; display: flex; gap: 21px; translate: -50% 0; white-space: nowrap; border-radius: 20px;
+  background: rgba(7, 10, 20, .7); box-shadow: 0 0 0 .5px rgba(243, 220, 164, .3); font: 400 13.5px/24px var(--zi, serif); letter-spacing: .1em;
+  color: #efdfb8; opacity: 0; transition: opacity .25s; }
+.piao.big .lan { opacity: .94; pointer-events: auto; transition: opacity .4s .3s; }
+.piao .lan button:hover { color: #fff6dc; }
+.piao .lan button:focus-visible { outline: 1px solid #f3dca4; outline-offset: 3px; border-radius: 2px; }
+.piao .lan [hidden] { display: none; }`;
+const T = () => performance.now(),
+  clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+// 一根弹簧：p在哪儿，v多快，t要去哪儿
+const pull = (o, K, C, dt) => {
+  o.v += ((o.t - o.p) * K - o.v * C) * dt;
+  o.p += o.v * dt;
+};
+export class Card {
+  // host()：插在谁身上，{ el, w, h, tuck: [x, y, 几度, 几倍], up, big, cut: 插着的时候这条线以下看不见 }
+  // act(做什么, 票)：save存成图、book翻票夹；still不要动画；grown()占的地方变了
+  constructor(o) {
+    Object.assign(this, { still: false }, o);
+    if (!document.getElementById('piao-css'))
+      document.head.append(Object.assign(document.createElement('style'), { id: 'piao-css', textContent: CSS }));
+    const el = (this.el = document.createElement('div'));
+    el.className = 'piao keep';
+    el.hidden = true;
+    el.innerHTML =
+      '<i class="mu"></i><button type="button" class="yi"><span class="ye"><b><canvas></canvas><canvas class="xiao"></canvas><i></i></b><b class="bei"><canvas></canvas><i></i></b></span></button><canvas class="xie"></canvas><p class="lan"></p>';
+    const $ = (q) => el.querySelector(q);
+    this.yi = $('.yi');
+    this.ye = $('.ye');
+    this.cv = [$('.ye > b > canvas'), $('.bei canvas')];
+    this.xiao = $('.xiao');
+    this.xie = $('.xie');
+    this.lan = $('.lan');
+    // 底下那几个字
+    for (const [k, t] of this.menu || [
+      ['turn', '翻面'],
+      ['save', '存成图'],
+      ['book', '票夹'],
+    ]) {
+      // prettier-ignore
+      const b = Object.assign(document.createElement('button'), { type: 'button', textContent: t });
+      b.dataset.k = k;
+      this.lan.append(b);
+    }
+    this.t = null;
+    this.made = [0, 0]; // 两面各按多大画好了
+    this.at = 'off'; // 收着off、插着tuck、抽出一点up、拿在眼前big
+    this.q = {};
+    for (const k of ['x', 'y', 'r', 'k', 'f', 'a', 'b', 'l']) this.q[k] = { p: 0, v: 0, t: 0 };
+    this.yi.onclick = () => (this.at === 'big' ? this.flip() : this.open());
+    this.yi.onpointerenter = (e) => {
+      if (e.pointerType !== 'mouse') return;
+      this.over = true;
+      if (this.at === 'tuck' && !this.done) this._go('up');
+      this._sides();
+    };
+    this.yi.onpointerleave = () => {
+      this.over = false;
+      if (this.at === 'up' && !this.done) this._go('tuck');
+      this._tilt(0, 0, 0);
+    };
+    this.yi.onpointermove = (e) => {
+      if (this.at !== 'big' || e.pointerType !== 'mouse') return;
+      const b = this.yi.getBoundingClientRect();
+      this._tilt((e.clientX - b.left) / b.width - 0.5, (e.clientY - b.top) / b.height - 0.5, 1);
+    };
+    $('.mu').onclick = () => this.close();
+    this.lan.onclick = (e) => {
+      const k = e.target.dataset?.k;
+      if (k === 'turn') this.flip();
+      else if (k) this.act?.(k, this.t);
+    };
+  }
+  get on() {
+    return this.at !== 'off';
+  }
+  get big() {
+    return this.at === 'big';
+  }
+  _tilt(u, v, l) {
+    if (this.still) return;
+    this.q.a.t = -v * 13;
+    this.q.b.t = u * 17;
+    this.q.l.t = l;
+    this._run();
+  }
+  // 递出来：从窗沿底下升上来，露出一多半
+  async put(t) {
+    if (this.t === t && !this.done) return;
+    const id = (this.id = Symbol());
+    this._clear();
+    this.t = t;
+    this.done = false;
+    this.clean = !t.nip; // 还没剪过
+    this.at = 'tuck';
+    const c = await draw(t, 'face', 2);
+    if (this.id !== id) return;
+    const O = this.host();
+    if (this.el.parentNode !== O.el) O.el.append(this.el);
+    this.O = O;
+    this._mini(c);
+    this.yi.setAttribute('aria-label', `车票：${t.title}。点开看`);
+    const q = this.q,
+      [x, , r, k] = O.tuck;
+    q.f.p = q.f.t = q.a.p = q.b.p = q.l.p = 0;
+    Object.assign(q.x, { p: x, v: 0 });
+    Object.assign(q.y, { p: O.cut + H * k * 0.7, v: 0 });
+    Object.assign(q.r, { p: r * 2.6, v: 0 });
+    Object.assign(q.k, { p: k, v: 0 });
+    this.el.hidden = false;
+    this._go('tuck');
+  }
+  // 从票夹里拿起一张：from是它躺着的地方[x, y, 几度, 几倍]，看完放回那儿。手里已经有一张，就换成这一张，way往哪边翻
+  async lift(t, from, way = 0) {
+    const id = (this.id = Symbol()),
+      was = this.big,
+      q = this.q;
+    if (was)
+      this.made = [0, 0]; // 旧的那面先留着，新的画好了再换
+    else this._clear();
+    this.t = t;
+    this.clean = false;
+    this.from = from;
+    const O = (this.O = this.host());
+    if (this.el.parentNode !== O.el) O.el.append(this.el);
+    await this._side(0);
+    if (this.id !== id) return;
+    this.yi.setAttribute('aria-label', `车票：${t.title}`);
+    Object.assign(q.f, { p: 0, v: 0, t: 0 });
+    if (was) {
+      q.x.p += way * 64;
+      if (!this.still) this.ye.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 190, easing: 'ease-out' });
+      this._go('big');
+      this._side(1);
+      return;
+    }
+    ['x', 'y', 'r', 'k'].forEach((k, i) => Object.assign(q[k], { p: from[i], v: 0 }));
+    for (const k of ['a', 'b', 'l']) Object.assign(q[k], { p: 0, v: 0, t: 0 });
+    this.el.hidden = false;
+    this.at = 'tuck';
+    this._step(0);
+    this.el.offsetWidth; // 先落在原处，再动身
+    this.open();
+  }
+  // 插着的时候只要一小张，大的看完就还掉
+  _mini(c) {
+    const n = Math.max(120, Math.round(W * this.O.up[3] * (this.O.z || 1) * Math.min(3, devicePixelRatio || 1))),
+      s = small(c, Math.min(n, c.width)),
+      x = this.xiao;
+    x.width = s.width;
+    x.height = s.height;
+    x.getContext('2d').drawImage(s, 0, 0);
+    if (s !== c) s.width = s.height = 0;
+    c.width = c.height = 0;
+  }
+  // 两面都备好：按拿到眼前那么大画。i：0正面，1背面
+  async _side(i) {
+    const { t, id } = this,
+      k = Math.min(4, Math.max(1.5, this.O.big[3] * (this.O.z || 1) * (devicePixelRatio || 1)));
+    if (!t || this.made[i] === k) return;
+    this.made[i] = k;
+    const c = await draw(t, i ? 'back' : 'face', k);
+    if (this.id === id && this.made[i] === k) {
+      const to = this.cv[i];
+      to.width = c.width;
+      to.height = c.height;
+      to.getContext('2d').drawImage(c, 0, 0);
+      if (!i) this._mask(c);
+    }
+    c.width = c.height = 0;
+  }
+  async _sides() {
+    clearTimeout(this.rest);
+    await this._side(0);
+    await this._side(1);
+  }
+  // 反光只落在纸上，剪掉的缺口里没有
+  _mask(c) {
+    const m = small(c, 220),
+      g = m.getContext('2d');
+    g.globalCompositeOperation = 'source-in';
+    g.fillStyle = '#000';
+    g.fillRect(0, 0, m.width, m.height);
+    this.el.style.setProperty('--m', `url(${m.toDataURL()})`);
+    m.width = m.height = 0;
+  }
+  _go(at) {
+    const O = (this.O = this.host()),
+      q = this.q,
+      was = this.at;
+    this.at = at;
+    const [x, y, r, k] = at === 'big' ? [O.big[0], O.big[1], 0, O.big[3]] : at === 'off' ? this._gone(O) : O[at];
+    Object.assign(q.x, { t: x });
+    Object.assign(q.y, { t: y });
+    Object.assign(q.r, { t: r });
+    Object.assign(q.k, { t: k });
+    if (at !== 'big') q.f.t = Math.round(q.f.p / 360) * 360;
+    this.el.classList.toggle('big', at === 'big');
+    this.el.classList.toggle('fore', at === 'big' || (this.el.classList.contains('fore') && was === 'big'));
+    this.lan.inert = at !== 'big';
+    this._run();
+  }
+  _gone(O) {
+    if (this.from) return this.from;
+    const [x, , r, k] = O.tuck;
+    return [x, O.cut + H * k * 0.7, r * 2, k];
+  }
+  // 拿到眼前
+  open() {
+    if (!this.t || this.done || this.big) return;
+    this._sides();
+    this._go('big');
+    this.grown?.(true);
+    const [x, y, , k] = this.O.big;
+    this.lan.style.left = x + 'px';
+    this.lan.style.top = y + (H / 2) * k + (this.O.gap ?? 7) + 'px';
+    this.lan.style.fontSize = (this.O.fs || 13.5) + 'px';
+    const b = this.lan.querySelector('[data-k=book]');
+    if (b) b.hidden = !this.book?.();
+    this.yi.focus({ preventScroll: true });
+    this.onopen?.();
+  }
+  flip() {
+    if (!this.big) return;
+    this.q.f.t += this.q.b.p >= 0 || this.still ? 180 : -180; // 往手那边翻
+    this._run();
+  }
+  // 插回去：先提到沿上，再落下去
+  close() {
+    if (!this.big) return;
+    if (this.from) return this._back();
+    this._go('up');
+    this.grown?.(false);
+    clearTimeout(this.ct);
+    this.ct = setTimeout(() => this.at === 'up' && !this.over && !this.done && this._go('tuck'), this.still ? 0 : 340);
+    this.rest = setTimeout(() => this.big || this._free(), 15e3);
+    this.onclose?.();
+  }
+  _back() {
+    this.from = this.home?.(this.t) || this.from; // 看的工夫里翻过页，它躺的地方也挪了
+    this._go('off');
+    this.onclose?.(this.t);
+  }
+  _free() {
+    this.made = [0, 0];
+    for (const c of this.cv) c.width = c.height = 0;
+  }
+  // 存图存得怎么样，写在那几个字的地方，过一会儿换回来
+  note(s, k = 'save') {
+    const b = this.lan.querySelector(`[data-k=${k}]`),
+      was = (b.was ??= b.textContent);
+    b.textContent = s;
+    clearTimeout(b.t);
+    b.t = setTimeout(() => (b.textContent = was), 2600);
+  }
+  // 按键：空格、回车翻面，Esc插回去
+  key(e) {
+    if (!this.big) return false;
+    if (e.key === 'Escape') this.close();
+    else if ((e.key === ' ' || e.key === 'Enter') && !e.target.closest?.('.lan')) this.flip();
+    else if (/^Arrow(Left|Right)$/.test(e.key)) this.turn ? this.turn(e.key === 'ArrowLeft' ? -1 : 1) : this.flip();
+    else return false;
+    return true;
+  }
+  // 剪票：提起来，咔的一下，票边掉下一小片纸，然后收走
+  async punch() {
+    if (this.done || !this.on) return;
+    const { t, id } = this;
+    this.done = true;
+    const near = this.big;
+    if (!near) this._go('up');
+    else if (Math.round(this.q.f.t / 180) % 2) this.flip(); // 先翻回正面
+    await wait(this.still ? 10 : near ? 420 : 330);
+    if (this.id !== id) return;
+    const c = await draw({ ...t, nip: 1 }, 'face', near ? this.made[0] || 2 : 2);
+    if (this.id !== id) return;
+    this._bit(t);
+    if (near) {
+      const to = this.cv[0];
+      to.width = c.width;
+      to.height = c.height;
+      to.getContext('2d').drawImage(c, 0, 0);
+      this._mask(c);
+    }
+    this._mini(c);
+    this.q.k.v -= this.O[near ? 'big' : 'up'][3] * 1.5;
+    this.q.r.v += 46;
+    this._run();
+    await wait(this.still ? 500 : near ? 900 : 760);
+    if (this.id === id) this.away();
+  }
+  // 剪下来的那一小片，形状就是剪子的形状
+  async _bit(t) {
+    const { nip: at } = (await import(`./tickets/${t.line}.js`)).default,
+      { x, y, k, r } = this.q,
+      z = k.p,
+      a = (r.p * Math.PI) / 180,
+      dx = (at[0] - W / 2) * z,
+      dy = (at[1] - H / 2) * z,
+      c = this.xie,
+      n = 52,
+      g = c.getContext('2d'),
+      from = this.big ? this.cv[0] : this.xiao,
+      f = from.getContext('2d'),
+      q = Math.max(1, Math.round((at[2] * from.width) / W)),
+      p = f.getImageData(
+        Math.max(0, Math.round((at[0] / W) * from.width - q)),
+        Math.max(0, Math.round((at[1] / H) * from.height - q * 1.4)),
+        1,
+        1,
+      ).data;
+    if (this.still) return;
+    c.width = c.height = n;
+    g.clearRect(0, 0, n, n);
+    g.fillStyle = `rgb(${p[0]},${p[1]},${p[2]})`;
+    nip(g, t.kind, n / 2, n / 2, n * 0.4);
+    g.fill();
+    const X = x.p + dx * Math.cos(a) - dy * Math.sin(a),
+      Y = y.p + dx * Math.sin(a) + dy * Math.cos(a),
+      s = (at[2] * z) / (26 * 0.4);
+    c.animate(
+      [
+        { transform: `translate(${X}px,${Y}px) scale(${s})`, opacity: 1 },
+        { transform: `translate(${X + 5}px,${Y + 16 * z + 9}px) scale(${s}) rotate(150deg)`, opacity: 1, offset: 0.55 },
+        { transform: `translate(${X - 3}px,${Y + 46 * z + 26}px) scale(${s}) rotate(330deg)`, opacity: 0 },
+      ],
+      { duration: 780, easing: 'cubic-bezier(.4,.1,.8,.6)' },
+    ).onfinish = () => (c.width = c.height = 0);
+  }
+  // 收走
+  away() {
+    if (!this.on) return;
+    if (this.big) this.grown?.(false);
+    this.done = true;
+    this._go('off');
+  }
+  // 立轴要卷起来了：马上不见
+  hide() {
+    const was = this.big;
+    this.id = Symbol();
+    this._clear();
+    if (was) this.grown?.(false);
+  }
+  _clear() {
+    clearTimeout(this.rest);
+    clearTimeout(this.ct);
+    this.at = 'off';
+    this.t = this.from = null;
+    this.done = false;
+    this.over = false;
+    this.el.hidden = true;
+    this.el.classList.remove('big', 'fore');
+    this._free();
+    this.xiao.width = this.xiao.height = 0;
+    this.el.style.removeProperty('--m');
+  }
+  // 窗换了大小：照新的地方摆
+  lay() {
+    if (this.on && !this.el.hidden) this._go(this.at);
+  }
+  _run() {
+    if (this.go) return;
+    this.go = true;
+    let was = T();
+    const f = () => {
+      const now = T(),
+        dt = Math.min(0.034, (now - was) / 1000);
+      was = now;
+      if (this._step(dt)) requestAnimationFrame(f);
+      else this.go = false;
+    };
+    f();
+  }
+  _step(dt) {
+    const q = this.q,
+      O = this.O;
+    if (!O || this.el.hidden) return false;
+    let e = 0;
+    const slow = this.at === 'big' || this.el.classList.contains('fore');
+    for (const [k, K, C, unit] of [
+      ['x', slow ? 120 : 170, slow ? 19 : 21, 1],
+      ['y', slow ? 120 : 150, slow ? 19 : 19, 1],
+      ['r', 130, 15, 6],
+      ['k', 120, 19, 260],
+      ['f', 88, 15.5, 1],
+      ['a', 190, 23, 4],
+      ['b', 190, 23, 4],
+      ['l', 90, 17, 20],
+    ]) {
+      const o = q[k];
+      if (this.still) Object.assign(o, { p: o.t, v: 0 });
+      else for (let i = 0; i < 2; i++) pull(o, K, C, dt / 2);
+      e = Math.max(e, (Math.abs(o.t - o.p) + Math.abs(o.v) * 0.05) * unit);
+    }
+    const lift = 1 + 0.05 * Math.abs(Math.sin((q.f.p * Math.PI) / 180)),
+      low = this.from?.[3] ?? O.tuck[3],
+      far = clamp((q.k.p - low) / (O.big[3] - low), 0, 1);
+    this.yi.style.transform = `translate3d(${q.x.p.toFixed(2)}px,${q.y.p.toFixed(2)}px,0) rotate(${q.r.p.toFixed(3)}deg) scale(${(q.k.p * lift).toFixed(4)})`;
+    this.ye.style.transform = `perspective(1150px) rotateX(${q.a.p.toFixed(2)}deg) rotateY(${(q.f.p + q.b.p).toFixed(2)}deg)`;
+    const s = this.el.style;
+    s.setProperty('--lo', q.l.p.toFixed(3));
+    s.setProperty('--lx', ((q.b.p < 0 ? 20 : 80) - q.b.p * 7).toFixed(1) + '%'); // 平着看没有反光，斜过来才扫过去
+    // 影子：插着的贴着玻璃，拿起来就远了
+    s.setProperty('--sy', (11 - far * 1 + 6 * (lift - 1) * 20).toFixed(1) + 'px');
+    s.setProperty('--sx', Math.max(0.03, Math.abs(Math.cos((q.f.p * Math.PI) / 180))).toFixed(3));
+    s.setProperty('--sb', (17 + far * 13).toFixed(1) + 'px');
+    this.xiao.style.opacity = this.from ? 0 : this.cv[0].width ? clamp(1.6 - far * 5, 0, 1) : 1;
+    // 插着的时候，下半截在沿后面
+    if (!this.from && this.el.classList.contains('fore') && this.at !== 'big' && q.y.p < O.cut && far < 0.12)
+      this.el.classList.remove('fore');
+    if (!this.from)
+      s.clipPath = this.el.classList.contains('fore')
+        ? ''
+        : `inset(-600px -600px ${(O.h - O.cut).toFixed(1)}px -600px)`;
+    if (e > 0.12) return true;
+    if (this.at === 'off') {
+      this.gone?.(this.t);
+      this._clear();
+    }
+    return false;
+  }
+}
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));

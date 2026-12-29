@@ -308,6 +308,10 @@ export class Desk {
       for (const t of j.stubs || []) this.stubs.put(own(t.path), t);
     } catch {}
   }
+  // 从头再读一遍这一个月的：忘掉哪些读过
+  afresh() {
+    return this.D.fs.writeFile(DIR + '/skip.tsv', '', 'utf8').catch(() => {});
+  }
   saveHistory(note) {
     clearTimeout(this._sv);
     this._sv = setTimeout(async () => {
@@ -610,6 +614,20 @@ export class Desk {
   }
   reveal(p) {
     this.D.shell.showItemInFolder(p).catch(() => {});
+  }
+  // 存成图片，放进“图片”里的E席文件夹，存完指给你看
+  async keep(c, name) {
+    const dir = '~/Pictures/E席';
+    try {
+      const b = await new Promise((r) => c.toBlob(r));
+      await this.D.fs.mkdir(dir, { recursive: true });
+      await this.D.fs.writeFile(`${dir}/${name}`, new Uint8Array(await b.arrayBuffer()));
+      this.reveal(`${dir}/${name}`.replace('~', this.home || '~'));
+      return true;
+    } catch (e) {
+      console.warn(e);
+      return false;
+    }
   }
   // 没被点过的页面不许出声时，借系统播放器响一声
   // 旋律算一回就存下来，往后直接放。make：没存过才现算

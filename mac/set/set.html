@@ -501,6 +501,14 @@
           在程序坞里
         </button>
         <button class="row" role="switch" data-k="shade">请勿打扰</button>
+        <button
+          class="row"
+          role="switch"
+          data-k="tickets"
+          title="哪趟车到站，窗角就插一张：正面是这一程的画，背面是账。回了话就收进票夹"
+        >
+          到站给车票
+        </button>
         <p class="row"><span id="hot"></span><span class="z" style="letter-spacing: 0.1em">⌥⇧E</span></p>
       </section>
     </main>
@@ -552,7 +560,7 @@
     </main>
     <footer>
       <span id="ver"></span><button data-u="/releases/latest">看看有没有新版</button
-      ><button data-u="#use">怎么用</button>
+      ><button data-u="#use">怎么用</button><button id="jia">翻翻票夹</button>
     </footer>
     <script type="module">
       import { screen, KIT } from './js/lines/screen.js';
@@ -620,6 +628,7 @@
             .then(() => p.stdin.end())
             .catch(() => r(false));
         });
+      $('#jia').onclick = () => N.book();
       $('#letter').onclick = async () => {
         const L = $('#letter'),
           ok = await copy(LETTER + '\n' + PAGE),

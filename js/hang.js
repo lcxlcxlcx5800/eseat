@@ -214,6 +214,7 @@ export class Hang {
       return;
     }
     const turning = this.up && this.o > 0.5;
+    this.leave?.();
     this.up = true;
     this.pin = how === 'pin' || (turning && this.pin);
     const id = (this.id = Symbol());
@@ -260,6 +261,7 @@ export class Hang {
   async close(by) {
     if (!this.up) return;
     if (by) this.shun?.();
+    this.leave?.(); // 要卷起来了：别在画上的先撤下来
     this.up = false;
     this.pin = false;
     this.over = false;
@@ -279,7 +281,7 @@ export class Hang {
   }
   // 连两头的轴一共多宽
   get w() {
-    return BOX.w + (this.whole ? WIDE : 0);
+    return BOX.w + (this.whole || this.wide ? WIDE : 0); // wide：车票拿到眼前了，比这幅宽
   }
   // 话长：底下那根轴接着往下放，纸也换一张宽的，全文摆出来；再来一下，卷回去
   async unfurl(on = !this.whole) {

@@ -469,6 +469,7 @@ export class Tags {
     add(this.tas, 4);
     for (const i of this.it.values()) if (i.d > 0.04 && i.at !== 'open') add(i.el, 3);
     if (this.hang.up) add(this.hang.el, 12);
+    if (this.hang.wide) add(this.hang.wide, 8);
     return R;
   }
   // 都停稳了，窗口再缩回去：网页按窗口的大小占内存，展开过的立轴收了，那一大块要还。

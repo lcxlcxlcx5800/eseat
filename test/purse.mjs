@@ -1,0 +1,211 @@
+// 车票：头一回把一个月的补上；到站给一张，留影，插在窗角；点开翻面；回了话剪口收走；重开还是那一张；票夹里翻得着
+import { LINES, today } from '../js/lines/index.js';
+import { desktop } from './mac.mjs';
+export default async ({ p, st, c, fs, path, assert, TMP, HOME, sleep, log, shot }) => {
+  const dir = HOME + '/Library/Application Support/eseat/tickets',
+    read = () =>
+      fs
+        .readdirSync(dir)
+        .filter((f) => f.endsWith('.json'))
+        .map((f) => JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8')))
+        .sort((a, b) => a.n - b.n),
+    until = async (what, f, a, ms = 20000) => {
+      try {
+        await p.waitForFunction(f, a, { timeout: ms });
+      } catch {
+        assert.fail('没等到：' + what);
+      }
+    },
+    wait = async (what, f, ms = 15000) => {
+      for (const t = Date.now(); Date.now() - t < ms; await sleep(100)) {
+        const r = f();
+        if (r) return r;
+      }
+      assert.fail('没等到：' + what);
+    };
+  await until('补完票', () => localStorage.getItem('eseat.till') === '1');
+  await until('还停在站上的也有', () => eseat.till.m.size > 0);
+  await sleep(500);
+  let L = read();
+  const old = L.filter((t) => t.nip),
+    now = await p.evaluate(() => eseat.con.sessions.filter((s) => s.state === 'wait').map((s) => [s.sid, s.title]));
+  log('补了', old.length, '张，还停在站上的', L.length - old.length);
+  assert(old.length > 8, '一个月里跑过的，一程一张');
+  assert.deepEqual(
+    L.map((t) => t.n),
+    L.map((_, i) => i + 1),
+    '号挨着排',
+  );
+  assert(
+    old.every((t, i) => !i || t.t1 >= old[i - 1].t1),
+    '早到站的号在前',
+  );
+  assert(
+    old.every((t) => t.line === today(new Date(t.t1)) && /^(night|gold|day)$/.test(t.mood)),
+    '那时候没走哪条线，按日子轮',
+  );
+  assert(!L.some((t) => /exec|sub/.test(t.title)) && L.every((t) => t.files.length || t.commits.length || t.cmds >= 3 || t.t1 - t.t0 >= 18e4)); // prettier-ignore
+  assert(
+    L.some((t) => t.title === 'ledger' && t.commits.length === 2 && t.files.some(([, a, d]) => a && d) && t.tests),
+    '账在背面',
+  );
+  // 还停着的那几趟：没剪过，走的是眼下这条线
+  for (const t of L.filter((t) => !t.nip)) assert(now.some(([id]) => id === t.sid) && t.line === 'fuji', t.title);
+
+  // 一趟车到站
+  const sid = 'cccccccc-1111-2222-3333-444444444444',
+    f = HOME + `/.claude/projects/-Users-me-Projects-web/${sid}.jsonl`,
+    say = (o) =>
+      fs.appendFileSync(
+        f,
+        JSON.stringify({
+          parentUuid: null,
+          isSidechain: false,
+          cwd: '/Users/me/Projects/web',
+          sessionId: sid,
+          entrypoint: 'cli',
+          uuid: 'c' + Math.random(),
+          timestamp: new Date().toISOString(),
+          ...o,
+        }) + '\n',
+      ),
+    use = (id, name, input) =>
+      say({
+        type: 'assistant',
+        message: { id: 'm' + id, model: 'claude-opus-5-6', role: 'assistant', content: [{ type: 'tool_use', id, name, input }], stop_reason: 'tool_use', usage: { output_tokens: 5 } },
+      }), // prettier-ignore
+    done = (id, r) =>
+      say({
+        type: 'user',
+        message: { role: 'user', content: [{ tool_use_id: id, type: 'tool_result', content: 'ok' }] },
+        toolUseResult: r,
+      });
+  say({ type: 'user', message: { role: 'user', content: '把页脚换成新的' } });
+  say({ type: 'custom-title', customTitle: '换页脚', timestamp: undefined });
+  await sleep(2600);
+  use('t1', 'Edit', { file_path: '/Users/me/Projects/web/Footer.tsx', old_string: 'a', new_string: 'b' });
+  done('t1', { filePath: '/Users/me/Projects/web/Footer.tsx', structuredPatch: [{ oldStart: 1, oldLines: 1, newStart: 1, newLines: 2, lines: ['-a', '+b', '+c'] }] }); // prettier-ignore
+  await sleep(1500);
+  await p.evaluate((sid) => eseat.con.look(eseat.con.sessions.find((s) => s.sid === sid)), sid);
+  await until('换到这一趟', (sid) => eseat.con.cur?.sid === sid && !eseat.con.busy, sid);
+  say({
+    type: 'assistant',
+    message: { id: 'mz', model: 'claude-opus-5-6', role: 'assistant', content: [{ type: 'text', text: '页脚换好了。' }], stop_reason: 'end_turn', usage: { output_tokens: 9 } },
+  }); // prettier-ignore
+  const n0 = L.length;
+  await wait('开票', () => read().length > n0);
+  await until('留了影，插在窗角', () => eseat.card.at === 'tuck' && !eseat.card.el.hidden, null, 90000);
+  await sleep(900);
+  let t = read().at(-1);
+  assert.deepEqual(
+    [t.n, t.title, t.files, t.shot, t.nip, t.line],
+    [n0 + 1, '换页脚', [['Footer.tsx', 2, 1, 0]], 1, undefined, 'fuji'],
+  );
+  assert(fs.statSync(path.join(dir, t.id + '.jpg')).size > 9000, '画也存了');
+  await shot('p_tuck');
+  const yi = p.locator('.piao .yi'),
+    b = await yi.boundingBox(),
+    g = await p.locator('#glass').boundingBox();
+  assert(b.x > g.x && b.x < g.x + g.width * 0.2 && b.y > g.y + g.height * 0.6 && b.y < g.y + g.height - 20, '左下角');
+  await p.mouse.move(b.x + b.width / 2, b.y + 14);
+  await until('往上抽', () => eseat.card.at === 'up');
+  await p.mouse.down();
+  await p.mouse.up();
+  await until('拿到眼前', () => eseat.card.big && Math.abs(eseat.card.q.k.v) < 0.01 && eseat.card.cv[1].width > 0);
+  await shot('p_big');
+  assert.equal(await p.evaluate(() => eseat.pane.live()), false, '看票的时候，云不来题字');
+  await p.keyboard.press(' ');
+  await until('翻面', () => Math.abs(Math.abs(eseat.card.q.f.p) - 180) < 1);
+  await shot('p_back');
+  await p.keyboard.press('Escape');
+  await until('插回去', () => /^(tuck|up)$/.test(eseat.card.at));
+  await p.mouse.move(g.x + g.width / 2, g.y + 40);
+  await until('落稳', () => eseat.card.at === 'tuck');
+
+  // 重开：还是那一张，不另开
+  const v = await p.evaluate(() => performance.timeOrigin);
+  await p.reload();
+  await until('重开', (v) => performance.timeOrigin !== v && window.eseat?.con?.sessions?.length > 0 && !eseat.parked, v, 60000); // prettier-ignore
+  await p.evaluate((sid) => eseat.con.look(eseat.con.sessions.find((s) => s.sid === sid)), sid);
+  await until('票还插着', () => eseat.card.at === 'tuck' && eseat.card.t?.title === '换页脚' && !eseat.card.el.hidden, null, 90000); // prettier-ignore
+  assert.equal(read().length, n0 + 1);
+  assert.match(await p.evaluate(() => eseat.card.t.pic), /^data:image\/jpeg/);
+  assert.equal(await p.evaluate(() => eseat.till.n), n0 + 1);
+
+  // 回了话：剪一个口，收走
+  await p.evaluate(() => {
+    const { card } = eseat,
+      f = card._bit.bind(card);
+    card._bit = (t) => ((window.bit = 1), f(t));
+  });
+  say({ type: 'user', message: { role: 'user', content: '颜色再浅一点' } });
+  await wait('剪过', () => read().at(-1).nip === 1);
+  await until('掉下一小片', () => window.bit);
+  await until('收走了', () => !eseat.card.on && eseat.card.el.hidden && !eseat.card.cv[0].width);
+
+  // 票夹
+  const q = await c.newPage();
+  await q.setViewportSize({ width: 1040, height: 720 });
+  await desktop(q);
+  const bad = [];
+  q.on('pageerror', (e) => bad.push(e.message));
+  await q.addInitScript(() => (window.claude.use = ((f) => async (k) => ((k = await f(k)), k && { ...k, native: { hear: (n, f) => (window.hear = f), bus: (m) => (window.said = [...(window.said || []), m]), book() {} } }))(window.claude.use))); // prettier-ignore
+  await q.goto(new URL('mac/set/book.html', p.url()).href);
+  const ready = () => q.waitForFunction(() => window.book?.fens.length && book.fens.filter((f) => f.near).every((f) => f.classList.contains('on')), null, { timeout: 60000 }); // prettier-ignore
+  await ready();
+  const seen = await q.evaluate(() => ({
+    n: book.list.length,
+    days: document.querySelectorAll('.ye1').length,
+    tot: document.querySelector('.zong').textContent,
+    said: window.said,
+    duo: document.querySelectorAll('.duo').length,
+  }));
+  log('票夹', seen);
+  assert.equal(seen.n, n0 + 1);
+  assert(seen.days > 1);
+  assert.deepEqual(seen.said, [{ ask: 'page' }]);
+  await q.screenshot({ path: path.join(TMP, 'p_book.png') });
+  // 主窗说翻到哪一张，就翻到哪一张
+  await q.evaluate((id) => hear({ page: id }), t.id);
+  await q.waitForFunction((n) => book.card.big && book.card.t.n === n, t.n, { timeout: 20000 });
+  assert.equal(await q.evaluate(() => document.querySelectorAll('.qu').length), 1, '原处空着');
+  await q.keyboard.press('ArrowRight');
+  await q.waitForFunction((n) => book.card.t.n !== n, t.n);
+  await q.keyboard.press('Escape');
+  await q.waitForFunction(() => !book.card.on && !document.querySelector('.qu'));
+  // 没留过影的，暗房里照当时的样子冲一张，存下来
+  const raw = await q.waitForFunction(() => book.list.filter((t) => t.shot && t.nip).map((t) => t.id).length > 1 && book.list.find((t) => t.shot && t.title !== '换页脚')?.id, null, { timeout: 180000 }); // prettier-ignore
+  const id = await raw.jsonValue();
+  await wait(
+    '冲好的存了',
+    () => fs.existsSync(path.join(dir, id + '.jpg')) && read().find((t) => t.id === id).shot === 1,
+  );
+  await q.locator('.qie button').nth(1).click();
+  await ready();
+  const work = await q.evaluate(() => [...document.querySelectorAll('.ji b')].map((b) => b.textContent));
+  assert(work.includes('web') && new Set(work).size === work.length, '按项目：' + work);
+  // 又到一站，开着的票夹添上
+  fs.writeFileSync(path.join(dir, 'new-one.json'), JSON.stringify({ ...t, id: 'new-one', n: n0 + 2, title: '新来的', project: '新项目', shot: 0 })); // prettier-ignore
+  await q.evaluate(() => hear({ fare: 'new-one' }));
+  await q.waitForFunction(() => [...document.querySelectorAll('.ji b')].some((b) => b.textContent === '新项目'));
+  await q.screenshot({ path: path.join(TMP, 'p_book2.png') });
+  // 存成图
+  await q.evaluate(() => book.find('new-one'));
+  await q.waitForFunction(() => book.card.big);
+  await q.locator('.lan [data-k=save]').click();
+  await wait('存成图', () => fs.existsSync(HOME + '/Pictures/E席') && fs.readdirSync(HOME + '/Pictures/E席').some((f) => /^车票 新来的 第\d+号\.png$/.test(f))); // prettier-ignore
+  await q.waitForFunction(() => /存好了/.test(book.card.lan.textContent));
+  assert.deepEqual(bad, []);
+  await q.close();
+  // 不要票了，就不开
+  await p.evaluate(() => eseat.act('tickets', false));
+  const n1 = read().length;
+  say({
+    type: 'assistant',
+    message: { id: 'mq', model: 'claude-opus-5-6', role: 'assistant', content: [{ type: 'text', text: '浅了一点。' }], stop_reason: 'end_turn', usage: { output_tokens: 9 } },
+  }); // prettier-ignore
+  await sleep(4000);
+  assert.equal(read().length, n1);
+  assert(LINES.length === 7);
+  log('车票全部通过');
+};

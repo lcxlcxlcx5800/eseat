@@ -412,6 +412,7 @@ export class Pane {
   // ── 写字 ──写到哪儿，云就长到哪儿
   write(seed = '') {
     if (this.writing) return true;
+    this.clear?.(); // 正拿在眼前看的，先放下
     if (!this.x || !this.live() || this.gate) return false;
     const no = this.canWrite();
     if (no) {

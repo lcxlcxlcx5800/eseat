@@ -105,6 +105,15 @@ final class Page: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDelegat
       win.titlebarAppearsTransparent = true
       win.level = NSWindow.Level(rawValue: NSWindow.Level.floating.rawValue + 1) // 车窗总在最前，设置得在它前面
       win.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary]
+    } else if role == "book" { // 票夹：和别的应用的窗口一样，能拉大，会被别的窗盖住
+      win = NSWindow(
+        contentRect: frame, styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
+        backing: .buffered, defer: true)
+      win.title = "票夹"
+      win.titleVisibility = .hidden
+      win.titlebarAppearsTransparent = true
+      win.minSize = NSSize(width: 480, height: 420)
+      win.collectionBehavior = [.moveToActiveSpace, .fullScreenPrimary]
     } else {
       win = Panel(contentRect: frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
       (win as! NSPanel).becomesKeyOnlyIfNeeded = true
@@ -112,18 +121,23 @@ final class Page: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDelegat
     }
     super.init()
     win.isReleasedWhenClosed = false
-    win.isOpaque = role == "set"
-    win.backgroundColor = role == "set" ? NSColor(name: nil) { $0.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
-      ? NSColor(red: 0.055, green: 0.09, blue: 0.18, alpha: 1) : NSColor(red: 0.95, green: 0.915, blue: 0.83, alpha: 1) } : .clear
+    let plain = role == "set" || role == "book"
+    win.isOpaque = plain
+    win.backgroundColor = !plain ? .clear : NSColor(name: nil) { [role] in
+      let dark = $0.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+      return role == "book"
+        ? dark ? NSColor(red: 0.086, green: 0.106, blue: 0.149, alpha: 1) : NSColor(red: 0.87, green: 0.835, blue: 0.77, alpha: 1)
+        : dark ? NSColor(red: 0.055, green: 0.09, blue: 0.18, alpha: 1) : NSColor(red: 0.95, green: 0.915, blue: 0.83, alpha: 1)
+    }
     #if DRIVE // 有的虚拟机不把网页画到屏幕上，窗口全透明，点击就漏过去了；垫一层几乎看不见的底
       Drive.seen.add(self)
       if ProcessInfo.processInfo.environment["ESEAT_BLANK"] == "1" {
         win.backgroundColor = NSColor(white: 0, alpha: 0.03)
       }
     #endif
-    win.hasShadow = role == "set"
+    win.hasShadow = plain
     win.animationBehavior = .none
-    win.canHide = role == "set" // 别的应用叫“隐藏其他”，桌面上的画和顶上的签不跟着没了
+    win.canHide = plain // 别的应用叫“隐藏其他”，桌面上的画和顶上的签不跟着没了
     win.delegate = self
     win.contentView = web
     web.autoresizingMask = [.width, .height]
@@ -147,9 +161,10 @@ final class Page: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDelegat
   }
   func load() {
     ready = false
-    var q = ["main", "set"].contains(role) ? "" : "?role=" + role
+    let file = ["set": "set.html", "book": "book.html"][role]
+    var q = role == "main" || file != nil ? "" : "?role=" + role
     if let e = Env.extra { q += (q.isEmpty ? "?" : "&") + e }
-    web.load(URLRequest(url: URL(string: HOST + (role == "set" ? "set.html" : "index.html") + q)!))
+    web.load(URLRequest(url: URL(string: HOST + (file ?? "index.html") + q)!))
   }
   // 这一扇不要了。传话的那根线把网页和这个对象牵在一起，不先摘掉，两边都走不了，网页那个进程就一直占着内存
   func quit() {
@@ -250,7 +265,7 @@ final class Page: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDelegat
       web.rightMouseUp(with: e)
     }
   }
-  func windowWillClose(_ n: Notification) { if role == "set" { Bar.me.closed(self) } }
+  func windowWillClose(_ n: Notification) { if role == "set" || role == "book" { Bar.me.closed(self) } }
   private var settled: Timer?
   func windowDidMove(_ n: Notification) { // 停下来以后记住位置
     guard role == "main", !hung else { return }

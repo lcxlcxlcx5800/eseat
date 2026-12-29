@@ -232,6 +232,7 @@
       dock: (on) => (on === undefined ? call('dock') : call('dock', !!on)), // 程序坞里放不放图标；不放，屏幕左上角也就没有它
       bar: (t) => call('bar', menu(t)), // 屏幕左上角，E席旁边那几项
       prefs: () => call('prefs'),
+      book: () => call('book'), // 票夹
       widget: (fresh) => call('widget', !!fresh), // 摆出来几个；fresh是画换了，叫它们重挂
       press: (m) => call('press', m),
       info: () => call('os'),

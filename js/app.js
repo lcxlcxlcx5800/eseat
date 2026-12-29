@@ -6,6 +6,8 @@ import { inscribe, quill } from './poem.js';
 import { Slips } from './slips.js';
 import { Cabin, hash } from './audio.js';
 import { ROOM, room, css } from './palette.js';
+import { weather, air } from './weather.js';
+import { PIC, square } from './darkroom.js';
 import { Conductor } from './conductor.js';
 import { Pane } from './pane.js';
 import { Scroll } from './scroll.js';
@@ -19,6 +21,9 @@ import { absent, totals, Session } from './sessions.js';
 import { cq, cn, how, say } from './words.js';
 import { Codex } from './codex.js';
 import { Demo, samples, TEN } from './demo.js';
+import { Till, tidy } from './till.js';
+import { Card } from './card.js';
+import { poster, title } from './ticket.js';
 
 const $ = (s) => document.querySelector(s),
   root = document.documentElement,
@@ -72,6 +77,7 @@ const set = {
   screen: store.get('screen', null), // 名签挂在哪块屏幕
   bond: store.get('bond', null), // 在立轴上直接答：没问过，答应了，还是说了先不用
   codex: store.get('codex', true), // Codex问的，也在立轴上答
+  tickets: store.get('tickets', true), // 到站给一张车票
 };
 const put = (k, v) => {
   set[k] = v;
@@ -89,60 +95,21 @@ const W = { tod: null, mon: set.season },
     if (W.tod !== null) d.setHours(Math.floor(W.tod / 60), W.tod % 60, 0, 0);
     return d;
   };
-function weather(d) {
-  // 天气按日子定：同一天看到的都一样；岁末年初一定下雪
-  const m = d.getMonth(),
-    q = d.getDate(),
-    h = d.getHours(),
-    r = hash(d.toDateString()) % 100,
-    hol = (m === 11 && q >= 20) || (m === 0 && q <= 5) || W.mon === 0;
-  if (m < 2 || m === 11) {
-    const s = hol || r < 45;
-    return {
-      cover: s ? 1 : 0.12,
-      snow: s ? (h >= 16 || h < 8 ? 0.42 : r % 3 ? 0 : 0.22) : 0,
-      cloud: s ? 0.48 : 0.3,
-      petal: 0,
-    };
-  }
-  return {
-    cover: 0,
-    snow: 0,
-    cloud: 0.18 + (r % 50) / 100,
-    petal: m >= 2 && m <= 4 ? 0.3 + (r % 40) / 100 : m >= 9 && r < 60 ? 0.22 : 0,
-  };
-}
 let shift = 0,
   dark = null;
 function sky(hard, at) {
   if (!scene) return;
-  for (const sc of [scene, scene2]) if (sc) air(sc, hard, at);
+  for (const sc of [scene, scene2]) if (sc) breeze(sc, hard, at);
   lamp();
 }
-function air(sc, hard, at) {
-  const d = at || new Date(+clock() + shift),
-    w = weather(at || clock()),
-    was = sc.season;
-  sc.setClock(d);
-  const q = line?.kit.mild?.[sc.season]; // 天气和日本不一样的线：写个数是花瓣落多密，写一套就照那一套
-  if (q !== undefined) Object.assign(w, { cover: 0, snow: 0, petal: 0 }, typeof q === 'number' ? { petal: q } : q);
-  if (hard || was !== sc.season) {
-    sc.cover = sc.coverT = w.cover;
-    sc.snowing = sc.snowingT = w.snow;
-    sc.cloud = sc.cloudT = w.cloud;
-  } else {
-    sc.coverT = Math.max(w.cover, sc.winter && sc.coverT > 0.9 ? 1 : 0);
-    sc.snowingT = w.snow;
-    sc.cloudT = w.cloud;
-  }
-  sc.petal = w.petal;
-}
+const breeze = (sc, hard, at) => air(sc, at || new Date(+clock() + shift), weather(at || clock(), W.mon === 0), hard);
 function lamp() {
   const e = Math.round(scene.elev * 4);
   if (e === dark) return;
   dark = e;
   room(scene.elev, line?.kit.room).forEach((c, i) => root.style.setProperty('--' + ROOM[i], css(c)));
   hand.dataset.mood = scene.elev < -2 ? 'night' : scene.elev < 11 ? 'gold' : 'day';
+  web.book?.dye(hand.dataset.mood === 'night');
   root.style.setProperty('--tc', quill(scene)); // 题在天上的字：天暗了就换成粉写的
 } // 屋里的颜色跟着窗外的纸走
 
@@ -619,6 +586,7 @@ const asks = (s) => {
 };
 con.notify = (s, kind, ev) => {
   refresh();
+  if (kind === 'arrive') fare(s);
   const need = kind !== 'arrive',
     t = s.turns[s.turns.length - 1];
   $('#live').textContent = `${s.title}：${kind === 'ask' ? '有事问你' : kind === 'err' ? '停在红灯前' : '到站了'}`;
@@ -793,7 +761,8 @@ const pane = new Pane({
   pen: $('#pen'),
   scene: () => scene,
   con,
-  live: () => form !== 'tags' && !scroll.on && !dnd() && !!scene && !!scene.ready,
+  live: () => form !== 'tags' && !scroll.on && !dnd() && !!scene && !!scene.ready && !card.big,
+  clear: () => card.close(),
   idle,
   touch: () => {
     if (mode === 'app' && soundOn()) cabin.start();
@@ -948,7 +917,7 @@ async function reply(s, k, json) {
   return lost;
 }
 con.quiet = () =>
-  hang.up || pane.writing || scroll.on || !!pane.down || (pane.on && performance.now() - pane.mv < 3500);
+  hang.up || card.big || pane.writing || scroll.on || !!pane.down || (pane.on && performance.now() - pane.mv < 3500);
 function hints() {
   const w = set.wrote,
     ask = mode === 'web' ? '按住玻璃，写一句回它' : '点一下，去那边选';
@@ -1018,7 +987,7 @@ function easel() {
   Object.defineProperty(con2, 'sessions', { get: () => con.sessions });
   con2.ack = con.ack;
   con.also = con2;
-  air(scene2, true);
+  breeze(scene2, true);
   scene2.loading?.then(() => cv.classList.add('on'));
 }
 function unease() {
@@ -1083,6 +1052,7 @@ const hang = new Hang({
     },
     key: () => N?.key(),
     shun: () => tags.shun(),
+    leave: () => form !== 'pane' && card.hide(),
     ready: async (s) => {
       N?.bus({ look: s.sid });
       wake();
@@ -1272,6 +1242,119 @@ function stamp() {
   glass.setAttribute('aria-label', '车窗。' + (s && s.live ? say(s, Date.now()).join('，') : idle().join('，')));
 }
 
+// ── 车票 ──哪趟车到站，开一张：车窗里插在左下角，立轴上插在画的脚边。点开翻面，回了话就剪一个口，收进票夹
+const till = new Till({ n: store.get('ticket', 0), tell: (n) => store.set('ticket', n) }),
+  card = new Card({
+    still,
+    host: () => (form === 'pane' ? sill() : ledge()),
+    book: () => mode === 'web' || !!N,
+    act: (k, t) => (k === 'book' ? purse(t) : keepsake(t)),
+    // 拿到眼前比立轴宽：别的签往两边让，窗口也要够
+    grown: (on) => {
+      if (form === 'pane') return;
+      hang.wide = on ? card.yi : null;
+      tags.sync();
+    },
+    onclose: () => (form === 'pane' ? ready() : hang.pin && hang.focus()),
+  });
+// 插在哪儿：玻璃的左下角
+function sill() {
+  const w = glass.clientWidth,
+    h = glass.clientHeight,
+    s = w / PANE.w,
+    k = 0.302 * s;
+  return {
+    el: glass,
+    h,
+    cut: h,
+    tuck: [91 * s, h - 15 * s, -4.5, k],
+    up: [92 * s, h - 49 * s, -1.8, k],
+    big: [w / 2, h / 2 - 11 * s, 0, Math.min((0.8 * h) / 238, (0.86 * w) / 440)],
+    gap: 5 * s,
+    fs: 13 * s,
+  };
+}
+// 立轴上：画和纸之间那道缝里
+function ledge() {
+  const z = hang.el.getBoundingClientRect(),
+    k = z.width / hang.el.offsetWidth || 1,
+    at = (e) => {
+      const b = e.getBoundingClientRect();
+      return [(b.left - z.left) / k, (b.top - z.top) / k];
+    },
+    [x] = at(hang.art),
+    [, y] = at(hang.shi),
+    q = 0.25;
+  return {
+    el: hang.el,
+    h: z.height / k,
+    z: hang.k,
+    cut: y - 6,
+    tuck: [x + 42, y - 25, -5.5, q],
+    up: [x + 43, y - 41, -2.5, q],
+    big: [hang.el.offsetWidth / 2, y - 34, 0, 0.95],
+    gap: 8,
+    fs: 13.5,
+  };
+}
+// 留影：站着人的那一方
+function snap(sc, t) {
+  const at = form === 'pane' ? square(sc.cv.height / sc.cv.width) : [13 / ART.w, 77 / ART.h, 241 / ART.w, 241 / ART.h];
+  return till.shoot(t, sc.shoot(at, PIC));
+}
+async function fare(s) {
+  if (!set.tickets || s.sub || s.headless) return;
+  const t = await till.issue(s, here, mode === 'web' ? +clock() : 0);
+  if (t) N?.bus({ fare: t.id }); // 票夹开着的话，添上这一张
+}
+// 该露哪一张，该不该收
+function wicket() {
+  const inPane = form === 'pane',
+    s = inPane ? con.cur : hang.up && hang.o > 0.985 && !hang.whole ? hang.s : null,
+    sc = inPane ? scene : hang.con().scene;
+  // 车又开了，票就算剪过
+  for (const [sid, t] of till.m) if (!t.nip && con.sessions.find((q) => q.sid === sid)?.state === 'run') till.nip(t);
+  if (card.on && !card.done) {
+    if (card.t.nip && card.clean) return void card.punch();
+    if (card.t.sid !== s?.sid && !card.big) return inPane ? card.away() : card.hide();
+  }
+  const t = set.tickets && s?.state === 'wait' && till.of(s),
+    here = t && sc?.ready && sc.mode === 'stop' && !scroll.on && !scroll.busy && !dnd(),
+    calm = here && !(inPane && (pane.gate || con.back || con.muster)); // 正往回看、正召鹤，先让开
+  if (!calm) return void (card.on && !card.big && !card.done && inPane && card.away());
+  if (card.on || sc.fade < 0.98 || sc.wait < 0.9 || sc.off || sc.inTunnel || sc.parting) return;
+  if (!t.shot && !t.miss) return void snap(sc, t);
+  if (t.pic || t.miss) card.put(t);
+}
+// 日志读完了：该补的票补上；还停在站上的那几趟，票照样插着
+async function stock(S) {
+  const L = S.filter((s) => s.state === 'wait' && !s.sub && !s.headless);
+  if (till.old) {
+    await till.settle(turn, new Set(L.map((s) => s.fare()?.id)));
+    store.set('till', 1);
+  }
+  for (const s of L) await fare(s);
+  setTimeout(() => tidy(desk), 90e3);
+}
+function purse(t) {
+  if (N) {
+    card.close();
+    alone.page = t?.id || ''; // 翻到哪一张
+    N.book();
+    N.bus({ page: alone.page });
+    return;
+  }
+  card.close();
+  web.purse?.(t);
+}
+// 存成一张图，正反两面都在
+async function keepsake(t) {
+  const c = await poster(t),
+    r = await keep(c, title(t));
+  c.width = c.height = 0;
+  card.note(r === true ? '存好了' : r === null ? '存成图' : '没存成');
+}
+
 // ── 遮光帘 ──（平时卷在顶上；鼠标碰到那截流苏，帘子往下探一点，云上写明它是做什么的）
 function peek(on) {
   if (on === !!pane.hem) return;
@@ -1356,6 +1439,7 @@ const ready = () => {
     $('#pen').focus({ preventScroll: true });
 };
 addEventListener('keydown', (e) => {
+  if (card.big && !e.isComposing && card.key(e)) return e.preventDefault();
   if (scroll.on) {
     const k = { Escape: 0, ArrowUp: -1, ArrowLeft: 1, ArrowDown: 1, ArrowRight: -1 }[e.key];
     if (k === undefined) return;
@@ -1449,6 +1533,10 @@ const DO = {
     put('spaces', on);
     if (form === 'pane') desk.spaces(on);
   },
+  tickets: (on) => {
+    put('tickets', on);
+    if (!on) card.hide();
+  },
   tuck: (on) => {
     put('tuck', on);
     tags.tuck = on;
@@ -1536,6 +1624,7 @@ const LIST = {
       unroll();
     },
   }),
+  purse: () => (N ? [{ label: '票夹…', click: () => purse() }] : []),
   // 选了桌面，画不画、挂在哪儿，跟着多出两项
   forms: (keys) =>
     [
@@ -1606,6 +1695,7 @@ function menu() {
   return [
     ...(M.length ? [...M, sep] : []),
     LIST.unroll(),
+    ...LIST.purse(),
     flag('拉下帘子', 'shade', dnd()),
     sep,
     { label: '走哪条线', submenu: LIST.lines() },
@@ -1629,6 +1719,7 @@ const bar = () => {
         ...(M.length ? M : [{ label: '线上没有车', enabled: false }]),
         sep,
         LIST.unroll(),
+        ...LIST.purse(),
         flag('拉下帘子', 'shade', dnd()),
       ],
     },
@@ -1706,35 +1797,25 @@ try {
     .catch(() => {});
 } catch {}
 async function save() {
-  const c = await scroll.image(),
-    name = scroll.name + '.png';
-  if (mode === 'web') {
-    const b = await new Promise((r) => c.toBlob(r));
-    if (saver) {
-      try {
-        await saver.save({ filename: name, data: b });
-        scroll.say('存好了');
-      } catch (e) {
-        if (e?.code !== 'declined') scroll.say('这里存不了');
-      }
-      return;
+  const r = await keep(await scroll.image(), scroll.name + '.png');
+  if (r !== null) scroll.say(r === true ? '存好了' : mode === 'web' ? '这里存不了' : '没存成');
+}
+// 存成图片：装好以后放进“图片”里的E席文件夹，网页上就是下载。存好了true，自己点了取消null，没存成false
+async function keep(c, name) {
+  if (mode !== 'web') return desk.keep(c, name);
+  const b = await new Promise((r) => c.toBlob(r));
+  if (saver) {
+    try {
+      await saver.save({ filename: name, data: b });
+      return true;
+    } catch (e) {
+      return e?.code === 'declined' ? null : false;
     }
-    const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(b), download: name });
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 9000);
-    return;
   }
-  const b = new Uint8Array(await (await new Promise((r) => c.toBlob(r))).arrayBuffer()),
-    dir = '~/Pictures/E席';
-  try {
-    await desk.D.fs.mkdir(dir, { recursive: true });
-    await desk.D.fs.writeFile(`${dir}/${name}`, b);
-    desk.reveal(`${dir}/${name}`.replace('~', desk.home || '~'));
-    scroll.say('存好了');
-  } catch (e) {
-    console.warn(e);
-    scroll.say('没存成');
-  }
+  const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(b), download: name });
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 9000);
+  return null;
 }
 for (const b of document.querySelectorAll('#hem button'))
   b.onclick = () =>
@@ -1804,6 +1885,7 @@ function tick() {
   con.tick(t);
   stamp();
   poem();
+  if (!WALL) wicket();
   if (form !== 'pane') {
     if (con2 && hang.up) con2.tick(t);
     tags.sync(t);
@@ -1923,6 +2005,45 @@ function web() {
         web.year(here);
       })
       .catch((e) => console.warn(e));
+  // 票夹：翻到跟前了才摆出来。演示的车到了站，那一张也夹得进去
+  if (!web.purse) {
+    const box = $('#purse');
+    let up = null;
+    const open = () =>
+        (up ||= Promise.all([import('./book.js'), import('./demo.js')]).then(
+          ([{ Book }, { fares }]) =>
+            (web.book = new Book(box, {
+              list: fares(),
+              room: box,
+              stage: document.body,
+              still,
+              run: false,
+              dark: hand.dataset.mood === 'night',
+              pic: (t) => t.pic,
+              act: async (k, t) => {
+                const c = await poster(t),
+                  r = await keep(c, title(t));
+                c.width = c.height = 0;
+                return r === true ? '存好了' : r === null ? '存成图' : '这里存不了';
+              },
+            })),
+        )),
+      seen = new IntersectionObserver(
+        ([e]) => {
+          if (!e.isIntersecting) return;
+          seen.disconnect();
+          open().catch((e) => console.warn(e));
+        },
+        { rootMargin: '500px' },
+      );
+    seen.observe(box);
+    web.purse = async (t) => {
+      const b = await open();
+      b.set([{ ...t, n: 149 }, ...b.list.filter((x) => x.id !== t.id)]);
+      box.scrollIntoView({ behavior: still ? 'auto' : 'smooth', block: 'center' });
+      setTimeout(() => b.find(t.id), still ? 60 : 620);
+    };
+  }
   async function visit(k, id, [mon, tod], say) {
     const me = (visit.k = Symbol());
     demo.auto = false;
@@ -2153,6 +2274,7 @@ function alone() {
   // 设置那一页来问、来改
   N.hear('bus', (m) => {
     if (m.ask === 'state') N.bus({ state: state() });
+    if (m.ask === 'page') (N.bus({ page: alone.page || '' }), (alone.page = ''));
     if (m.do) act(...m.do);
   });
   // eseat://session/会话号，eseat://form/tags，eseat://shade/down，eseat://line/norway，eseat://season/spring；小组件、通知和快捷指令从这里进来
@@ -2173,6 +2295,7 @@ function alone() {
     if (what === 'form' && ['pane', 'tags', 'desk'].includes(id) && id !== form) act('form', id);
     if (what === 'line' && LINES.some((l) => l.id === id)) act('line', id);
     if (what === 'season' && id in TURN) act('season', TURN[id]);
+    if (what === 'book') purse();
     if (what !== 'session') return;
     go(id);
   });
@@ -2389,6 +2512,12 @@ function checkin(P) {
 }
 async function ride() {
   await desk.loadHistory();
+  // 头一回有票夹：这一个月跑过的，一程一张补上。得从头读一遍日志
+  till.fs = desk.D.fs;
+  if (set.tickets && !store.get('till', 0)) {
+    till.old = [];
+    await desk.afresh();
+  }
   desk.rebond().then((on) => (bonded = on));
   const first = !store.get('rode', 0);
   let ok = false;
@@ -2408,6 +2537,7 @@ async function ride() {
     open: () => {},
     loaded: (s, live) => {
       s.settle(Date.now());
+      if (!live) till.back(s);
       if (live) {
         list();
         keep();
@@ -2430,7 +2560,7 @@ async function ride() {
       idleAt = 0;
       tick();
       alone.go?.();
-      setTimeout(sweep, 2500);
+      stock(S).finally(() => setTimeout(sweep, 2500));
       if (first) setTimeout(welcome, 2600);
       teaching ||= setTimeout(() => setInterval(teach, 21e3), first ? 2000 : 30e3);
     },
@@ -2607,6 +2737,8 @@ window.eseat = {
   draw,
   hang,
   tags,
+  till,
+  card,
   choose,
   get form() {
     return form;

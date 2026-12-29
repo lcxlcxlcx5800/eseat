@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <title>票夹</title>
+    <script>
+      if (location.pathname.includes('/mac/set/')) document.write('<base href="../../" />'); // 在仓库里直接打开，也找得着素材
+    </script>
+    <style>
+      @font-face {
+        font-family: Zhuque;
+        src: url(font/Zhuque.woff2);
+      }
+      :root {
+        color-scheme: light dark;
+        --zi: Zhuque, STFangsong, 'Songti SC', serif;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+        min-height: 100%;
+        user-select: none;
+        -webkit-user-select: none;
+        cursor: default;
+      }
+      body {
+        overscroll-behavior: none;
+      }
+      #jia {
+        min-height: 100vh;
+        --top: 46px;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="jia"></div>
+    <script type="module">
+      import { Book } from './js/book.js';
+      const D = await window.claude?.use?.('desktop').catch(() => null),
+        root = document.querySelector('#jia'),
+        dark = matchMedia('(prefers-color-scheme: dark)'),
+        still = matchMedia('(prefers-reduced-motion: reduce)').matches,
+        o = { still };
+      let book;
+      await document.fonts.load('26px Zhuque', '票夹').catch(() => {});
+      if (D) {
+        const { Desk, store } = await import('./js/desk.js'),
+          { all, file } = await import('./js/till.js'),
+          { poster, title } = await import('./js/ticket.js'),
+          desk = new Desk(D),
+          F = D.fs,
+          N = D.native;
+        desk.home = await D.os.homedir();
+        let room = null; // 暗房，要冲的时候才支起来
+        book = window.book = new Book(root, {
+          ...o,
+          list: await all(desk),
+          tab: store.get('purse', 'day'),
+          ontab: (k) => store.set('purse', k),
+          pic: async (t) =>
+            t.shot
+              ? F.readFile(file(t.id) + '.jpg', 'base64').then(
+                  (b) => 'data:image/jpeg;base64,' + b,
+                  () => (t.shot = 0) || null,
+                )
+              : null,
+          develop: async (t) => {
+            room ||= new (await import('./js/darkroom.js')).Darkroom();
+            const c = await room.develop(t),
+              b = c && (await new Promise((r) => c.toBlob(r, 'image/jpeg', 0.88)));
+            if (c) c.width = c.height = 0;
+            if (!b) return false;
+            await F.writeFile(file(t.id) + '.jpg', new Uint8Array(await b.arrayBuffer()));
+            t.shot = 1;
+            await F.writeFile(file(t.id) + '.json', JSON.stringify(t), 'utf8');
+            return true;
+          },
+          rest: () => room?.quit(), // 眼前的都冲好了，药水倒掉
+          act: async (k, t) => {
+            if (k === 'run') return (await desk.copy(desk.resume(t))) ? '抄好了' : '没抄成';
+            const c = await poster({ ...t, pic: await book.pic(t) }),
+              ok = await desk.keep(c, title(t));
+            c.width = c.height = 0;
+            return ok ? '存好了' : '没存成';
+          },
+        });
+        // 开着的时候又到了一站：添上
+        let due = 0;
+        N?.hear('bus', (m) => {
+          if (m.page) book.find(m.page);
+          if (!m.fare) return;
+          clearTimeout(due);
+          due = setTimeout(async () => book.set(await all(desk)), 600);
+        });
+        N?.bus({ ask: 'page' });
+      } else {
+        // 不在应用里：摆几张样品
+        const { fares } = await import('./js/demo.js');
+        book = window.book = new Book(root, { ...o, list: /[?&]empty/.test(location.search) ? [] : fares() });
+      }
+      dark.addEventListener('change', () => book.dye());
+      addEventListener('contextmenu', (e) => e.preventDefault());
+    </script>
+  </body>
+</html>

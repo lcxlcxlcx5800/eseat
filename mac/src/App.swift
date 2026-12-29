@@ -91,7 +91,7 @@ enum Env {
   }
   // 名签、桌面这两种放法，它自己没有窗口要用。从程序坞点出立轴，写完收起来，就回到刚才那个应用
   private func handBack() {
-    guard NSApp.isActive, main.hung, Bar.me.set == nil, let a = before, a != .current, !a.isTerminated else { return }
+    guard NSApp.isActive, main.hung, Bar.me.set == nil, Bar.me.book == nil, let a = before, a != .current, !a.isTerminated else { return }
     if #available(macOS 14, *) {
       NSApp.yieldActivation(to: a)
       a.activate(from: .current)
@@ -290,7 +290,7 @@ enum Env {
         d["on"] as? Bool ?? false, every: d["every"] as? Bool ?? false, id: (d["id"] as? NSNumber)?.intValue)
       r(nil, nil)
     case "bus": // 一扇窗说的话，转给别的窗
-      for p in [main!] + Array(Wall.shared.pages.values) + (Bar.me.set.map { [$0] } ?? []) where p !== g {
+      for p in [main!] + Array(Wall.shared.pages.values) + [Bar.me.set, Bar.me.book].compactMap({ $0 }) where p !== g {
         p.send("bus", [a.first])
       }
       r(nil, nil)
@@ -308,6 +308,9 @@ enum Env {
       r(nil, nil)
     case "prefs":
       Bar.me.prefs()
+      r(nil, nil)
+    case "book":
+      Bar.me.purse()
       r(nil, nil)
     case "widget": // 画写好了，叫小组件换上；顺便看看摆了几个
       if a.first as? Bool == true { WidgetCenter.shared.reloadAllTimelines(); return r(nil, nil) }

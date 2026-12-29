@@ -22,7 +22,7 @@ set -- $ARCHS
 if [ $# -gt 1 ]; then lipo -create $(for A in "$@"; do echo "$OUT/obj/eseat-$A"; done) -output "$APP/Contents/MacOS/eseat"; else cp "$OUT/obj/eseat-$1" "$APP/Contents/MacOS/eseat"; fi
 cp -R index.html js art font "$APP/Contents/Resources/web/"
 cp mac/shim.js "$APP/Contents/Resources/"
-cp mac/set/set.html "$APP/Contents/Resources/web/"
+cp mac/set/set.html mac/set/book.html "$APP/Contents/Resources/web/"
 cp mac/set/*.webp "$APP/Contents/Resources/web/art/"
 for L in mac/set/*/; do cp "$L"*.webp "$APP/Contents/Resources/web/art/$(basename "$L")/"; done
 sed "s/VERSION/$VER/g" mac/Info.plist > "$APP/Contents/Info.plist"

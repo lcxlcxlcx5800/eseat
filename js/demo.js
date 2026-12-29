@@ -12,6 +12,26 @@ const MIN = 60e3,
     'theme.json',
     'Sidebar.tsx',
   ];
+// 每个文件改了几行：加、删、是不是新写的
+const ROWS = {
+  'LoginForm.tsx': '96,31,',
+  'useSession.ts': '12,6,',
+  'nav.css': '22,9,',
+  'checkout.test.ts': '41,0,n',
+  'SocialButtons.tsx': '74,0,n',
+  'orders.ts': '18,11,',
+  'theme.json': '3,2,',
+  'Sidebar.tsx': '8,3,',
+  'orders.test.ts': '210,4,',
+  'refund.test.ts': '96,0,n',
+  'mock.ts': '33,2,',
+  'ci.yml': '5,0,',
+  'Icon.tsx': '28,40,',
+  'index.ts': '24,24,',
+  'search.svg': '6,9,',
+  'settings.svg': '8,14,',
+  'exit.svg': '5,5,',
+};
 let n = 0;
 const id = () => 'd' + n++;
 // 编出来的三问，和Claude Code真问的是同一种写法
@@ -123,11 +143,12 @@ export class Demo {
         '把登录页拆成三个组件，保持现有行为，跑通全部测试',
         47 * MIN,
       )),
-      past = (m, name, arg, d, err) => {
+      past = (m, name, arg, d, err, s = a) => {
         const k = id(),
           t = now - m * MIN;
-        a.apply('T', t, name, arg, k);
-        a.apply('R', t + d * 1000, err ? 'e' : '', k);
+        s.apply('T', t, name, arg, k);
+        this._did(s, t, name, arg, k, err);
+        s.apply('R', t + d * 1000, err ? 'e' : '', k);
       };
     past(44, 'Edit', '/x/LoginForm.tsx', 2);
     past(41, 'Edit', '/x/SocialButtons.tsx', 2);
@@ -136,16 +157,36 @@ export class Demo {
     past(31, 'WebSearch', '无障碍表单的写法', 5);
     past(27, 'Edit', '/x/nav.css', 2);
     past(24, 'Bash', 'npm run build\\u0001构建生产包', 95);
-    past(20, 'Bash', "git commit -m 'x'\\u0001提交改动", 1);
+    past(20, 'Bash', "git commit -m '登录页拆成三块'\\u0001提交改动", 1);
     past(16, 'Agent', '检查类型错误', 60);
     past(12, 'Edit', '/x/checkout.test.ts', 2);
+    past(10, 'Bash', 'npm test\\u0001跑一遍测试', 39);
     past(8, 'Edit', '/x/Sidebar.tsx', 2);
     past(4, 'Edit', '/x/theme.json', 2);
     a.apply('U', 0, '104000', '200000');
     a.last = now;
     this.b = mk('demo-b', 'x', '审一遍改动', '/Users/me/shop-web', '审一下这次改动', 9 * MIN);
     this.d = mk('demo-c', 'c', '给接口补测试', '/Users/me/orders-api', '把订单接口的测试补齐', 21 * MIN);
-    this.e = mk('demo-d', 'g', '换一版图标', '/Users/me/design-kit', '按新规范重画图标', 5 * MIN);
+    this.e = mk('demo-d', 'g', '换一版图标', '/Users/me/design-kit', '按新规范重画图标', 26 * MIN);
+    for (const [m, f] of [
+      [19, 'orders.test.ts'],
+      [15, 'mock.ts'],
+      [11, 'refund.test.ts'],
+      [6, 'ci.yml'],
+    ])
+      // prettier-ignore
+      past(m, 'Edit', '/x/' + f, 2, 0, this.d);
+    past(9, 'Bash', 'npm test\\u0001跑一遍测试', 21, 0, this.d);
+    past(4, 'Bash', "git commit -m '补三十一个测试'\\u0001提交改动", 1, 0, this.d);
+    for (const [m, f] of [
+      [22, 'search.svg'],
+      [18, 'settings.svg'],
+      [13, 'exit.svg'],
+      [8, 'Icon.tsx'],
+      [5, 'index.ts'],
+    ])
+      // prettier-ignore
+      past(m, 'Edit', '/x/' + f, 2, 0, this.e);
     for (const s of [this.b, this.d, this.e]) s.last = now;
     this.d.apply('U', 0, '61000', '200000');
     this.list = [a, this.b, this.d, this.e];
@@ -160,6 +201,14 @@ export class Demo {
   _ev(s, ...x) {
     const e = s.apply(...x);
     if (e) this.c.event(s, e);
+  }
+  // 这一步改了几行，提交了哪一笔
+  _did(s, t, name, arg, k, err) {
+    if (err) return;
+    const f = arg.split('/').pop();
+    if (name === 'Edit') s.apply('L', t, f, ROWS[f] || '4,1,', k);
+    else if (/git commit/.test(arg))
+      s.apply('V', t, ((n * 7919 + 0xa41f9c) & 0xfffffff).toString(16).slice(0, 7), arg.split("'")[1], k);
   }
   // 它说了一段话。why：end_turn是说完就到站，tool_use是说完接着干
   _say(s, why, t) {
@@ -181,6 +230,7 @@ export class Demo {
     const s = this.a,
       k = id();
     this._ev(s, 'T', Date.now(), name, arg, k);
+    this._did(s, Date.now(), name, arg, k, err);
     this.later(ms, () => this._ev(s, 'R', Date.now(), err ? 'e' : '', k));
   }
   do(k) {
@@ -195,7 +245,7 @@ export class Demo {
     else if (k === 'rain') this.tool('Bash', 'npm test\\u0001跑一遍测试', 500, true);
     else if (k === 'sea') this.tool('WebSearch', '无障碍表单的写法', 1500);
     else if (k === 'meet') this.tool('Agent', '检查类型错误', 2500);
-    else if (k === 'commit') this.tool('Bash', "git commit -m 'x'\\u0001提交改动", 600);
+    else if (k === 'commit') this.tool('Bash', "git commit -m '按钮和样式收拾好'\\u0001提交改动", 600);
     else if (k === 'fuji') {
       this._go();
       c.scene?.fuji(true);
@@ -307,6 +357,44 @@ export class Demo {
       this.t0 = p;
     }
   }
+}
+// 票夹的样品：几天里编出来的几趟车，七条线都走过
+export function fares() {
+  const D = new Date(),
+    now = +D,
+    at = (d, h, m) => new Date(D.getFullYear(), D.getMonth(), D.getDate() - d, h, m).getTime(),
+    late = at(0, 12, 0) > now; // 上午来看的，今天的就往回挪
+  const L = [
+    [0, 16, 8, 38, 'usa', 'x', 'shop-web', '升级依赖', 'day', ['package.json 14 14', 'vite.config.ts 8 3', 'main.tsx 2 2'], ['e13c5d9 依赖升到最新'], [4, 0, true], [11, 1, 2, 0], 0.71, '依赖都升到最新，跑不通的修好', '都升好了，测试全过。'],
+    [0, 14, 20, 47, 'fuji', 'c', 'shop-web', '重构登录页', 'gold', ['LoginForm.tsx 96 31', 'SocialButtons.tsx 74 0 1', 'auth.css 22 9', 'useSession.ts 12 6', 'login.test.tsx 41 0 1', 'README.md 3 2'], ['a41f9c2 登录页换成三种方式'], [2, 0, true], [9, 0, 0, 0], 0.62, '登录页太旧了，换成邮箱、手机号、第三方三种方式，旧的先留着', '三种方式都接好了，旧页面放在old文件夹里。要不要顺手把注册页也换掉？'],
+    [0, 11, 2, 26, 'fuji', 'c', 'shop-web', '重构登录页', 'day', ['LoginForm.tsx 40 12', 'auth.css 18 4'], [], null, [4, 0, 1, 0], 0.8, '先把登录页拆成几块，看看怎么分', '分成邮箱、手机号、第三方三块，样子先搭好了。接着往里填吗？'],
+    [0, 9, 41, 19, 'china', 'x', 'eseat', '审一遍改动', 'day', ['session.js 18 22', 'app.js 6 3'], [], [1, 0, true], [6, 0, 0, 0], 0.9, '把昨天的改动从头审一遍，有问题直接改', '改了两处：会话名重复时会串，还有一个没关的定时器。'],
+    [1, 20, 12, 108, 'norway', 'c', 'auth', '查登录超时', 'night', ['token.go 44 12', 'session.go 9 9', 'retry.go 58 0 1', 'config.yaml 2 1', 'token_test.go 61 0 1'], ['c90aa17 令牌过期前先续上'], [3, 1, true], [19, 3, 2, 1], 0.41, '用户说隔一夜就要重新登录，查查为什么', '是续期的那一步在休眠后没跑。已经改成醒来先续。'],
+    [1, 17, 49, 51, 'portugal', 'c', 'orders-api', '给接口补测试', 'gold', ['orders.test.ts 210 4', 'refund.test.ts 96 0 1', 'mock.ts 33 2', 'orders.ts 3 3', 'ci.yml 5 0'], ['0d4e8b3 补三十一个测试', '5aa1f07 在CI里跑'], [6, 0, true], [22, 0, 0, 0], 0.55, '订单接口一个测试都没有，补上', '补了31个测试，有两个接口的返回和文档对不上，按哪边改？'],
+    [1, 14, 6, 33, 'portugal', 'c', 'orders-api', '给接口补测试', 'day', ['orders.test.ts 88 0 1', 'mock.ts 41 0 1'], ['7710cde 先搭测试的架子'], [2, 0, true], [12, 1, 0, 0], 0.78, '先把测试的架子搭起来', '架子搭好了，跑通了两个。'],
+    [1, 10, 30, 32, 'swiss', 'c', 'docs', '写更新说明', 'day', ['CHANGELOG.md 64 0', 'README.md 12 5', 'guide.md 31 8'], ['7be02d1 更新说明'], null, [3, 0, 1, 0], 0.83, '把这一版的更新写成说明', '写好了，分成新功能和修好的两段。'],
+    [2, 21, 4, 72, 'fuji', 'c', 'shop-web', '重做购物车', 'night', ['Cart.tsx 180 96', 'cart.css 64 41', 'useCart.ts 38 20', 'cart.test.tsx 77 0 1'], ['b2f60a4 购物车重写', '19ce7d3 数量改完立刻算'], [5, 1, true], [24, 2, 0, 1], 0.36, '购物车改数量要等两秒才变，重做一遍', '改成先变再存，存不上再退回来。现在一点就动。'],
+    [2, 16, 30, 32, 'france', 'g', 'dotfiles', '整理配置', 'gold', ['zshrc 20 88', 'gitconfig 4 11', 'aliases.sh 37 0 1', 'Brewfile 9 2'], [], null, [5, 0, 0, 0], undefined, '把这些配置文件归归类，没用的删掉', '归好了，删掉的都列在最后，你看看有没有还要的。'],
+    [2, 13, 15, 9, 'usa', 'x', 'orders-api', '为什么构建变慢了', 'day', [], [], null, [3, 0, 2, 0], 0.93, '最近构建慢了一倍，帮我看看为什么，先别改', '是上周升级的那个压缩插件，每次都把没变的图片重压一遍。'],
+    [4, 22, 40, 64, 'swiss', 'c', 'orders-api', '迁到新数据库', 'night', ['schema.sql 120 14', 'migrate.ts 96 0 1', 'db.ts 22 30', 'orders.ts 14 14'], ['4f0b9aa 建新表', 'd77e120 搬旧数据'], [7, 2, true], [31, 2, 1, 2], 0.22, '订单表搬到新的数据库，搬的时候不能停', '搬完了，两边对过，一条不差。旧表先留一周。'],
+    [4, 18, 2, 28, 'china', 'g', 'design-kit', '换一版图标', 'gold', ['search.svg 6 9', 'settings.svg 8 14', 'exit.svg 5 5', 'Icon.tsx 28 40', 'index.ts 24 24'], [], null, [4, 0, 0, 0], undefined, '按新规范重画图标', '二十四个图标都重画好了，圆角按新规范。旧的那套要一起删掉吗？'],
+    [4, 11, 20, 41, 'norway', 'x', 'auth', '接上单点登录', 'day', ['sso.go 142 0 1', 'routes.go 12 3', 'config.yaml 8 0'], ['88c1d0e 接上单点登录'], [3, 0, true], [14, 0, 3, 0], 0.66, '给公司的账号接上单点登录', '接好了，本地试过能登。线上要你去后台加一个回调地址。'],
+  ]; // prettier-ignore
+  return L.map(([d, h, m, min, line, kind, project, title, mood, F, C, tests, [cmds, errs, webs, agents], left, prompt, final], i) => {
+    const t0 = at(d + (late ? 1 : 0), h, m),
+      n = 148 - i,
+      ev = [...F.map(() => 'edit'), ...(tests ? ['bash', 'bash'] : ['bash']), ...Array(errs).fill('err'), ...C.map(() => 'commit')];
+    return {
+      id: 'sample-' + i, n, line, mood, kind, project, title, leg: 1 + (i % 3), t0, t1: t0 + min * MIN,
+      sid: project + title,
+      files: F.map((s) => s.split(' ')).map(([f, a, b, born]) => [f, +a, +b, born ? 1 : 0]),
+      more: 0,
+      commits: C.map((s) => [s.slice(0, 7), s.slice(8)]),
+      tests, cmds, errs, webs, agents, reads: 9, steps: ev.length + 9, left, prompt, final,
+      nip: i ? 1 : 0,
+      tl: ev.map((k, j) => [Math.round(((j + 0.7) / (ev.length + 0.6)) * min * 60), k]).sort((a, b) => a[0] - b[0]),
+    };
+  }); // prettier-ignore
 }
 // 横卷的样品：三趟编出来的车
 export function samples() {

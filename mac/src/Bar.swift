@@ -8,7 +8,7 @@ import WebKit
   private var mine: [NSMenuItem] = [] // 页面给的几项：会话、放在哪儿、声音、窗口
   private var said: [[String: Any]] = [], late = false, open = false
   private weak var from: Page?
-  var set: Page?
+  var set: Page?, book: Page? // 设置、票夹，开着才有
 
   // 程序坞里放不放图标。不放，屏幕左上角也就没有它，和从前一样只在菜单栏右边
   var dock: Bool {
@@ -127,9 +127,21 @@ import WebKit
     NSApp.activate(ignoringOtherApps: true)
     set?.win.makeKeyAndOrderFront(nil)
   }
+  // ── 票夹 ──开过多大、放在哪儿，下回还是那样
+  @objc func purse() {
+    if book == nil {
+      let v = NSScreen.main?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 860)
+      let g = Page(
+        role: "book", frame: NSRect(x: 0, y: 0, width: min(1060, v.width - 40), height: min(760, v.height - 40)))
+      g.win.center()
+      g.win.setFrameAutosaveName("purse")
+      book = g
+    }
+    NSApp.activate(ignoringOtherApps: true)
+    book?.win.makeKeyAndOrderFront(nil)
+  }
   func closed(_ g: Page) {
-    guard g === set else { return }
-    set = nil
+    if g === set { set = nil } else if g === book { book = nil } else { return }
     DispatchQueue.main.async { g.quit() } // 等它关完了再拆
   }
 }

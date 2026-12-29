@@ -28,6 +28,7 @@
     func page(_ s: String?) -> Page? {
       if s == "press" { return Press.shared.page }
       if s == "set" { return Bar.me.set }
+      if s == "book" { return Bar.me.book }
       guard let s, s.hasPrefix("wall") else { return App.me.main }
       let L = Wall.shared.pages.sorted { $0.key < $1.key }.map(\.value), i = Int(s.dropFirst(5)) ?? 0
       return i < L.count ? L[i] : nil
@@ -74,6 +75,7 @@
             "menu": titles(App.me.item?.menu), "front": NSWorkspace.shared.frontmostApplication?.localizedName ?? "",
             "bar": titles(NSApp.mainMenu), "dock": titles(Bar.me.short()), "badge": NSApp.dockTile.badgeLabel ?? "",
             "regular": NSApp.activationPolicy() == .regular, "set": Bar.me.set.map { Geo.out($0.win.frame) } ?? NSNull(),
+            "book": Bar.me.book.map { Geo.out($0.win.frame) } ?? NSNull(),
             "alive": Self.seen.allObjects.map(\.role).sorted(),
           ] as [String: Any])
       case "pick", "bar", "dock":

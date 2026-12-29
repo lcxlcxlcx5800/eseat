@@ -2461,6 +2461,25 @@
           padding-top: clamp(36px, 6vh, 64px);
           padding-bottom: clamp(40px, 7vh, 80px);
         }
+        .purse {
+          padding-top: clamp(20px, 4vh, 44px);
+          padding-bottom: clamp(30px, 5vh, 56px);
+        }
+        .purse .lead {
+          max-width: 47em;
+        }
+        #purse {
+          --top: 27px;
+          --fw: 236px;
+          height: min(660px, 84vh);
+          margin-top: 26px;
+          overflow: hidden auto;
+          border-radius: 12px;
+          background: #161b26;
+          box-shadow:
+            0 0 0 1px color-mix(in srgb, var(--rim) 50%, transparent),
+            0 14px 34px rgba(5, 9, 26, 0.28);
+        }
         .forms {
           padding-top: clamp(36px, 6vh, 64px);
           padding-bottom: clamp(30px, 5vh, 56px);
@@ -2544,7 +2563,7 @@
           background: linear-gradient(#f6ebcd, #e6d1a0);
         }
         /* 整页都是窗外时，字写在一张垫好的纸上 */
-        html[data-form='desk'] :is(.intro, .lines, .nian, .forms, .views, .hands, .end) {
+        html[data-form='desk'] :is(.intro, .lines, .nian, .forms, .purse, .views, .hands, .end) {
           background: color-mix(in srgb, var(--room) 94%, transparent);
           box-shadow:
             1px 0 0 var(--line),
@@ -2719,6 +2738,14 @@
           </figure>
         </div>
         <p class="lead foot2">在网页上，名签和桌面都以浏览器当屏幕。桌面、小组件和全屏时的名签，要装独立的Mac版。</p>
+      </section>
+
+      <section class="web purse">
+        <h2 class="yun">到站，给一张车票</h2>
+        <p class="lead">
+          哪趟车到站，窗角就插上一张。正面是这一程的画和起讫，背面是实账：你说了什么，改了哪些文件，测试过没过，提交没有。回了话，剪一个口，收进票夹。点一张，翻过来看看。
+        </p>
+        <div id="purse"></div>
       </section>
 
       <section class="web views">
