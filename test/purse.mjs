@@ -110,6 +110,19 @@ export default async ({ p, st, c, fs, path, assert, TMP, HOME, sleep, log, shot 
     [],
     '照完相，没有哪一样把窗外的手艺盖住',
   );
+  // 插稳了就平铺着，不单占图层；小的那张画铺满整张票
+  await until('平铺着', () => eseat.card.el.classList.contains('luo'));
+  assert.deepEqual(
+    await p.evaluate(() => {
+      const [a, b] = [eseat.card.yi, eseat.card.xiao].map((e) => e.getBoundingClientRect());
+      return [
+        getComputedStyle(eseat.card.yi).willChange,
+        Math.round(a.width - b.width),
+        Math.round(a.height - b.height),
+      ];
+    }),
+    ['auto', 0, 0],
+  );
   const yi = p.locator('.piao .yi'),
     b = await yi.boundingBox(),
     g = await p.locator('#glass').boundingBox();
