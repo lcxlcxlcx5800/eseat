@@ -12,7 +12,7 @@ const CSS = `
 .piao .yi { position: absolute; left: 0; top: 0; width: ${W}px; height: ${H}px; margin: ${-H / 2}px 0 0 ${-W / 2}px; pointer-events: auto; will-change: transform;
   outline: none; -webkit-tap-highlight-color: transparent; }
 .piao .yi::before { content: ''; position: absolute; inset: 5px 4px 1px; border-radius: 5px; transform: scaleX(var(--sx, 1)); box-shadow: 0 var(--sy, 10px) var(--sb, 22px) rgba(2, 4, 12, var(--sa, .6)); }
-.piao.big .yi:focus-visible .ye { outline: 1px solid rgba(243, 220, 164, .5); outline-offset: 5px; border-radius: 4px; }
+.piao.big.jian .yi:focus-visible .ye { outline: 1px solid rgba(243, 220, 164, .5); outline-offset: 5px; border-radius: 4px; }
 .piao .ye, .piao .ye > b { display: block; position: absolute; inset: 0; }
 .piao .ye { transform-style: preserve-3d; }
 .piao .ye > b { -webkit-backface-visibility: hidden; backface-visibility: hidden; }
@@ -281,6 +281,7 @@ export class Card {
   // 按键：空格、回车翻面，Esc插回去
   key(e) {
     if (!this.big) return false;
+    if (e.key === 'Tab') this.el.classList.add('jian'); // 用键盘一样样走的，才圈出走到哪儿了
     if (e.key === 'Escape') this.close();
     else if ((e.key === ' ' || e.key === 'Enter') && !e.target.closest?.('.lan')) this.flip();
     else if (/^Arrow(Left|Right)$/.test(e.key)) this.turn ? this.turn(e.key === 'ArrowLeft' ? -1 : 1) : this.flip();
@@ -374,7 +375,7 @@ export class Card {
     this.done = false;
     this.over = false;
     this.el.hidden = true;
-    this.el.classList.remove('big', 'fore');
+    this.el.classList.remove('big', 'fore', 'jian');
     this._free();
     this.xiao.width = this.xiao.height = 0;
     this.el.style.removeProperty('--m');
