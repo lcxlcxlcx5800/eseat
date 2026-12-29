@@ -29,7 +29,7 @@ curl -fsSL https://raw.githubusercontent.com/lcxlcxlcx5800/eseat/main/install.sh
 <td width="50%" valign="top"><img src="readme/cranes.webp" alt="中国，三条鱼灯各衔一锭徽墨做的名签：给接口补测试，审一遍改动，换一版图标"><br><b>指到天上，换一趟车</b><br>天上飞的是别的会话，点哪只就换到哪趟。两指上下滑也行。</td>
 </tr>
 <tr>
-<td valign="top"><img src="readme/write.webp" alt="葡萄牙，花砖上画着一道云，云上写着：按文档那边改，改完跑一遍全部测试"><br><b>写一句</b><br>直接打字，回车寄给那个会话，车接着开。认不准是哪个终端，就把字抄到剪贴板。</td>
+<td valign="top"><img src="readme/write.webp" alt="葡萄牙，花砖上画着一道云，云上写着：按文档那边改，改完跑一遍全部测试"><br><b>写一句</b><br>直接打字，回车寄给那个会话，车接着开。寄不到的，替你抄到剪贴板。</td>
 <td valign="top"><img src="readme/back.webp" alt="法国的薰衣草田，往回拖到十六点零八分，云上写着：改了checkout.test.ts"><br><b>往回拖</b><br>两指横划，风景倒着走，改过的文件、跑过的命令、出过的错一处处回来。用鼠标的，按住⇧滚滚轮。</td>
 </tr>
 <tr>
@@ -231,7 +231,7 @@ curl -fsSL https://raw.githubusercontent.com/lcxlcxlcx5800/eseat/main/install.sh
 | 点一下，跳到它那儿 | ✓ | ✓ | 桌面版只能叫到前面 |
 | 等你批准时，车停下来 | 加一条钩子 | ✓ | 还看不出来 |
 | 在立轴上选、盖“准” | 加一条钩子 | ✓ | 还不行，回它那边答 |
-| 写一句寄给它 | 开在Orca里的 | 停着的都行 | 开在Orca里的 |
+| 写一句，直接寄到 | 开在[Orca](https://github.com/stablyai/orca)里的 | 停着的都行 | 开在Orca里的 |
 | 另外 | 头一回点，会先问你加不加 | 要0.157以后的 | |
 
 **只读，不联网。** 会话记录只读不改，不往外传。它自己写的都在`~/Library/Application Support/eseat`，存的图在`~/Pictures/E席`。只有你点了“加上”，或者跑过`--setup`，它才往`~/.claude/settings.json`里添一条[PermissionRequest钩子](https://code.claude.com/docs/en/hooks)，关掉就撤走；Codex那边一处都不动。
