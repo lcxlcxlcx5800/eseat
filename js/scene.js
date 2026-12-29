@@ -9,6 +9,7 @@ import NEAR from './near.js';
 import { Cloud } from './cloud.js';
 import { TYPE } from './type.js';
 import { Slips, CELL } from './slips.js';
+import { Act } from './act.js';
 
 const P = 20480,
   F = 0.8,
@@ -142,6 +143,9 @@ export class Scene {
     this.tuns = [];
     this.sta = null;
     this.sig = null;
+    this.man = this.man2 = null;
+    this.then = null;
+    this.act?.reset();
     this.chunks = new Map();
     this.bx = null;
     this.trains = [];
@@ -470,9 +474,16 @@ export class Scene {
   }
   // 二十秒没用着的，收掉
   _tidy() {
+    const st = this.sta && (this.mode !== 'run' || Math.abs(this.x - this.sta.s) < 90); // 站还在眼前
+    // 往回拖，又看见那一站了：牌子重新写，人重新请来
+    if (st && this.signI && !this.tSg && this.signT) {
+      this.sign(this.signT);
+      this._cast();
+    }
     if (Math.abs(this.t - (this._td ?? -99)) < 4) return;
     this._td = this.t;
-    if (this.sta) this.used.tSg = this.t;
+    if (st) this.used.tSg = this.actAt = this.t;
+    if (this.act && !this.act.busy && Math.abs(this.t - this.actAt) > 20) this.act = this.act.quit();
     for (const n in this.used) {
       if (!this[n] || Math.abs(this.t - this.used[n]) < 20) continue;
       this.gl.deleteTexture(this[n]);
@@ -494,6 +505,7 @@ export class Scene {
     this.ready = false;
     this.gone = true;
     clearTimeout(this._rt);
+    this.act = this.act?.quit();
     if (!gl.isContextLost()) {
       this.cv.width = this.cv.height = 1; // 画布自己也占着两三张
       for (const t of [
@@ -563,6 +575,7 @@ export class Scene {
       bytes: a.bytes,
     };
     this.ready = true;
+    this.act?.load().catch((e) => console.warn(e));
   }
   // 三张长条各有多宽，和着色器里写的一样
   _strip(n, im, i, w) {
@@ -639,6 +652,7 @@ export class Scene {
     this.drops.resize(dw, Math.round((dw * H) / W));
     this.glass.resize(H / W);
     this.xia.size(w, h, dpr, this.XR, cut);
+    if (this.tSg && this.signT && this.slim !== this._slim) this.sign(this.signT);
     this._refit();
   }
   // 把刚画好的这一张取出来，小组件和存图用。从显卡里一行行读，不拿WebGL画布直接往别的画布上画：macOS 27上那样得到的是空的
@@ -905,7 +919,14 @@ export class Scene {
       this.fujiX = -0.12;
     } else if (!on) this.fujiOn = false;
   }
+  // 人还在上车，车没起步，下一站就到了：等它开起来再进站，不然从站着一下子就成了跑着
+  _later(f) {
+    const w = this.mode === 'run' && this.leaving && this.v < 6 && this.act?.g >= 0;
+    this.then = w ? f : null;
+    return w;
+  }
   arrive(o) {
+    if (this._later(() => this.arrive(o))) return;
     if (o) this.sign(o);
     if (this.mode === 'stop' && this.sta) return;
     if (this.wantTunnel) this.tunnel(false);
@@ -959,6 +980,20 @@ export class Scene {
       sc: 1,
     };
     this.ev.push(this.signI);
+    this._cast();
+  }
+  // 等着的人：进站的时候去取他那几片，一片片画
+  // 横卷里、印给小组件的，用原来画好的那一张
+  _cast() {
+    this.actAt = this.t;
+    if (!this.man || this.plain || this.flat) return;
+    const a = (this.act ||= new Act(this, fine));
+    a.reset();
+    if (!a.ready && !a.busy)
+      a.busy = a
+        .load()
+        .catch((e) => console.warn('等着的人没请来', e))
+        .finally(() => (a.busy = null));
   }
   terminal(px) {
     const s = this.cam,
@@ -975,8 +1010,10 @@ export class Scene {
     this.man2 = this.winter && !this.line ? S('person', px - 0.026, 9.79, { a: 0, ac: 5 }) : null;
     this.leave = 0;
     this.wait = 70;
+    this._cast();
   }
   halt() {
+    if (this._later(() => this.halt())) return;
     if (this.mode === 'stop' && this.sig) return;
     if (this.wantTunnel) this.tunnel(false);
     const a = 4.8,
@@ -1000,12 +1037,30 @@ export class Scene {
     this.ev.push(this.sig, this.lan);
     this.wait = 0;
   } // 红灯：路边一盏写着“候”的红灯笼
+  // 回了话，等着的人先收拾好上车。有人可等，才算
+  board() {
+    if (this.mode !== 'stop' || !this.man || !this.act?.ready || this.calm) return false;
+    this.act.leave();
+    return true;
+  }
+  // 画面上的一点，在不在等着的人跟前
+  beside(u, v) {
+    const m = this.man;
+    return !!m && v > 0.4 && Math.abs(u - 0.5 - (0.8 * (this.x - m.x)) / m.z / this.XR) < 0.17;
+  }
+  // 正上着车，或者刚开走：先别把这一幅换掉
+  get parting() {
+    const g = this.act?.g ?? -1;
+    return !!this.man && g >= 0 && g < (this.act.end ?? 9) + (this.act.play?.after ?? 1.5);
+  }
   depart() {
+    this.then = null;
     if (this.mode === 'run') return;
     this.mode = 'run';
     this.goal = null;
     this.leaving = true;
     this.leave = 0.001;
+    if (this.man) this.act?.leave(); // 等着的人先上车
   }
   settle() {
     if (this.goal === null) return;
@@ -1016,14 +1071,27 @@ export class Scene {
   _clearStop() {
     this.ev = this.ev.filter((o) => !o.st);
     this.sta = this.sig = this.lan = this.man = this.man2 = this.signI = this.lampI = null;
+    this.act?.reset();
+  }
+  // 牌子在车窗、立轴里不到五百个点宽，显卡用的本来就是缩过一级的那份。先缩好了再交给它，画出来一样，省下三兆多
+  get _slim() {
+    return ((2.95 * F) / 9.4 / this.XR) * this.W <= 512;
   }
   sign(o) {
     this.signT = o;
     const c = Object.assign(document.createElement('canvas'), { width: 1024, height: 844 });
     paintSign(c, o, this.line, this.season);
-    this._put(this._hold('tSg', { mip: 1 }), c, 1, 1);
-    this.gl.texParameterf(this.gl.TEXTURE_2D, this.gl.TEXTURE_MAX_LOD, 2.2);
-    c.width = c.height = 1;
+    const small = (this.slim = this._slim);
+    let s = c;
+    if (small) {
+      s = Object.assign(document.createElement('canvas'), { width: 512, height: 422 });
+      const g = s.getContext('2d', { willReadFrequently: true });
+      g.imageSmoothingQuality = 'medium';
+      g.drawImage(c, 0, 0, 512, 422);
+    }
+    this._put(this._hold('tSg', { mip: 1 }), s, 1, 1);
+    this.gl.texParameterf(this.gl.TEXTURE_2D, this.gl.TEXTURE_MAX_LOD, small ? 1.2 : 2.2);
+    s.width = s.height = c.width = c.height = 1;
   }
 
   // ── 每帧 ──
@@ -1034,6 +1102,11 @@ export class Scene {
       const a = this.leaving && this.v < 9 ? 1.5 : 3.6;
       if (!this.leaving || this.leave > 0.55) this.v += clamp(this.vT - this.v, -a * dt, a * dt);
       if (this.v > 9) this.leaving = false;
+      if (this.then && this.v >= 6) {
+        const f = this.then;
+        this.then = null;
+        f();
+      }
     } else if (this.mode === 'brake') {
       const rem = this.goal - this.cam;
       if (rem < 0.01) {
@@ -1048,7 +1121,9 @@ export class Scene {
     const d = this.v * dt,
       x0 = this.x;
     this.cam += d;
-    if (this.leave > 0) this.leave = Math.min(1, this.leave + dt * 0.75);
+    this.act?.step(dt);
+    if (this.leave > 0 && !(this.man && this.act?.holds))
+      this.leave = Math.min(1, Math.max(this.leave, this.act?.g >= 0 ? 0.3 : 0) + dt * 0.75);
     if (this.mode === 'stop') this.wait += dt;
     const dv = this.x - (this.px ?? this.x);
     this.px = this.x;
@@ -1229,8 +1304,9 @@ export class Scene {
       lh = this.lampI
         ? [XR * 0.5 - (F * (this.lampI.x - x + 0.62)) / this.lampI.z, this.yh + (F * (3.2 - HF)) / this.lampI.z]
         : [0, 0],
+      act = this.man && this.act?.ready ? this.act : null,
       mp = this.man ? this.man.x - x : 0,
-      ma = this.man ? 1 - ss(0.05, 0.5, this.leave) : 0;
+      ma = this.man ? (act ? 1 : 1 - ss(0.05, 0.5, this.leave)) : 0;
     if (this.snowing > 0.01 || this.rain > 0.01 || this.petal || this.showers?.length) {
       gl.bindVertexArray(this.vF);
       f = this._u(this.pWX);
@@ -1258,10 +1334,18 @@ export class Scene {
       f = this._u(this.pST);
       f('uSt', st.a - x, st.b - x, this.lampI.x - x + 0.62, 0.2 + 0.8 * on);
       f('uSp', mp, this.man ? this.man.z : 12, ma * (1 - ss(20, 150, this.wait)), ma);
+      f('uGo', act?.w || 0, act?.out ? 0 : 1, ...(act?.mate || [0, 0]));
       f('uCov', W ? this.cover : 0);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     }
-    this._draw(L.filter((o) => o.z <= 20));
+    const near = L.filter((o) => o.z <= 20 && !(act && o === this.man2)),
+      i = act ? near.indexOf(this.man) : -1;
+    if (i < 0) this._draw(near);
+    else {
+      this._draw(near.slice(0, i));
+      this._quads(act.draw(this.man), 900, 0.3, act.tex);
+      this._draw(near.slice(i + 1));
+    }
     if (!T) this._xia(1);
     if (this.haze > 0.004) this._ring();
     if (!T) this._front();
@@ -1846,7 +1930,7 @@ export class Scene {
       0.3 + 0.3 * N + this.rain * 0.2,
     );
   }
-  _quads(n, haze, low) {
+  _quads(n, haze, low, tex = this.tex.atlas) {
     if (!n) return;
     const gl = this.gl;
     gl.bindVertexArray(this.vS);
@@ -1859,7 +1943,7 @@ export class Scene {
     f('uFg', 40, haze, low);
     if (this.pSP.u.aS) gl.uniform3fv(this.pSP.u.aS, A[0]);
     if (this.pSP.u.aL) gl.uniform3fv(this.pSP.u.aL, A[1]);
-    this._b(this.pSP, 'uAt', this.tex.atlas, 1, 1);
+    this._b(this.pSP, 'uAt', tex, 1, 1);
     this._b(this.pSP, 'uSg', this.tSg || this.tO, 2);
     this._b(this.pSP, 'uSl', this.tSl || this.tO, 3);
     gl.bindBuffer(gl.ARRAY_BUFFER, this.bI);

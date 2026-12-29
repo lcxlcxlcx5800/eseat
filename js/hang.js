@@ -14,6 +14,8 @@ export const ART = {
   cut: { x: 0.438, y: 0.082, w: 276 / 572, h: 318 / 415 },
   lantern: 0.74,
 }; // 画心多大，按多大一幅取景，红灯笼停在哪儿才在画里
+// 各条线的地平线有高有低，取景跟着挪：人脚底下留的那条台面，就一样宽
+export const crop = (hz) => ({ ...ART.cut, y: ART.cut.y + 0.372 - hz });
 export const BOX = { w: 340, h: 664 }; // 整幅展开以后的大小，连两头的轴
 const PAPER = 176, // 纸至少多高
   RODS = 56, // 绳子和两根轴
@@ -96,6 +98,8 @@ export class Hang {
       },
       { passive: false },
     );
+    this.el.addEventListener('pointerenter', () => (this.over = true));
+    this.el.addEventListener('pointerleave', () => (this.over = false));
     this.el.addEventListener('pointerdown', () => {
       this.hold();
       this.key?.();
@@ -134,6 +138,10 @@ export class Hang {
   }
   get busy() {
     return this.up && (this.pin || !!this.pen.value.trim());
+  }
+  // 鼠标在这一幅上，或者正写着：画里等着的人看得见
+  get near() {
+    return this.up && (!!this.over || !!this.pen.value.trim());
   }
   _grow() {
     const p = this.pen;
@@ -235,6 +243,7 @@ export class Hang {
     if (by) this.shun?.();
     this.up = false;
     this.pin = false;
+    this.over = false;
     const id = (this.id = Symbol());
     this.pen.blur();
     this.el.inert = true;
@@ -347,13 +356,25 @@ export class Hang {
     this.el.classList.remove('sending');
     if (r.ok) {
       this.el.classList.add('sent');
+      const id = this.id;
       setTimeout(() => {
-        if (this.el.classList.contains('sent')) this.close(true);
+        if (this.id !== id || !this.el.classList.contains('sent')) return;
+        if (!r.stay) return this.close(true);
+        this.el.classList.remove('sent');
+        this.pen.value = '';
+        this._grow();
+        this._see(id);
       }, 1150);
       return;
     }
     this.el.classList.add('fail');
     this.p.trail.textContent = (r.lines || ['没能送到']).join('，');
+  }
+  // 有人正收拾东西上车：看他走了、车开了，再卷起来。这会儿又写起来，就先不收
+  _see(id, t0 = T()) {
+    if (this.id !== id || this.pen.value.trim() || this.pick.k) return;
+    if (this.parting?.() && T() - t0 < 6000) setTimeout(() => this._see(id, t0), 120);
+    else this.close(true);
   }
   // 把圈好的、盖好的递回去
   async _answer(k, json) {

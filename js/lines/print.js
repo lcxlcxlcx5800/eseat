@@ -460,7 +460,7 @@ export const FS_STA =
   `
 in vec2 v;
 out vec4 o;
-uniform vec4 uSt, uSp;
+uniform vec4 uSt, uSp, uGo; // uGo：等着的人往右走出去几米、还在不在；跟着他的那只在右边几米、影子半边多宽
 uniform float uCov;
 #define HF 1.72
 #define ZB 19.5
@@ -495,7 +495,14 @@ void main() {
         vec2 q = vec2((X - uSp.x + .34 + float(i) * .46) / .13, (Z - uSp.y - ((i & 1) == 0 ? .12 : -.12) + .04) / .085);
         c = mix(c, kE2, step(length(q), 1.) * uSp.z * step(float(i), 8. * uSp.z));
       }
-    float sh = exp(-pow((X - uSp.x - .5) / .95, 2.) - pow((Z - uSp.y + .10) / .20, 2.));
+    if (uGo.x * uCov > .1)
+      for (int i = 0; i < 10; i++) { // 他走过去，又添几个
+        float s = .34 + float(i) * .31;
+        vec2 q = vec2((X - uSp.x + s) / .13, (Z - uSp.y - ((i & 1) == 0 ? .11 : -.11) + .04) / .085);
+        c = mix(c, kE2, step(length(q), 1.) * step(s + .1, uGo.x));
+      }
+    float sh = exp(-pow((X - uSp.x + uGo.x - .5) / .95, 2.) - pow((Z - uSp.y + .10) / .20, 2.)) * uGo.y;
+    if (uGo.w > 0.) sh = max(sh, .9 * exp(-pow((X - uSp.x + uGo.z - .12) / uGo.w, 2.) - pow((Z - uSp.y + .05) / .13, 2.)));
     c = mix(c, mix(kE1, kE2, .8), ink(sh * 1.3, n) * uSp.w);
     c = litter(c, X, Z);
     vec2 q = vec2((X - uSt.z) / 2.6, (Z - 11.2) / 2.8);

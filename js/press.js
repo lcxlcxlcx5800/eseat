@@ -26,6 +26,7 @@ export class Press {
   constructor({ scene, con, stitch, cloth }) {
     Object.assign(this, { scene, con, stitch, cloth, idle: ['线上没有车'] });
     this.paint = new Slips();
+    if (scene) scene.flat = true; // 印出来的是死的，人用画好的那一张就够
   }
   // 窗外：裁出w×h的一块。撑伞的人、红灯笼要站在to那个位置，别被签挡住；moon是月亮可以待的那一段
   view(s, w, h, to, moon, say, hz) {

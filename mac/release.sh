@@ -4,8 +4,12 @@
 set -eu
 cd "$(dirname "$0")/.."
 TAG="$1" V="${1#v}" NOTES=build/notes.md
-# CHANGELOG.md里这一版的那一段
-awk -v v="$V" '/^## / { on = ($2 == v); next } on' CHANGELOG.md > "$NOTES"
+# CHANGELOG.md里这一版的那一段。中间有几版写了没发，也一起带上，直到上一个发过的
+OUT=$(gh release list --limit 100 --exclude-drafts --json tagName --jq '.[].tagName' 2>/dev/null | tr '\n' ' ' || true)
+awk -v v="$V" -v out=" $OUT" '
+  /^## / { if (on && (out == " " || index(out, " v" $2 " "))) exit
+           if ($2 == v) { on = 1; next } }
+  on' CHANGELOG.md > "$NOTES"
 grep -q . "$NOTES" || { echo "CHANGELOG.md里没有写$V"; exit 1; }
 gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --draft --title "E席 $V" --notes-file "$NOTES"
 gh release upload "$TAG" build/dist/eseat.dmg build/dist/eseat.zip build/dist/SHA256SUMS --clobber

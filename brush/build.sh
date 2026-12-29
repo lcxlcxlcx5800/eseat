@@ -44,5 +44,6 @@ python3 figures.py # 撑伞的人、路灯、电杆、帆、长椅、鹤、红�
 python3 cloth.py   # 帘子上的刺子绣
 python3 paper.py   # 横卷用的三种纸
 python3 pack.py    # 拼成图集
+python3 acts/pack.py fuji # 等着的人，拆成一片片能动的
 
 lines/build.sh     # 另外六条线，各有一套画法

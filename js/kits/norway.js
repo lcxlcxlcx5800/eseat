@@ -204,7 +204,7 @@ export default {
   },
   mount: { tile: 70, frame: ['#7f1a1f', '#f3ecd9', '#b98146'] },
   rods: ['#5d3816', '#dcb27a', '#a87440', '#4b2c10', '#cf3f42', '#7d171c'],
-  lamp: [84, 264], // 问你的那盏灯，在立轴的画里从多高到多低（整幅高318）
+  lamp: [54, 234], // 问你的那盏灯，在立轴的画里从多高到多低（整幅高318）
   // 一只塞尔布手套
   tassel: `<path d="M9 -60V12" stroke="#b3282e" stroke-width="1.7"/><path d="M9 6.4C5.4 6.4 5.6 11.6 9 12.4C12.4 11.6 12.6 6.4 9 6.4Z" fill="none" stroke="#b3282e" stroke-width="1.3"/>
     <path d="M13.6 27.4C16.6 27 18.6 30.4 17.8 34.6C17.2 37.4 14.4 37.8 13.6 35.4Z" fill="#f3ecd9" stroke="#16213f" stroke-width=".9"/>

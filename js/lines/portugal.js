@@ -263,7 +263,7 @@ ${WASH}
 ${TILE}
 in vec2 v;
 out vec4 o;
-uniform vec4 uSt, uSp;
+uniform vec4 uSt, uSp, uGo; // uGo：姑娘往右走出去几米、还在不在；公鸡在右边几米
 uniform float uCov;
 #define HF 1.72
 #define ZB 19.5
@@ -301,7 +301,10 @@ void main() {
     float e = Z - 8.75, pz = fwidth(Z);
     if (Z < 8.75) c = Z > 8.30 ? mix(kD0, kD1, step(.5, fract(w / 1.2)) * .35) : mix(kB2, kK0, .4);
     c = mix(c, kK0, ed(abs(e) - .02, pz) + ed(abs(Z - 8.30) - .02, pz));
-    float sh = step(length(vec2((X - uSp.x + .55) / 1.05, (Z - uSp.y + .06) / .20)), 1.) * uSp.w;
+    // 姑娘和公鸡的影子连成一片，走开了就各是各的
+    float gk = smoothstep(0., .9, uGo.x);
+    float sh = step(length(vec2((X - uSp.x + mix(.55, uGo.z + .04, gk)) / mix(1.05, .50, gk), (Z - uSp.y + .06) / mix(.20, .15, gk))), 1.) * uSp.w;
+    sh = max(sh, step(length(vec2((X - uSp.x + uGo.x + .05) / .50, (Z - uSp.y + .06) / .17)), 1.) * uSp.w * uGo.y);
     c = mix(c, mix(kP2, kB2, .3), sh * .62);
     vec2 q = vec2((X - uSt.z) / 2.6, (Z - 11.2) / 2.7);
     float L = clamp(1.12 - length(q), 0., 1.) * uSt.w * uNight;

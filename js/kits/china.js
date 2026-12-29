@@ -269,7 +269,7 @@ export default {
   },
   mount: { tile: 110, frame: ['#9db3b2', '#efe9da', '#9db3b2'] },
   rods: ['#1f150a', '#8b6d44', '#4a3720', '#171007', '#eef4ee', '#8fb0a3'],
-  lamp: [103, 275], // 问你的那盏灯，在立轴的画里从多高到多低（整幅高318）
+  lamp: [73, 245], // 问你的那盏灯，在立轴的画里从多高到多低（整幅高318）
   // 倒挂着的一支宣笔：斑竹的杆，兼毫的笔头，刚蘸过墨
   tassel: `<defs><linearGradient id="zhuGan" x1="0" x2="1"><stop offset="0" stop-color="#6f5530"/><stop offset=".32" stop-color="#e3cd97"/><stop offset=".62" stop-color="#b99a60"/><stop offset="1" stop-color="#5a4322"/></linearGradient><linearGradient id="haoTou" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#efe6d2"/><stop offset=".34" stop-color="#b9a98c"/><stop offset=".62" stop-color="#3a3d3e"/><stop offset="1" stop-color="#0f1315"/></linearGradient></defs>
     <path d="M9 -60V6.4" stroke="#a8351f" stroke-width="1.5"/><circle cx="9" cy="8.4" r="2.4" fill="none" stroke="#a8351f" stroke-width="1.3"/>

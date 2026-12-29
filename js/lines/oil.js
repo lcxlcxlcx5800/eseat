@@ -170,7 +170,7 @@ export const FS_STA =
   `
 in vec2 v;
 out vec4 o;
-uniform vec4 uSt, uSp;
+uniform vec4 uSt, uSp, uGo; // uGo：画家往右走出去几米，还在不在
 uniform float uCov;
 #define HF 1.72
 #define ZB 19.5
@@ -254,7 +254,10 @@ void main() {
     c = mix(c, mix(kS0, kS1, r3), uDong * step(fract(r * 13.7), 1.5 * smoothstep(.40, .62, li)) * step(8.75, Zb) * .9);
     // 影子是紫的，斜斜的几道
     float lx = Xb - uSt.z + .62, lz = 11.2 - Zb, sh = step(abs(lz - .11 * abs(lx)), .10) * step(lx, .1) * step(-8., lx) * (1. - uNight * .7);
-    sh = max(sh, step(length(vec2((Xb - uSp.x + 1.1) / 1.5, (Zb - uSp.y + .05) / .22)), 1.) * uSp.w);
+    // 画家和毛驴的影子连成一片；他走了，带走自己那一截
+    float gk = smoothstep(0., 1.1, uGo.x);
+    sh = max(sh, step(length(vec2((Xb - uSp.x + mix(1.1, 1.5, gk)) / mix(1.5, 1.05, gk), (Zb - uSp.y + .05) / .22)), 1.) * uSp.w);
+    sh = max(sh, step(length(vec2((Xb - uSp.x + uGo.x + .3) / .68, (Zb - uSp.y + .05) / .20)), 1.) * uSp.w * uGo.y);
     c = mix(c, mix(kP2, kU1, .2), sh * .72);
     c = Zb < 8.75 ? (Zb < 8.15 ? mix(kP2, kU2, .65) : mix(kD0, kP0, .3 + r * .4)) : c;
     float q = length(vec2((Xb - uSt.z) / 2.8, (Zb - 11.2) / 2.8));

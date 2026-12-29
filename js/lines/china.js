@@ -272,7 +272,7 @@ const STA =
 ${SILK}
 in vec2 v;
 out vec4 o;
-uniform vec4 uSt, uSp;
+uniform vec4 uSt, uSp, uGo; // uGo.x：骑着牛往右走出去几米
 uniform float uCov;
 #define HF 1.72
 #define ZB 19.5
@@ -316,7 +316,7 @@ void main() {
     c = litter(c, X, Z);
     if (Z < 8.62) { c = mix(mix(kU0, kP0, .5), kU1, .25 * step(.5, tn)); c = mix(c, kK0, smoothstep(.05, .0, abs(Z - 8.60)) * .8); }
     if (Z < 8.18) c = mix(kK0, kU1, .16);
-    float sh = exp(-pow((X - uSp.x) / 1.10, 2.) - pow((Z - uSp.y + .10) / .22, 2.));
+    float sh = exp(-pow((X - uSp.x + uGo.x) / 1.10, 2.) - pow((Z - uSp.y + .10) / .22, 2.));
     c = mix(c, kK0, sh * .46 * uSp.w);
     vec2 l = vec2((X - uSt.z) / 2.6, (Z - 11.2) / 2.8);
     float L = exp(-dot(l, l) * .8) * uSt.w * uNight;

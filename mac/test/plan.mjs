@@ -524,6 +524,52 @@ export default async (E) => {
     await away(500);
   });
 
+  // 站台上等着的那个人：鼠标到纸上，他回头；会话接着跑起来，他先上车，车才开
+  await step('等着的人', async () => {
+    if (blank) return;
+    const S = `eseat.con.sessions.find((s) => s.title === 'login-refactor')`,
+      sc = `(eseat.scene2 || eseat.scene)`,
+      [file, sid, cwd] = JSON.parse(await js(`const s = ${S}; return JSON.stringify([s.path, s.sid, s.cwd])`)),
+      say = (type, message) =>
+        fs.appendFileSync(
+          file,
+          JSON.stringify({
+            type,
+            message: { role: type, ...message },
+            isSidechain: false,
+            cwd,
+            sessionId: sid,
+            entrypoint: 'cli',
+            timestamp: new Date().toISOString(),
+          }) + '\n',
+        );
+    await js(`eseat.con.ack.clear(); eseat.tags.sync(); return 1`);
+    if (!(await unroll('login-refactor'))) return;
+    await until('人请来了', `const s = ${sc}; return s?.mode === 'stop' && !!s.man && !!s.act?.ready`, '', T);
+    // 试车的机器多半开着“减弱动态效果”，那样他说走就走。这里要看他演
+    log('减弱动态效果', await js(`return matchMedia('(prefers-reduced-motion:reduce)').matches`));
+    await js(`Object.defineProperty(${sc}, 'calm', { get: () => false, set() {}, configurable: true }); return 1`);
+    hand('move', ...(await at(['#zhou .hua'])));
+    await soon('鼠标到纸上，他回过头来', `return ${sc}.act.k > 0.9`);
+    await look('07-他回头', 300);
+    say('user', { content: '一起改吧，改完跑一遍测试' });
+    await soon('收拾东西，车先不动', `const s = ${sc}; return s.act.g > 0 && !s.act.out && s.v === 0`);
+    const t = Date.now();
+    await look('07-收拾东西', 900);
+    await soon((v) => `上了车，车还没动：${v}`, `const s = ${sc}; return s.act.out && 'v' + s.v.toFixed(2)`);
+    await soon(() => `车开了，前后${((Date.now() - t) / 1000).toFixed(1)}秒`, `return ${sc}.v > 1`);
+    await js(`delete ${sc}.calm; return 1`);
+    say('assistant', {
+      id: 'msg_wait',
+      stop_reason: 'end_turn',
+      content: [{ type: 'text', text: '改完了，测试都过。' }],
+    });
+    await soon('又到站了', `return ${S}.state === 'wait'`);
+    hand('key', 53);
+    await soon('按esc收起', SHUT);
+    await away(900);
+  });
+
   await step('快捷键', async () => {
     hand('key', 14, 'alt', 'shift');
     if (!(await soon('⌥⇧E展开最该看的一幅', OPEN))) return;

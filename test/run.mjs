@@ -42,6 +42,7 @@ try {
   fresh();
   await run('在立轴上直接答', 'app.mjs', './answer.mjs');
   await run('七条线', 'lines.mjs');
+  await run('等着的人', 'act.mjs');
   await run('云上的字', 'cloud.mjs');
   await run('网页上当场试', 'page.mjs');
   await run('歇着再醒', 'rest.mjs');

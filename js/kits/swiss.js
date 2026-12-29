@@ -181,7 +181,7 @@ export default {
   },
   mount: { tile: 74, frame: ['#17191f', '#fbf6e6', '#17191f'] },
   rods: ['#4c2d15', '#c08a50', '#8a5a2e', '#3f2410', '#e2433f', '#8c1719'],
-  lamp: [103, 274], // 问你的那盏灯，在立轴的画里从多高到多低（整幅高318）
+  lamp: [81, 252], // 问你的那盏灯，在立轴的画里从多高到多低（整幅高318）
   // 牛铃
   tassel: `<defs><linearGradient id="bell" x1="0" x2="1"><stop offset="0" stop-color="#8a5a12"/><stop offset=".3" stop-color="#f7dc86"/><stop offset=".55" stop-color="#d79f2c"/><stop offset="1" stop-color="#7c4d0e"/></linearGradient></defs>
     <path d="M9 -60V10" stroke="#b32a28" stroke-width="1.6"/>

@@ -382,6 +382,39 @@ vec4 S(vec2 q) {
   if (q.x < 0. || q.x > 1. || q.y < 0. || q.y > 1.) return vec4(0.);
   return pair(uAt, vR.xy + q * vR.zw, 0., GX, GY);
 }
+// 伞：一把真的圆锥，二十八根竹骨。p从伞顶量起（米），m一个像素几米；a：伞柄往哪儿指（往屏幕外的那一份自己算）、张多开、转到哪儿；sn积了几成雪
+float gap(float x) { return min(length(vec2(dFdx(fract(x)), dFdy(fract(x)))), length(vec2(dFdx(fract(x + .5)), dFdy(fract(x + .5))))); }
+vec4 brolly(vec2 p, float m, vec4 a, float sn) {
+  const float L = .722, N = 28.;
+  float si = length(a.xy), ka = sqrt(max(1. - si * si, .0025)), c = cos(a.z), s = sin(a.z);
+  vec2 d = a.xy / max(si, 1e-3), q = vec2(dot(p, vec2(d.y, -d.x)), dot(p, d)); // q.y顺着伞柄，q.x横着
+  float b = q.y * c * si, A = s * s * ka * ka - c * c * si * si, Q = q.x * q.x * ka * ka + q.y * q.y, D = b * b + A * Q;
+  float n = texture(uN, p * 3.1 + a.w * .1).g - .5, w = .0072 * (1. + n * .5);
+  // 收拢以后从旁边看，是一个尖：两边各一条边线
+  float g = A < 0. ? sqrt(-A) / s : 0., e = A < 0. ? (-q.y - g * abs(q.x)) / sqrt(1. + g * g) : 1.;
+  float r = Q / max(sqrt(max(D, 0.)) - b, 1e-5) / L, f = atan((q.y + r * L * c * si) / ka, q.x);
+  float x = f * N / 6.2831853 + a.w, u = abs(fract(x + .5) - .5), o = 1. - .030 * sin(fract(x) * 3.14159);
+  float gr = max(length(vec2(dFdx(r), dFdy(r))), 1e-4), gx = max(gap(x), 1e-4);
+  float cv = smoothstep(-.5, .5, (o - r) / gr) * smoothstep(-.5, .5, e / m);
+  if (D < 0. && A < 0.) cv = 0.;
+  vec2 px = vec2(w, w * .55) / m; // 边、骨各几个像素粗
+  float rim = smoothstep(px.x + .5, px.x - .5, (o - r) / gr) + (A < 0. ? smoothstep(px.x + .5, px.x - .5, e / m) : 0.);
+  float rib = smoothstep(px.y + .5, px.y - .5, u / gx) * smoothstep(.55, .22, gx) * smoothstep(.09, .12, r) * .9;
+  float ring = (smoothstep(px.y * .8 + .5, px.y * .8 - .5, abs(r - .30) / gr) + smoothstep(px.y * .8 + .5, px.y * .8 - .5, abs(r - .80) / gr)) * .8;
+  float yy = r * (sin(f) * d.y - cos(f) * d.x), open = smoothstep(.2, 1.1, a.z);
+  vec4 z = vec4(clamp(rim + max(rib, ring * open), 0., 1.), clamp(.625 + .335 * yy - .30 * cos(f) * (1. - open), 0., 1.), 1., 1.);
+  // 雪积在朝上的那一面，边是软软的一道弯
+  float h = (sin(f) - mix(1.3, .36, sn)) * r - .035 * sin(q.x * 13. + 1.) - .02 * sin(q.x * 31.), gh = max(length(vec2(dFdx(h), dFdy(h))), 1e-4);
+  float sw = smoothstep(-.6, .6, h / gh) * smoothstep(-.6, .6, (.93 - r) / gr) * step(.001, sn);
+  z = mix(z, vec4(smoothstep(px.y * 1.5 + .5, px.y * 1.5 - .5, h / gh) * .75, 1., 0., 1.), sw);
+  z *= cv;
+  // 伞顶：一圈箍，一截头
+  vec2 k = vec2(q.x, (q.y - .004) / mix(1., .70, open));
+  float t = length(k) / mix(.021, .050, open), y = clamp(q.y / (.088 * max(si, .3)), 0., 1.), v = abs(q.x) - mix(.012, .006, y);
+  vec4 top = vec4(smoothstep(.78, .86, t), .22, 0., 1.) * smoothstep(1. + m / .1, 1. - m / .1, t);
+  z = mix(z, vec4(1., .1, 0., 1.), smoothstep(.5, -.5, v / m) * step(0., q.y) * step(q.y, .088 * max(si, .3)));
+  return top + z * (1. - top.a);
+}
 void main() {
   GX = dFdx(t) * vR.zw;
   GY = dFdy(t) * vR.zw;
@@ -424,6 +457,8 @@ void main() {
   bool sg = k > 3.5 && k < 4.5;
   if (sg)
     s = texture(uSg, t);
+  else if (k > .5 && k < 1.5)
+    s = brolly(vec2(t.x - .5, .5 - t.y) * 1.6, 1.6 * fwidth(uv0.y), vR, vC.r);
   else if (bl < .006)
     s = S(t);
   else {
@@ -483,6 +518,7 @@ export const FS_STA =
 in vec2 v;
 out vec4 o;
 uniform vec4 uSt, uSp;
+uniform vec4 uGo; // 等着的人往右走出去几米，还在不在；跟着他的那只在他原来站的地方右边几米，影子半边多宽
 uniform float uCov;
 #define HF 1.72
 #define ZB 19.5
@@ -544,7 +580,16 @@ void main() {
         c = mix(c, g0, smoothstep(1., .4, r) * .45 * uSp.z * smoothstep(9., 3., float(i)));
       }
     }
-    float sh = exp(-pow((X - uSp.x + .16) / .42, 2.) - pow((Z - uSp.y + .12) / .26, 2.));
+    if (uGo.x * uCov > .1) { // 走过去的脚印
+      for (int i = 0; i < 14; i++) {
+        float s = .22 + float(i) * .60;
+        vec2 q = vec2((X - uSp.x + s) / .115, (Z - uSp.y - ((i & 1) == 0 ? .10 : -.10) + .10) / .080);
+        float r = length(q), on = smoothstep(s + .05, s + .30, uGo.x);
+        c = mix(c, lc, smoothstep(1.0, .80, r) * smoothstep(.55, .80, r) * .75 * on);
+        c = mix(c, g0, smoothstep(1., .4, r) * .45 * on);
+      }
+    }
+    float sh = exp(-pow((X - uSp.x + uGo.x + .16) / .42, 2.) - pow((Z - uSp.y + .12) / .26, 2.)) * uGo.y;
     c = mix(c, mix(K[9], K[13], .5), sh * .50 * uSp.w);
     vec2 q = vec2((X - uSt.z) / 2.5, (Z - 11.2) / 2.6);
     float L = exp(-dot(q, q) * .85) * uSt.w;

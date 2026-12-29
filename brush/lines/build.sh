@@ -10,5 +10,6 @@ for l in china swiss norway france portugal usa; do
   python3 "${l}_hills.py" # 远山、近丘、地标
   python3 "mk$l.py"       # 屋舍、树、人、信使、车船，拼成图集
   python3 "cloth_$l.py"   # 帘子布和花边
+  python3 ../acts/pack.py "$l" # 等着的人和他带的那只，拆成一片片能动的
 done
 python3 papers.py # 长卷的底子

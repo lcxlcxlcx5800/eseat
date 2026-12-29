@@ -258,7 +258,7 @@ export default {
   },
   mount: { tile: 74, frame: ['#f3d489', '#a3283a', '#c4922f'] },
   rods: ['#6b4712', '#f0cf7c', '#c0902f', '#573a0e', '#fbe9b0', '#94681f'],
-  lamp: [111, 263], // 问你的那盏灯，在立轴的画里从多高到多低（整幅高318）
+  lamp: [81, 233], // 问你的那盏灯，在立轴的画里从多高到多低（整幅高318）
   // 一束薰衣草，倒挂着
   tassel: `<path d="M9 -60V8" stroke="#a8894e" stroke-width="1.5"/>
     <path d="M7 5L8.2 18L5 30M9 4V32M11 5L9.8 18L13 30M8 6L8.8 18L7 31M10 6L9.2 18L11 31" fill="none" stroke="#6f8a3c" stroke-width=".95"/>

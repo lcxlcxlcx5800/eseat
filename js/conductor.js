@@ -248,7 +248,7 @@ export class Conductor {
       d = T ? T.t1 - T.t0 : 0;
     if (s === this.cur && this.scene) {
       this.scene.arrive(sign(s));
-      this.mark({ t: Date.now(), k: 'stop', l: T?.final || '' }, this.scene.goal);
+      this.mark({ t: Date.now(), k: 'stop', l: T?.final || '' }, this.scene.goal ?? this.scene.cam + 60);
     }
     if (!s.headless && this.notify) this.notify(s, 'arrive', { ms: d, loud: d >= this.chimeMin });
   }
@@ -278,7 +278,7 @@ export class Conductor {
       const c = this._need(now, 1).find((s) => s !== pin);
       if (!c) this.herald = null;
       else if (this.herald?.s !== c) this.herald = { s: c, t: now };
-    } else if (want !== was && !this.busy) {
+    } else if (want !== was && !this.busy && !(was?.live && this.scene?.parting)) {
       const calling = !pin && was && was.live && was.state === 'run' && want && want.state !== 'run';
       if (calling) {
         if (this.herald?.s !== want) this.herald = { s: want, t: now };

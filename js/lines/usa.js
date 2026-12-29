@@ -187,7 +187,7 @@ const STA =
   `
 in vec2 v;
 out vec4 o;
-uniform vec4 uSt, uSp;
+uniform vec4 uSt, uSp, uGo; // uGo：旅人往右走出去几米、还在不在；狗在右边几米、影子半边多宽
 uniform float uCov;
 #define HF 1.72
 #define ZB 19.5
@@ -228,7 +228,9 @@ void main() {
     sh = max(sh, step(abs(lz - .10 * abs(lx)), .055 + .03 * step(6.5, -lx)) * step(lx, 0.) * step(-9., lx));
     sh *= .5 + .5 * day;
     vec2 m = vec2(X - uSp.x, Z - uSp.y);
-    sh = max(sh, (step(length(vec2((m.x + 1.35) / 1.25, (m.y + .02) / .17)), 1.) + step(length(vec2((m.x + .2) / .5, m.y / .12)), 1.)) * uSp.w);
+    float mx = m.x + uGo.x;
+    sh = max(sh, (step(length(vec2((mx + 1.35) / 1.25, (m.y + .02) / .17)), 1.) + step(length(vec2((mx + .2) / .5, m.y / .12)), 1.)) * uSp.w * uGo.y);
+    if (uGo.w > 0.) sh = max(sh, step(length(vec2((m.x + uGo.z + .42) / (uGo.w * 1.7), (m.y - .01) / .10)), 1.) * uSp.w);
     c = litter(c, X, Z);
     c = mix(c, mix(kU1, kU2, .22), clamp(sh, 0., 1.) * mix(.55, .78, day));
     // 边：一道白线，外面是黑的

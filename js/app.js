@@ -9,7 +9,7 @@ import { ROOM, room, css } from './palette.js';
 import { Conductor } from './conductor.js';
 import { Pane } from './pane.js';
 import { Scroll } from './scroll.js';
-import { Hang, ART, BOX } from './hang.js';
+import { Hang, ART, BOX, crop } from './hang.js';
 import { Tags } from './tags.js';
 import { Press } from './press.js';
 import { Halo } from './halo.js';
@@ -458,9 +458,9 @@ function fit() {
   if (form === 'pane' && !scroll.on) halo.size(W0, H0, W0 / PANE.w, shell ? Desk.PAD : (46 * W0) / PANE.w);
   if (!scene) return;
   scene.vista = form === 'desk' && !scroll.on;
-  if (form === 'tags' && !scroll.on) scene.resize(ART.W * hang.k, ART.H * hang.k, dpr, ART.cut);
+  if (form === 'tags' && !scroll.on) scene.resize(ART.W * hang.k, ART.H * hang.k, dpr, crop(scene.hz));
   else if (W0 > 10) scene.resize(W0, H0, form === 'desk' ? Math.min(dpr, 2200 / W0) : dpr);
-  scene2?.resize(ART.W * hang.k, ART.H * hang.k, Math.min(devicePixelRatio || 1, 2), ART.cut);
+  scene2?.resize(ART.W * hang.k, ART.H * hang.k, Math.min(devicePixelRatio || 1, 2), crop(scene2.hz));
 }
 const cabin = new Cabin(),
   con = new Conductor({ audio: cabin });
@@ -493,6 +493,8 @@ function nudge() {
   doze = 0;
   requestAnimationFrame(frame);
 }
+// 鼠标凑近了，等着的人就回过头来。车窗里，落在玻璃上就算；整张桌面都是窗外，得走到他跟前
+const near = () => (form === 'desk' ? pane.on && scene.beside(pane.u, pane.v) : hover || pane.on || pane.writing);
 // 看不见的那段时间里发生的事，回来时按先后重新铺在身后
 function frame(t) {
   if (idleView()) {
@@ -515,7 +517,7 @@ function frame(t) {
       if (form === 'pane') pane.greet(300);
     }
   }
-  const rest = scene && scene.mode === 'stop' && !pane.on && !pane.writing,
+  const rest = scene && scene.mode === 'stop' && !pane.on && !pane.writing && !scene.parting,
     due = WALL ? pace() : hover || pane.writing || mode === 'web' ? 12 : (bat && !bat.charging) || rest ? 39 : 30;
   if (last && t - last < due) return;
   if (px !== devicePixelRatio) {
@@ -542,10 +544,14 @@ function frame(t) {
   if (scroll.on) scroll.frame(dt);
   else if (form === 'pane' && ++gk % 4 === 0) halo.paint(scene.tint(), scene.fade);
   scene.brow = form === 'tags' ? hang.brow : 0;
+  scene.near = form === 'tags' ? hang.near : near();
+  scene.calm = still;
   scene.step(dt);
   scene.render();
   if (scene2 && (hang.up || hang.o > 0.01)) {
     scene2.brow = hang.brow;
+    scene2.near = hang.near;
+    scene2.calm = still;
     con2.frame(dt, now);
     scene2.step(dt);
     scene2.render();
@@ -821,6 +827,12 @@ const pane = new Pane({
     else pane.tell(idle());
   },
 });
+// 回了话，眼前等着的那个人收拾收拾上车。没有人在等，回false
+const boards = (s) =>
+  [
+    [scene, con],
+    [scene2, con2],
+  ].filter(([sc, c]) => sc && c?.cur === s && sc.board()).length > 0;
 // 把写下的话寄给一个会话
 async function post(s, t) {
   if (!s || !s.live) return { ok: false, lines: ['车已经开走了'] };
@@ -829,8 +841,9 @@ async function post(s, t) {
     hints();
     if (cabin.c) cabin.air();
     demo.auto = false;
+    const stay = boards(s);
     demo.reply(s);
-    return { ok: true };
+    return { ok: true, stay };
   }
   const L = con.counts().all.filter((x) => x.kind === s.kind && x.cwd === s.cwd && !x.headless),
     r = s.kind === 'x' && set.codex && (await codex()?.say(s.sid, t)) ? { ok: true } : await desk.send(s, t, L.length);
@@ -839,7 +852,7 @@ async function post(s, t) {
     hints();
     cabin.air();
     con.seen(s);
-    return r;
+    return { ...r, stay: boards(s) };
   }
   const kept = await copy(t);
   return {
@@ -1032,6 +1045,7 @@ const hang = new Hang({
     send: (s, t) => post(s, t),
     ask: (s) => asking(s),
     quill: (brow) => (scene2 || scene)?.pal && quill(scene2 || scene, brow),
+    parting: () => (scene2 || scene)?.parting,
     answer: reply,
     join: () => bond(true),
     decline: () => put('bond', false),
