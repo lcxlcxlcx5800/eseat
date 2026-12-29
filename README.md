@@ -308,7 +308,8 @@ curl -fsSL https://raw.githubusercontent.com/lcxlcxlcx5800/eseat/main/install.sh
 <picture><source media="(prefers-color-scheme: dark)" srcset="readme/letter-dark.webp"><img src="readme/letter-light.webp" width="100%" alt="一封写在朱丝栏信纸上的短信，右上角贴着一枚带齿孔的邮票，画的是夜里的富士山，盖着红色的邮戳"></picture>
 
 ```text
-帮我在这台Mac上装好、接好E席，照下面这页做。我同意往Claude Code的设置里加它那条钩子。自查没过的修好，最后告诉我还有什么要自己点。
+帮我在这台Mac上装好、接好E席，照下面这页做。我同意往Claude Code的设置里加它那条钩子。
+自查没过的修好，最后告诉我还有什么要自己点。
 https://raw.githubusercontent.com/lcxlcxlcx5800/eseat/main/AGENTS.md
 ```
 

@@ -25,8 +25,10 @@ sh.split('\n').forEach((l, i) =>
 // 给agent的那封信，设置页、README里是同一段，指着的那一页也真有那一行
 const page = fs.readFileSync(root + '/mac/set/set.html', 'utf8'),
   letter = /const LETTER =\s*'(.+)',\s*PAGE = '(.+)'/.exec(page).slice(1).join('\n');
-assert(
-  fs.readFileSync(root + '/README.md', 'utf8').includes('```text\n' + letter + '\n```'),
+// README里为了不出横条，多断了一行
+assert.equal(
+  /```text\n([^`]+)\n```/.exec(fs.readFileSync(root + '/README.md', 'utf8'))[1].replace(/\n(?!https:)/g, ''),
+  letter,
   '信改了一处，另一处没跟着改',
 );
 assert.match(letter, /\/eseat\/main\/AGENTS\.md$/);
