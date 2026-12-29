@@ -5,7 +5,7 @@ import path from 'path';
 import assert from 'assert';
 import { fileURLToPath } from 'url';
 import { Reader, absent } from '../js/sessions.js';
-import { PERL, PYTHON } from '../js/helper.js';
+import { PERL, PYTHON, LAST_PERL, LAST_PYTHON, last } from '../js/helper.js';
 import { say } from '../js/words.js';
 import { TMP } from './env.mjs';
 const HOME = path.join(TMP, 'agy'),
@@ -38,6 +38,11 @@ assert.deepEqual(a.fare().files, [
   ['hero.svg', 1, 0, 0],
 ]);
 assert.deepEqual(a.fare().tests, [0, 1, false]);
+{
+  const x = go('perl', ['-e', LAST_PERL, 'g', a.path]);
+  assert.equal(x, go('python3', ['-c', LAST_PYTHON, 'g', a.path]));
+  assert.equal(last(x), '换好了，要不要把旧图删掉？');
+}
 assert.equal(a.tl.find((x) => x.k === 'bash').l, '跑一遍测试');
 assert(a.tl.find((x) => x.k === 'bash').d > 40e3, '命令的时长按它自己写的起止算');
 assert(a.left > 0.9, '百万上下文的窗口');

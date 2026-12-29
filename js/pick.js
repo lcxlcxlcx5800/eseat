@@ -24,7 +24,7 @@ const words = (t, diff) =>
     return i ? [document.createTextNode('\n'), ...w] : w;
   });
 export class Pick {
-  // o：juan可以卷动的那一块、xuan放选项、ling放原样、zhun两方印；send(json)寄、join()接上、tall()量高矮、say(话)写在下面
+  // o：juan可以卷动的那一块、top()这一问从哪儿起、xuan放选项、ling放原样、zhun两方印；send(json)寄、join()接上、tall()量高矮、say(话)写在下面
   constructor(o) {
     Object.assign(this, o);
     this.k = null;
@@ -141,10 +141,10 @@ export class Pick {
     this.xuan.classList.remove('flip');
     void this.xuan.offsetWidth;
     this.xuan.classList.add('flip');
-    this.juan.scrollTop = 0;
     this._rows();
     this.say?.();
     this.tall();
+    this.juan.scrollTop = this.top?.() || 0;
   }
   // 朱笔那层和选项一样高，跟着一起卷
   size() {

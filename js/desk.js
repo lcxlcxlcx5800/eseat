@@ -1,5 +1,5 @@
 // 和这台Mac打交道的部分：权限、窗口、菜单栏、快捷键、读日志的小助手、跳回终端。
-import { PERL, PYTHON } from './helper.js';
+import { PERL, PYTHON, LAST_PERL, LAST_PYTHON, last } from './helper.js';
 import { Reader, base, own } from './sessions.js';
 import { Stubs } from './stubs.js';
 import { HOOK, hook, hooked, parse } from './ask.js';
@@ -439,6 +439,13 @@ export class Desk {
         this.proc?.kill('SIGTERM');
       } catch {}
     });
+  }
+
+  // 它最后说的那一整段，去日志末尾取一回，不留底
+  async whole(s) {
+    const r = await this.run('/usr/bin/perl', ['-e', LAST_PERL, s.kind, s.path]);
+    if (r.code === 0) return last(r.out);
+    return last((await this.run('/usr/bin/env', ['python3', '-c', LAST_PYTHON, s.kind, s.path])).out);
   }
 
   // ── 去那个会话 ──先问Orca，再按进程找它的终端

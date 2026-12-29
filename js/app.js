@@ -1052,6 +1052,7 @@ const hang = new Hang({
               : '选项在它的窗口里，点画过去选',
     send: (s, t) => post(s, t),
     ask: (s) => asking(s),
+    read: (s) => (mode === 'web' ? s.said || s.turns.at(-1)?.final : desk.whole(s)),
     quill: (brow) => (scene2 || scene)?.pal && quill(scene2 || scene, brow),
     parting: () => (scene2 || scene)?.parting,
     answer: reply,
@@ -1365,7 +1366,8 @@ addEventListener('keydown', (e) => {
   if (hang.up) {
     // 光标不在纸上的时候（问你选哪个、没地方写），这几个键照样管用
     const d = { ArrowUp: -1, ArrowDown: 1 }[e.key];
-    if (e.key === 'Escape') hang.close(true);
+    if (hang.leaf(e)); // 全文正摆着
+    else if (e.key === 'Escape') hang.close(true);
     else if (hang.pick.key4(e)); // 问着的时候，数字和上下键是挑选项
     else if (d) hang.next(d);
     else return;

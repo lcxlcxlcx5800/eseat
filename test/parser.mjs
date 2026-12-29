@@ -1,10 +1,12 @@
 // 日志解析：两种读法（perl和python）结果一致，会话状态判断正确
 import { execFileSync } from 'child_process';
+import fs from 'fs';
 import path from 'path';
 import assert from 'assert';
 import { Reader, Session, totals, classify, dur, absent } from '../js/sessions.js';
 import { Stubs } from '../js/stubs.js';
-import { PERL, PYTHON } from '../js/helper.js';
+import { PERL, PYTHON, LAST_PERL, LAST_PYTHON, last } from '../js/helper.js';
+import { letter } from '../js/words.js';
 import { TMP } from './env.mjs';
 const env = { ...process.env, HOME: path.join(TMP, 'home') },
   go = (c, a) => execFileSync(c, a, { env, encoding: 'utf8', maxBuffer: 1 << 28 }),
@@ -82,6 +84,77 @@ assert.deepEqual(live.turns[0].exam, [0, 1, false], 'pytest没过');
   assert(f.t1 > f.t0 && f.tl.some(([, k]) => k === 'commit') && f.tl.every(([s]) => s >= 0));
 }
 const ex = cx.find((s) => s.entry === 'exec');
+// 立轴上看全文：去日志末尾取它最后说的那一整段，两种取法一样；换行、引号都原样
+{
+  const a = S.find((s) => s.name === 'ledger'),
+    msg = (id, ...T) =>
+      T.map((text) =>
+        JSON.stringify({
+          isSidechain: false,
+          message: { id, role: 'assistant', content: [{ type: 'text', text }] },
+          type: 'assistant',
+        }),
+      ),
+    f = path.join(TMP, 'long.jsonl'),
+    big = '## 改了什么\n\n- "登录页"拆成三块\n- `a\\b`\n\n```js\nx = 1;\n```\n' + '一段很长的话。'.repeat(9000);
+  fs.writeFileSync(
+    f,
+    [
+      ...msg('msg_1', '前一段话'),
+      JSON.stringify({ type: 'user', message: { content: 'x'.repeat(900000) } }),
+      ...msg('msg_2', '先说这些', big),
+      JSON.stringify({ type: 'system', subtype: 'turn_duration' }),
+      '{"type":"assistant","message":{"id":"msg_3","content":[{"type":"text","te',
+    ].join('\n'),
+  );
+  // 写好了等你看的计划，在那一步的参数里；同一口气里先说的话接在前头，子agent的不算
+  const plan = path.join(TMP, 'plan.jsonl'),
+    step = (id, name, input, side) =>
+      JSON.stringify({
+        isSidechain: !!side,
+        message: { id, role: 'assistant', content: [{ type: 'tool_use', id: 't' + id, name, input }] },
+        type: 'assistant',
+      });
+  fs.writeFileSync(
+    plan,
+    [
+      ...msg('msg_1', '老早说的'),
+      ...msg('msg_2', '计划写好了，先看两处。'),
+      step('msg_2', 'ExitPlanMode', { plan: '# 计划\n\n1. 先拆"登录页"\n2. 再接第三方' }),
+      step('msg_9', 'ExitPlanMode', { plan: '别人的' }, true),
+      '',
+    ].join('\n'),
+  );
+  for (const [k, p, want] of [
+    ['c', plan, '计划写好了，先看两处。\n\n# 计划\n\n1. 先拆"登录页"\n2. 再接第三方'],
+    ['c', a.path, '三种方式都接好了。'],
+    ['x', ex.path, '发现两处问题：\n1. 过期时间没校验'],
+    ['x', live.path, ''],
+    ['c', f, '先说这些\n\n' + big.trim()],
+  ]) {
+    const x = go('perl', ['-e', LAST_PERL, k, p]);
+    assert.equal(x, go('python3', ['-c', LAST_PYTHON, k, p]), '取全文，perl和python不一样');
+    assert.equal(last(x), want, `取全文 ${k}`);
+  }
+  // 问你之前说了一大段，纸上要留个口子；中间又干了别的，就不算
+  const q = new Session('lead', 'c', '/x'),
+    said = (n) => JSON.stringify('说'.repeat(n)).slice(1, -1),
+    lead = (n, mid) => {
+      q.apply('P', 1000, '开始', '');
+      q.apply('A', 2000, 'tool_use', said(n));
+      if (mid) q.apply('T', 2500, 'Read', '/x/a', 'r');
+      q.apply('T', 3000, mid === 'plan' ? 'ExitPlanMode' : 'AskUserQuestion', '选哪个？', 'k');
+      const L = letter(q, 4000, null, null);
+      q.apply('R', 5000, '', 'k');
+      return [L.long, L.fold];
+    };
+  assert.deepEqual([lead(200), lead(20)[0], lead(200, true)[0], lead(20, 'plan')], [
+    [true, '前面还说了一段'],
+    false,
+    false,
+    [true, '往下看计划'],
+  ]); // prettier-ignore
+}
 assert.match(ex.turns[0].final, /两处问题/);
 assert(cx.some((s) => s.sub));
 const tk = S.map((s) => s.ticket()).filter(Boolean);

@@ -303,7 +303,7 @@ export class Tags {
   // ── 排队 ──流苏在最左，签挨着往右；展开的那幅占住自己的位置，别人往两边让
   _aim(fresh = []) {
     const A = [...this.it.values()].filter((i) => i.at !== 'hide' && i.q),
-      wide = (i) => (i.at === 'open' ? BOX.w * this.hang.k + 14 * this.k : (i.w * Z + GAP) * this.k),
+      wide = (i) => (i.at === 'open' ? this.hang.w * this.hang.k + 14 * this.k : (i.w * Z + GAP) * this.k),
       W = [TAS.w * this.k, ...A.map(wide)],
       sum = W.reduce((a, b) => a + b, 0),
       X = [];
@@ -317,7 +317,7 @@ export class Tags {
     if (o >= 0) {
       if (this.hx === null || this.hx === undefined) {
         // 展开在鼠标底下；要是有签会被挤出屏幕，就整排挪一挪，但鼠标还得落在这幅上
-        const half = (BOX.w * this.hang.k) / 2,
+        const half = (this.hang.w * this.hang.k) / 2,
           at = A[o].x - X[o + 1],
           d = this.keep ? this.keep(at, sum / 2 + 6) - at : 0;
         this.hx = A[o].x + clamp(d, 34 - half, half - 34);

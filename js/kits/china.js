@@ -226,23 +226,24 @@ export default {
     trail: '#6b726f',
     fleck(g, W, H, R) {
       for (let x = 3; x < W; x += 7) line(g, 0.6, `rgba(120,116,96,${0.03 + R() * 0.04})`, [x, 0], [x, H]);
-      const hill = (y0, A, c, a) => {
-        const p = new Path2D();
-        p.moveTo(0, H);
-        for (let x = 0; x <= W; x += 6) {
-          let y = 0;
-          for (const [u, w, h] of A) {
-            const t = Math.abs(x / W - u) / w;
-            if (t < 1) y = Math.max(y, h * (1 - t ** 1.6) ** 1.3);
+      const Z = Math.min(H, 430), // 摆全文的时候纸长了，山还是那么高，不往字里长
+        hill = (y0, A, c, a) => {
+          const p = new Path2D();
+          p.moveTo(0, H);
+          for (let x = 0; x <= W; x += 6) {
+            let y = 0;
+            for (const [u, w, h] of A) {
+              const t = Math.abs(x / W - u) / w;
+              if (t < 1) y = Math.max(y, h * (1 - t ** 1.6) ** 1.3);
+            }
+            p.lineTo(x, y0 - y * Z);
           }
-          p.lineTo(x, y0 - y * H);
-        }
-        p.lineTo(W, H);
-        const G = g.createLinearGradient(0, y0 - 0.3 * H, 0, y0 + 0.02 * H);
-        G.addColorStop(0, `rgba(${c},${a})`);
-        G.addColorStop(1, `rgba(${c},0)`);
-        ((g.fillStyle = G), g.fill(p));
-      };
+          p.lineTo(W, H);
+          const G = g.createLinearGradient(0, y0 - 0.3 * Z, 0, y0 + 0.02 * Z);
+          G.addColorStop(0, `rgba(${c},${a})`);
+          G.addColorStop(1, `rgba(${c},0)`);
+          ((g.fillStyle = G), g.fill(p));
+        };
       hill(H * 0.98, [[0.16, 0.26, 0.2], [0.62, 0.3, 0.27], [0.95, 0.2, 0.16]], '52,112,150', 0.3); // prettier-ignore
       hill(H, [[0.02, 0.26, 0.13], [0.38, 0.28, 0.17], [0.82, 0.3, 0.19]], '66,138,120', 0.32); // prettier-ignore
       for (let i = 0; i < 90; i++) {

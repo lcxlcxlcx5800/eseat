@@ -33,6 +33,61 @@ const ASK = {
     ],
   },
 };
+// 话长的两趟，立轴上往下拉开就是全文
+const LONG = {
+  doc: `订单接口的测试补齐了，一共31个。补的时候发现有两个接口的返回和文档对不上，得先定按哪边改，后面的测试才好写死。
+
+## 哪两个
+
+| 接口 | 文档写的 | 实际返回 |
+| --- | --- | --- |
+| \`GET /orders\` | \`total\`是数字 | 是字符串，带两位小数 |
+| \`POST /refund\` | 返回整张订单 | 只返回\`id\`和\`status\` |
+
+## 三种办法
+
+1. **按文档改接口**：最干净，可老客户端读的是字符串，得跟着升一版
+2. **按接口改文档**：今天就能完，以后别人照文档写也不会错
+3. **新旧字段一起返回**：两边都不用动，下个大版本再删旧的
+
+我倾向第二种，线上还有大约3%的人在用老版本。`,
+  icon: `二十四个图标都重画好了，圆角按新规范。旧的那套还留着，没动。
+
+## 怎么画的
+
+- 圆角统一成4，线宽1.5，端点都是圆的
+- 按24格排，最外圈空两格
+- 深色模式单独调过，线细了一点点，不然会显得发胀
+
+## 三个要你看一眼的
+
+1. **搜索**：手柄短了一截，小尺寸下不糊
+2. **设置**：齿轮从八个齿减到六个
+3. **退出**：箭头改成朝右。原来朝左，容易看成返回
+
+## 导出
+
+| 尺寸 | 几个 | 一共多大 |
+| --- | --- | --- |
+| 16 | 24 | 9 KB |
+| 20 | 24 | 11 KB |
+| 24 | 24 | 12 KB |
+
+用的时候换个名字就行，别的不用改：
+
+\`\`\`tsx
+import { Icon } from '@/icons';
+
+<Icon name="search" size={20} />
+\`\`\`
+
+旧的那套要一起删掉吗？`,
+};
+// 日志里只留头尾，和真的一样
+const brief = (t) => {
+  const s = t.replace(/\s+/g, ' ').trim();
+  return JSON.stringify(s.length > 360 ? s.slice(0, 240) + '…… ' + s.slice(-110) : s).slice(1, -1);
+};
 const RUN = { command: 'rm -rf dist && npm run build -- --mode production', description: '清掉旧的构建，重新打包' };
 // 沿途十景：[动作, 短名, 画题, 说明]
 export const TEN = [
@@ -106,6 +161,11 @@ export class Demo {
     const e = s.apply(...x);
     if (e) this.c.event(s, e);
   }
+  // 它说了一段话。why：end_turn是说完就到站，tool_use是说完接着干
+  _say(s, why, t) {
+    s.said = t;
+    this._ev(s, 'A', Date.now(), why, brief(t));
+  }
   _go(s = this.a) {
     if (s.box) this.answer(s);
     else if (s.state !== 'run') {
@@ -141,13 +201,7 @@ export class Demo {
       c.scene?.fuji(true);
     } else if (k === 'arrive') {
       this._go();
-      this._ev(
-        this.a,
-        'A',
-        Date.now(),
-        'end_turn',
-        '登录页拆成了三个部分，42个测试全部通过。有一处旧接口没人用了，要一起删掉吗？',
-      );
+      this._say(this.a, 'end_turn', '登录页拆成了三个部分，42个测试全部通过。有一处旧接口没人用了，要一起删掉吗？');
     } else if (k === 'ask') {
       this._go();
       this.ask(this.a, this.nth++ % 2 ? RUN : ASK.side);
@@ -155,7 +209,7 @@ export class Demo {
       this._go();
       const s = this.d;
       this._go(s);
-      this._ev(s, 'A', Date.now(), 'end_turn', '补了31个测试，有两个接口的返回和文档对不上，按哪边改？');
+      this._say(s, 'end_turn', '补了31个测试，有两个接口的返回和文档对不上，按哪边改？');
       this.later(16000, () => {
         this._go(s);
         s.last = Date.now();
@@ -195,11 +249,12 @@ export class Demo {
   // 名签要有事才垂下来：一趟问你选哪个，一趟到了站等你回话
   need() {
     this.auto = false;
-    const t = Date.now(),
-      { d, e } = this;
-    if (d.state === 'run') this.ask(d, ASK.doc);
-    if (e.state === 'run')
-      this._ev(e, 'A', t, 'end_turn', '二十四个图标都重画好了，圆角按新规范。旧的那套要一起删掉吗？');
+    const { d, e } = this;
+    if (d.state === 'run') {
+      this._say(d, 'tool_use', LONG.doc);
+      this.ask(d, ASK.doc);
+    }
+    if (e.state === 'run') this._say(e, 'end_turn', LONG.icon);
   }
   reply(s) {
     if (s.box) return this.answer(s);

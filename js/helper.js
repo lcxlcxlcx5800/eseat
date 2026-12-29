@@ -574,3 +574,53 @@ while True:
     hot=max(0,hot-1)
     O.flush()
 `;
+
+// 它最后说的那一段，原样取出来。平时只记头尾，在立轴上要看全文了，才来日志末尾找一回：给出那几行原文，页面自己解开
+export const LAST_PERL = String.raw`
+use strict; my ($k, $p) = @ARGV; open(my $h, "<", $p) or exit 1; binmode $h; my $z = -s $h; my (@o, $id);
+for my $n (6e5, 1.2e7) { my $at = $z > $n ? int($z - $n) : 0; seek $h, $at, 0; my $b; read $h, $b, $z - $at; my @l = split /\n/, $b; shift @l if $at;
+  for (reverse @l) { next unless substr($_, -1) eq "}"; # 末尾那行可能才写了一半
+    if ($k eq "c") { next unless index($_, '"type":"assistant"') >= 0 && (index($_, '"type":"text"') >= 0 || index($_, '"name":"ExitPlanMode"') >= 0) && index($_, '"isSidechain":true') < 0; my $i = /"id":"(msg_[^"]+)"/ ? $1 : ""; last if @o && $i ne $id; $id = $i; unshift @o, $_; last if $i eq ""; }
+    elsif ($k eq "x") { next unless /^\{"timestamp":"[^"]+"(?:,"ordinal":\d+)?,"type":"event_msg","payload":\{"type":"(?:task|turn)_complete"/; @o = ($_); last; }
+    else { next unless /"type":"PLANNER_RESPONSE"/ && /"content":"/; @o = ($_); last; } }
+  last if @o || !$at; }
+print "$_\n" for @o;
+`;
+export const LAST_PYTHON = String.raw`
+import os,re,sys
+k,p=sys.argv[1:3]; h=open(p,'rb'); z=os.fstat(h.fileno()).st_size; o=[]; i0=None
+for n in (600000,12000000):
+    at=max(0,z-n); h.seek(at); l=h.read().split(b'\n'); l=l[1:] if at else l
+    for x in reversed(l):
+        if not x.endswith(b'}'): continue
+        if k=='c':
+            if b'"type":"assistant"' not in x or (b'"type":"text"' not in x and b'"name":"ExitPlanMode"' not in x) or b'"isSidechain":true' in x: continue
+            m=re.search(rb'"id":"(msg_[^"]+)"',x); i=m[1] if m else b''
+            if o and i!=i0: break
+            i0=i; o.insert(0,x)
+            if not i: break
+        elif k=='x':
+            if re.match(rb'\{"timestamp":"[^"]+"(?:,"ordinal":\d+)?,"type":"event_msg","payload":\{"type":"(?:task|turn)_complete"',x): o=[x]; break
+        elif b'"type":"PLANNER_RESPONSE"' in x and b'"content":"' in x: o=[x]; break
+    if o or not at: break
+sys.stdout.buffer.write(b''.join(x+b'\n' for x in o))
+`;
+// 把那几行解成一段话。写好了等你看的计划，也在里头
+export const last = (out) =>
+  String(out || '')
+    .split('\n')
+    .filter(Boolean)
+    .flatMap((l) => {
+      try {
+        const o = JSON.parse(l);
+        return [
+          o.payload?.last_agent_message ??
+            (o.message ? o.message.content.map((b) => (b.type === 'text' ? b.text : b.input?.plan)).filter(Boolean).join('\n\n') : o.content), // prettier-ignore
+        ];
+      } catch {
+        return [];
+      }
+    })
+    .filter((t) => typeof t === 'string' && t.trim())
+    .join('\n\n')
+    .trim();

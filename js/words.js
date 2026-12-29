@@ -137,13 +137,18 @@ export function note(m) {
 }
 // 长话留头，也留住最后那句问话
 const gist = (s, n = 96) => {
-  s = String(s || '')
-    .replace(/[*_`#>|]+/g, '')
-    .replace(/\s+/g, ' ')
-    .trim();
+  // 一长串的，只取打头那一段：后头的标题、列表挤成一行没法看，往下拉开再摆
+  const top = /^(.{16,}?)\s+(?:#{1,6}|[-*•]|\d{1,2}[.)]|\||```\w*)\s/su.exec(String(s || ''))?.[1],
+    plain = (s) =>
+      String(s || '')
+        .replace(/[*_`#>|]+/g, '')
+        .replace(/\s+/g, ' ')
+        .trim();
+  s = plain(s);
   if ([...s].length <= n) return s;
   const q = (s.match(/[^。！？!?；;…]*[？?]\s*$/) || [''])[0].trim(),
     k = n - [...q].length - 2;
+  if (top && [...top].length < k) return plain(top) + (q ? `…… ${q}` : '……');
   if (q && k > 14)
     return (
       [...s]
@@ -180,7 +185,12 @@ export function letter(s, now, here, ask) {
   const d = now - s.since,
     ago = d < 60e3 ? '刚刚' : how(d) + '前';
   if (s.state === 'wait')
-    return { when: d < 60e3 ? '刚到站' : `到了${how(d)}了`, body: gist(T.final) || '跑完了，没有留话。', trail: '' };
+    return {
+      when: d < 60e3 ? '刚到站' : `到了${how(d)}了`,
+      body: gist(T.final) || '跑完了，没有留话。',
+      trail: '',
+      long: [...String(T.final || '')].length > 96, // 纸上摆不全，往下还有
+    };
   if (s.state === 'ask' && ask?.k?.kind === 'let') {
     const { k, way, seen, deep } = ask;
     return {
@@ -212,13 +222,21 @@ export function letter(s, now, here, ask) {
             : multi
               ? '可以圈几条，圈好了点右下角的印'
               : '',
+      long: !!s.now?.lead,
+      fold: '前面还说了一段',
     };
   }
   // 知道它在等，可这一步只能过去定
   if (s.state === 'ask' && s.box?.kind === 'see')
     return { when: `${ago}停下来，等你点头`, body: s.now?.q || '有一步等你定。', trail: '点上面的画，去那边定' };
   if (s.state === 'ask')
-    return { when: `${ago}停下来问你`, body: gist(s.now?.q) || '有几个选项等你挑。', trail: '点上面的画，去那边选' };
+    return {
+      when: `${ago}停下来问你`,
+      body: gist(s.now?.q) || '有几个选项等你挑。',
+      trail: '点上面的画，去那边选',
+      long: !!(s.now?.plan || s.now?.lead),
+      fold: s.now?.plan ? '往下看计划' : '前面还说了一段',
+    };
   if (s.state === 'err') return { when: `${ago}停在红灯前`, body: say(s, now)[1], trail: gist(s.err, 60) };
   return { when: '已经收车', body: gist(T.final) || '这一趟结束了。', trail: '' };
 }

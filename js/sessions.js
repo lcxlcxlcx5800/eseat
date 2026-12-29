@@ -86,7 +86,7 @@ export function classify(name, raw) {
   if (n === 'Agent' || n === 'Task' || n === 'Workflow') return { k: 'agent', label: one(a, 24) || '子agent' };
   if (n === 'AskUserQuestion' || n === 'ExitPlanMode')
     return n === 'ExitPlanMode'
-      ? { k: 'ask', label: '等你看计划', q: '计划写好了，等你看一眼。' }
+      ? { k: 'ask', label: '等你看计划', q: '计划写好了，等你看一眼。', plan: true }
       : { k: 'ask', label: '在等你回答', q: a };
   if (/^mcp__/.test(n)) {
     const p = n.split('__');
@@ -415,6 +415,7 @@ export class Session {
         const was = this.state;
         if (k.k === 'ask') {
           if (!this.box) this.now = { ...k, t };
+          this.now.lead = T2.fs === T2.steps - 1 && T2.final.length > 96; // 开口问之前，先说了一大段
           this._set('ask', t);
           return was === 'ask' ? null : { e: 'ask', k };
         }
@@ -466,7 +467,10 @@ export class Session {
         const T2 = this._open(t);
         T2.t1 = t;
         const x = J(b);
-        if (x) T2.final = one(x, 300);
+        if (x) {
+          T2.final = one(x, x.includes('…… ') ? 600 : 300); // 小助手留了头也留了尾的，尾上那句问话别再切掉
+          T2.fs = T2.steps; // 说这话的时候，走到第几步
+        }
         if (/^(end_turn|stop_sequence|max_tokens|refusal)$/.test(a)) {
           this._ev({ t, k: 'stop', l: one(x, 60) });
           this.pend.clear();

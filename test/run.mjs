@@ -1,4 +1,4 @@
-// npm test：造一批假日志，依次跑解析、车轨声、安装脚本、装好后的完整流程、换会话、换放法、七条线、网页、歇着再醒、长跑
+// npm test：造一批假日志，依次跑解析、车轨声、安装脚本、装好后的完整流程、换会话、换放法、看全文、七条线、网页、歇着再醒、长跑
 import fs from 'fs';
 import path from 'path';
 import { spawn, execFileSync } from 'child_process';
@@ -42,6 +42,7 @@ try {
   await run('换放法：名签、立轴、再换回车窗', 'app.mjs', './forms.mjs');
   fresh();
   await run('在立轴上直接答', 'app.mjs', './answer.mjs');
+  await run('立轴上看全文', 'read.mjs');
   await run('七条线', 'lines.mjs');
   await run('等着的人', 'act.mjs');
   await run('云上的字', 'cloud.mjs');

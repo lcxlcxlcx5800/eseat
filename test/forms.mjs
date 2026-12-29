@@ -154,6 +154,56 @@ export default async ({ p, st, fs, path, assert, TMP, HOME, calls, sleep, log, s
   log('长话', r);
   assert(r.over.every((x) => x <= 1) && r.room > 20 && r.box < r.win, '字没有溢出那张纸');
   assert.equal(await p.evaluate(() => document.activeElement === eseat.hang.pen), true, '点开就能写');
+  // 话没摆全：在纸上往下滚，底下的轴接着往下放，四十步一步不少；Esc先卷回去，立轴还挂着
+  const paper = await p.locator('#zhou .shi').boundingBox(),
+    tidy = () =>
+      p.evaluate(() => {
+        const h = eseat.hang,
+          z = h.el.getBoundingClientRect(),
+          j = h.juan.getBoundingClientRect(),
+          li = [...h.wen.querySelectorAll('.li')];
+        return {
+          whole: h.whole,
+          li: li.length,
+          h4: h.wen.querySelector('h4')?.textContent,
+          code: li.at(-1)?.querySelector('code')?.textContent,
+          last: li.length && li.at(-1).getBoundingClientRect().bottom - j.bottom,
+          in: [z.left, innerWidth - z.right, innerHeight - z.bottom],
+          wide: h.wen.scrollWidth - h.wen.clientWidth,
+        };
+      });
+  assert.equal(
+    await p
+      .locator('#zhou .xia')
+      .textContent()
+      .then((t) => t.trim()),
+    '往下还有',
+  );
+  await p.mouse.move(paper.x + 90, paper.y + 60);
+  await p.mouse.wheel(0, 90);
+  await until('往下拉开', () => eseat.hang.whole);
+  await sleep(1200);
+  let w = await tidy();
+  log('全文', w);
+  assert.deepEqual([w.li, w.h4], [40, '迁移说明']);
+  assert.match(w.code, /--step=40 --a-very-long-flag/, '代码原样，一个字不少');
+  assert(w.wide <= 1 && w.in.every((x) => x >= 0), '宽出来的那一截也在窗口里');
+  assert(w.last > 200, '一屏摆不下，得能往下滚');
+  await shot('x_hang_whole');
+  const jb = await p.locator('#zhou .juan').boundingBox();
+  await p.mouse.move(jb.x + jb.width / 2, jb.y + jb.height / 2);
+  await p.mouse.wheel(0, 9e4);
+  await until('滚到底', () => eseat.hang.juan.scrollTop > 500);
+  await sleep(300);
+  assert((await tidy()).last < 1, '滚到底，最后一步看得见');
+  await p.keyboard.press('Escape');
+  await until('先卷回去', () => !eseat.hang.whole);
+  await sleep(800);
+  w = await tidy();
+  assert(
+    !w.li && (await up()) && (await p.evaluate(() => document.activeElement === eseat.hang.pen)),
+    '卷回去，立轴还挂着，还能接着写',
+  );
   // 写一句寄出去
   fs.writeFileSync(
     path.join(TMP, 'orca_list.json'),
