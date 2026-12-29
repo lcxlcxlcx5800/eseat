@@ -179,10 +179,32 @@ export default async ({ p, st, fs, path, assert, TMP, HOME, calls, sleep, log, s
       .then((t) => t.trim()),
     '往下还有',
   );
+  // 拉开、卷回去，一帧一帧看着：纸底和轴之间不露空，写字那一行不动
+  const reel = () =>
+      p.evaluate(() => {
+        const q = (s) => eseat.hang.el.querySelector(s).getBoundingClientRect(),
+          R = (window.reel = { n: 0, gap: 0, row: [] });
+        (function f() {
+          if (window.reel !== R) return;
+          R.n++;
+          R.gap = Math.max(R.gap, q('.cloth').bottom - q('.mo').bottom);
+          R.row.push(q('.zhu').top - q('.line').bottom);
+          requestAnimationFrame(f);
+        })();
+      }),
+    steady = async (what) => {
+      const { n, gap, row } = await p.evaluate(() => window.reel);
+      await p.evaluate(() => (window.reel = null));
+      const sway = Math.max(...row) - Math.min(...row);
+      log(what, { n, gap: +gap.toFixed(1), sway: +sway.toFixed(1) });
+      assert(n > 3 && gap < 1.5 && sway < 3, what + '的时候不露空，写字那一行不动');
+    };
   await p.mouse.move(paper.x + 90, paper.y + 60);
+  await reel();
   await p.mouse.wheel(0, 90);
   await until('往下拉开', () => eseat.hang.whole);
   await sleep(1200);
+  await steady('拉开');
   let w = await tidy();
   log('全文', w);
   assert.deepEqual([w.li, w.h4], [40, '迁移说明']);
@@ -196,9 +218,11 @@ export default async ({ p, st, fs, path, assert, TMP, HOME, calls, sleep, log, s
   await until('滚到底', () => eseat.hang.juan.scrollTop > 500);
   await sleep(300);
   assert((await tidy()).last < 1, '滚到底，最后一步看得见');
+  await reel();
   await p.keyboard.press('Escape');
   await until('先卷回去', () => !eseat.hang.whole);
   await sleep(800);
+  await steady('卷回去');
   w = await tidy();
   assert(
     !w.li && (await up()) && (await p.evaluate(() => document.activeElement === eseat.hang.pen)),

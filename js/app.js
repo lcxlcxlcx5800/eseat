@@ -917,7 +917,12 @@ async function reply(s, k, json) {
   return lost;
 }
 con.quiet = () =>
-  hang.up || card.big || pane.writing || scroll.on || !!pane.down || (pane.on && performance.now() - pane.mv < 3500);
+  hang.up ||
+  card.big ||
+  pane.writing ||
+  scroll.on ||
+  !!pane.down ||
+  (pane.on && performance.now() - pane.mv < (card.over ? 3e4 : 3500)); // 手停在票上，是正看着，别的车先等等
 function hints() {
   const w = set.wrote,
     ask = mode === 'web' ? '按住玻璃，写一句回它' : '点一下，去那边选';

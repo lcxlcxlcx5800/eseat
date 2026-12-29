@@ -1113,10 +1113,16 @@ export default async (E) => {
       },
       held = (say, not = 0) =>
         soon(say, `return book.card.big && !book.card.go && book.card.t.n !== ${not} && book.card.t.title`, 'book', T);
+    // 到站久了的那一趟，手挪开窗就回去看正在问你的；人在窗边翻看的时候，鼠标都在窗上
+    const over = async () => {
+      hand('move', ...(await at(['#glass'])));
+      await sleep(300);
+      await js(`eseat.con.look(${S}); return 1`);
+      await soon('换到这一趟', `return eseat.con.cur === ${S} && !eseat.con.busy`);
+    };
     if ((await form()) !== 'pane') await pick('放在哪儿/车窗');
     await next.tell('back', 900);
-    await js(`eseat.con.look(${S}); return 1`);
-    await soon('换到这一趟', `return eseat.con.cur === ${S} && !eseat.con.busy`);
+    await over();
     if (!(await soon((v) => '票插在窗角：' + v, TUCK, '', T))) return;
     const id = await js(`return eseat.card.t.id`),
       it = () => JSON.parse(fs.readFileSync(`${dir}/${id}.json`, 'utf8'));
@@ -1173,7 +1179,7 @@ export default async (E) => {
     await sleep(600);
     ok(!(await shut()).book, '又合上了');
     ok(it().shot && !it().nip && fs.statSync(`${dir}/${id}.jpg`).size > 9000, `票存好了，画也在：${id}`);
-    await js(`eseat.con.look(${S}); return 1`);
+    await over();
     if (!(await soon('票还插着', TUCK, '', T)))
       log(
         await js(

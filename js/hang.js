@@ -66,9 +66,10 @@ export class Hang {
     this._fleck();
   }
   // 纸上的底子：日本洒金，别的线各有各的。纸多高就画多高，不拉长；收起来就还掉，不占着
-  _fleck(c = this.el.querySelector('.gold')) {
-    const h = (this.fh = this.up ? this.shi.offsetHeight : 0);
-    c.width = h && this.shi.offsetWidth * 2;
+  _fleck(w = this.shi.offsetWidth, h = this.shi.offsetHeight) {
+    const c = this.el.querySelector('.gold');
+    this.fh = h = this.up ? h : 0;
+    c.width = h && w * 2;
     c.height = h && Math.max(400, h * 2);
     if (h) kit().sheet.fleck?.(c.getContext('2d'), c.width, c.height, dice('立轴'));
   }
@@ -177,8 +178,11 @@ export class Hang {
   }
   // 纸要是长了，画心让一让，整幅还是那么高；让到头还不够，纸上那一块自己卷
   _tall() {
-    const { mo, art, shi, juan } = this,
-      all = mo.offsetHeight;
+    const { el, mo, art, shi, juan } = this,
+      y = juan.scrollTop;
+    el.classList.remove('man'); // 量的时候都松开，不然量到的是上一回定下的高矮
+    juan.style.height = '';
+    const all = mo.offsetHeight;
     if (all < 100) return;
     const rest = all - art.offsetHeight - shi.offsetHeight, // 裱的那几道边
       paper = shi.offsetHeight - juan.offsetHeight + juan.scrollHeight,
@@ -188,17 +192,19 @@ export class Hang {
       hua = clamp(most - rest - paper, LEAST, clamp(ART.h + PAPER - paper, ease, ART.h)),
       cut = Math.max(0, rest + hua + paper - most),
       h = rest + hua + paper - cut;
-    if (hua !== this.hh) this.el.style.setProperty('--hua', (this.hh = hua) + 'px');
+    if (hua !== this.hh) el.style.setProperty('--hua', (this.hh = hua) + 'px');
     const up = -this._sky(hua).toFixed(1);
-    if (up !== this.hy) this.el.style.setProperty('--up', (this.hy = up) + 'px');
+    if (up !== this.hy) el.style.setProperty('--up', (this.hy = up) + 'px');
     this.brow = -up / ART.h;
     this._ink();
-    const j = cut > 1 ? juan.scrollHeight - cut + 'px' : '';
-    if (j !== this.jh) juan.style.height = this.jh = j;
+    if (cut > 1) juan.style.height = juan.scrollHeight - cut + 'px';
+    if (juan.scrollTop !== y) juan.scrollTop = y;
     this.pick._seen();
-    if (Math.abs(shi.offsetHeight - this.fh) > 3) this._fleck();
+    // 正拉开、正卷回去：画还没长到位，差的那截由纸撑着，上下都不露空。底子先按最后的大小画好，免得停下来又跳一下
+    if (Math.abs(paper - cut - this.fh) > 3) this._fleck(ART.w + (this.whole ? WIDE : 0), paper - cut);
+    el.classList.toggle('man', el.classList.contains('fang'));
     if (h !== this.th) {
-      this.el.style.setProperty('--H', (this.th = h) + 'px');
+      el.style.setProperty('--H', (this.th = h) + 'px');
       this.grown?.();
     }
   }
@@ -309,7 +315,7 @@ export class Hang {
     this.grown?.(); // 纸宽了，窗口也要宽
     clearTimeout(this.ft);
     this.ft = setTimeout(() => {
-      this.el.classList.remove('fang');
+      this.el.classList.remove('fang', 'man');
       if (!this.whole) this.wen.replaceChildren();
       if (!this.up) return;
       this._tall();
@@ -331,7 +337,7 @@ export class Hang {
   _furl() {
     clearTimeout(this.ft);
     this.whole = false;
-    this.el.classList.remove('quan', 'fang');
+    this.el.classList.remove('quan', 'fang', 'man');
     this.wen.replaceChildren();
   }
   // 卷开、卷起：底下那根轴带着画走

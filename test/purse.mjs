@@ -116,6 +116,8 @@ export default async ({ p, st, c, fs, path, assert, TMP, HOME, sleep, log, shot 
   assert(b.x > g.x && b.x < g.x + g.width * 0.2 && b.y > g.y + g.height * 0.6 && b.y < g.y + g.height - 20, '左下角');
   await p.mouse.move(b.x + b.width / 2, b.y + 14);
   await until('往上抽', () => eseat.card.at === 'up');
+  await sleep(3800);
+  assert.deepEqual(await p.evaluate(() => [eseat.con.quiet(), eseat.card.at]), [true, 'up'], '手停在票上看着，别的车先等等'); // prettier-ignore
   await p.mouse.down();
   await p.mouse.up();
   await until('拿到眼前', () => eseat.card.big && Math.abs(eseat.card.q.k.v) < 0.01 && eseat.card.cv[1].width > 0);
@@ -128,6 +130,8 @@ export default async ({ p, st, c, fs, path, assert, TMP, HOME, sleep, log, shot 
   await until('插回去', () => /^(tuck|up)$/.test(eseat.card.at));
   await p.mouse.move(g.x + g.width / 2, g.y + 40);
   await until('落稳', () => eseat.card.at === 'tuck');
+  await sleep(3800);
+  assert.equal(await p.evaluate(() => eseat.con.quiet()), false, '手停在别处，该换就换');
 
   // 重开：还是那一张，不另开
   const v = await p.evaluate(() => performance.timeOrigin);
