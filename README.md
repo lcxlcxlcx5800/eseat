@@ -406,7 +406,7 @@ curl -fsSL https://raw.githubusercontent.com/lcxlcxlcx5800/eseat/main/install.sh
 | `js/lines/` | 另外六条线：各自的天、山、水、隧道、车站，沿途怎么摆；`screen.js`是挑线路的屏风，`year.js`、`sights.js`是网页上能点的四季和十景 |
 | `js/kits/` | 各条线的行头：名签、立轴、帘子、坠子、印章、说的话 |
 | `js/act.js`、`js/acts/` | 站台上等着的人：身子、头、胳膊、腿一片一片，绕着关节转，像纸偶。一条线一出戏，瑞士有两出 |
-| `js/tones.js`、`js/audio.js` | 车厢声和到站旋律，每条线一样乐器 |
+| `js/cars.js`、`js/tones.js`、`js/audio.js` | 车轨声和到站旋律。钢轨多长、车多长、轮子隔多远，每条线照自己的算，过缝的节奏就不一样；旋律一条线一样乐器 |
 | `js/cloud.js`、`js/type.js` | 云和云上的题字：怎么伸进来、怎么聚成字、怎么散、怎么寄走；全部的字用哪一套 |
 | `js/pane.js`、`js/glass.js` | 窗上的全部手势，和玻璃上的雨珠、隧道里的倒影 |
 | `js/halo.js` | 窗里漏到桌面上的那圈光 |

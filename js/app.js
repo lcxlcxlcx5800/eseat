@@ -562,7 +562,7 @@ function frame(t) {
   }
 }
 
-// ── 声音 ──（车厢声只有凑近了才听得清）
+// ── 声音 ──（车轨声只有凑近了才听得清）
 const soundOn = () => (set.sound === null ? mode !== 'web' : set.sound);
 async function sound(on) {
   put('sound', on);
@@ -586,13 +586,21 @@ setInterval(() => {
     off = !s || !awake() || dnd() || scroll.on;
   cabin.muted = !soundOn() || dnd();
   cabin.near = mode === 'web' ? 0.8 : hover || pane.writing ? 1 : 0;
-  // 三分钟没人凑近听，声音那一套就整个收掉：几段底噪和混响占着十来兆，还一直在算。再凑近再搭起来
+  // 没人凑近听，过几秒就停下不算；三分钟还没人来，声音那一套整个收掉，几段底噪和混响占着好几兆。再凑近再搭起来
   if (cabin.near && !cabin.muted) hushAt = 0;
-  else if (Date.now() - (hushAt ||= Date.now()) > 180e3) {
-    hushAt = 0;
-    return cabin.quit();
+  else {
+    const t = Date.now() - (hushAt ||= Date.now());
+    if (t > 180e3) {
+      hushAt = 0;
+      return cabin.quit();
+    }
+    if (t > 6e3) return cabin.rest();
   }
-  cabin.update(off ? { v: 0 } : { v: s.v, tunnel: s.inTunnel, rain: s.rain, roof: 0, acc: clamp((s.v - vp) * 4) });
+  cabin.update(
+    off
+      ? { v: 0 }
+      : { v: s.v, tunnel: s.inTunnel, rain: s.rain, acc: clamp((s.v - vp) * 4), snow: s.winter ? s.cover : 0 },
+  );
   vp = s ? s.v : 0;
 }, 100);
 async function ring(name, ask) {
@@ -1562,7 +1570,7 @@ const LIST = {
       : [],
   sounds: () => [
     flag('声音', 'sound', soundOn()),
-    flag('凑近听车厢声', 'noise'),
+    flag('凑近听车轨声', 'noise'),
     flag('到站旋律', 'bells'),
     flag('报出会话名', 'voice'),
     flag('收起时发通知', 'note'),

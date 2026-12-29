@@ -1,6 +1,7 @@
 // 声音：全部现场合成，没有音频文件。
-// 车厢底噪跟着速度走；停车时噪声退去，那一下安静本身就是提醒。每个项目有自己的到站旋律。
+// 车轨声跟着速度走，每条线坐的车、走的轨不一样；停车时退下去，那一下安静本身就是提醒。每个项目有自己的到站旋律。
 import { TONES } from './tones.js';
+import { CARS, beats, mood, noise, loop, osc, gain, pass, pan, turn } from './cars.js';
 const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
 export const hash = (s) => {
   let h = 2166136261;
@@ -17,32 +18,6 @@ const prng = (s) => () => {
   return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
 };
 
-function noiseBuf(c, sec, brown) {
-  const n = Math.floor(c.sampleRate * sec),
-    b = c.createBuffer(2, n, c.sampleRate),
-    X = Math.floor(c.sampleRate * 0.5);
-  for (let ch = 0; ch < 2; ch++) {
-    const d = b.getChannelData(ch),
-      r = prng(11 + ch * 97);
-    let l = 0,
-      m = 0;
-    for (let i = 0; i < n; i++) {
-      const w = r() * 2 - 1;
-      if (brown) {
-        l = (l + 0.02 * w) / 1.02;
-        d[i] = l * 3.4;
-      } else {
-        m = 0.97 * m + 0.03 * w;
-        d[i] = (w * 0.35 + m * 2.2) * 0.5;
-      }
-    }
-    for (let i = 0; i < X; i++) {
-      const k = i / X;
-      d[i] = d[i] * Math.sqrt(k) + d[n - X + i] * Math.sqrt(1 - k);
-    }
-  }
-  return [b, sec - 0.5];
-}
 function reverb(c, sec, damp) {
   const n = Math.floor(c.sampleRate * sec),
     b = c.createBuffer(2, n, c.sampleRate);
@@ -175,11 +150,19 @@ export class Cabin {
     this.noise = true;
     this.near = 1;
     this.muted = false;
-    this.next = 0;
-    this.lvl = 0;
+    this.line = 'fuji';
   }
   get ready() {
     return !!this.c && this.c.state === 'running';
+  }
+  // 走哪条线：旋律换乐器，车也换一趟坐
+  get tone() {
+    return this.line;
+  }
+  set tone(id) {
+    if (id === this.line) return;
+    this.line = id;
+    if (this.c) this._board(this.c);
   }
   async start() {
     if (!this.c) {
@@ -196,157 +179,200 @@ export class Cabin {
     return this.ready;
   }
   _build(c) {
-    const g = (v = 0) => {
-        const x = c.createGain();
-        x.gain.value = v;
-        return x;
-      },
-      bq = (t, f, q = 0.7, gain) => {
-        const x = c.createBiquadFilter();
-        x.type = t;
-        x.frequency.value = f;
-        x.Q.value = q;
-        if (gain) x.gain.value = gain;
-        return x;
-      };
-    this.master = g(0);
     const lim = c.createDynamicsCompressor();
     lim.threshold.value = -9;
     lim.ratio.value = 8;
     lim.attack.value = 0.004;
     lim.release.value = 0.18;
+    this.master = gain(c);
     this.master.connect(lim).connect(c.destination);
-    this.bus = g(1);
+    this.bus = gain(c, 1);
     this.bus.connect(this.master);
     this.wet = c.createConvolver();
     this.wet.buffer = reverb(c, 2.4, 0.25);
     this.wet.connect(this.master);
     this.tw = c.createConvolver();
     this.tw.buffer = reverb(c, 1.1, 0.12);
-    this.twg = g(0);
+    this.twg = gain(c);
     this.tw.connect(this.twg).connect(this.master);
-    this.amb = g(1);
-    this.amb.connect(this.bus);
-    this.amb.connect(this.tw);
-    const loop = ([b, L], out, rate = 1) => {
-        const s = c.createBufferSource();
-        s.buffer = b;
-        s.loop = true;
-        s.loopStart = 0;
-        s.loopEnd = L;
-        s.playbackRate.value = rate;
-        s.connect(out);
-        s.start();
-        return s;
-      },
-      br = noiseBuf(c, 9, true),
-      wh = noiseBuf(c, 7, false);
-    this.rf = bq('lowpass', 210, 0.6);
-    this.rg = g();
-    loop(br, this.rf);
-    this.rf.connect(this.rg).connect(this.amb); // 轮轨滚动
-    this.hf = bq('bandpass', 95, 1.1);
-    this.hg = g();
-    loop(br, this.hf, 0.83);
-    this.hf.connect(this.hg).connect(this.amb); // 车体低鸣
-    this.wf = bq('bandpass', 820, 0.55);
-    this.wg = g();
-    loop(wh, this.wf);
-    this.wf.connect(this.wg).connect(this.amb); // 风
-    const lf = c.createOscillator(),
-      lg = g(0.18);
-    lf.frequency.value = 0.11;
-    this.wm = g(1);
-    lf.connect(lg).connect(this.wm.gain);
-    lf.start();
-    this.wg.disconnect();
-    this.wg.connect(this.wm).connect(this.amb);
-    this.nf = bq('highpass', 2600, 0.5);
-    const nl = bq('lowpass', 9000, 0.5);
-    this.ng = g();
-    loop(wh, this.nf, 1.1);
-    this.nf.connect(nl).connect(this.ng).connect(this.amb); // 雨
-    this.m1 = c.createOscillator();
-    this.m2 = c.createOscillator();
-    this.mg = g();
-    this.m1.type = 'triangle';
-    this.m2.type = 'sine';
-    this.m1.frequency.value = 60;
-    this.m2.frequency.value = 180;
-    const m2g = g(0.22);
-    this.m1.connect(this.mg);
-    this.m2.connect(m2g).connect(this.mg);
-    this.mg.connect(this.amb);
-    this.m1.start();
-    this.m2.start(); // 电机
-    this.br = bq('peaking', 340, 1.4, 1);
+    this.amb = gain(c, 1);
+    this.amb.connect(this.bus); // 隧道里的回声要用才接上，不然它一直在白算
+    this.bore = 0;
+    this.brown = noise(c, 9, true);
+    this.white = noise(c, 7, false);
+    this.src = [];
+    const nf = pass(c, 'highpass', 2600, 0.5);
+    this.ng = gain(c);
+    loop(this, this.white, nf, 1.1);
+    nf.connect(pass(c, 'lowpass', 9000, 0.5))
+      .connect(this.ng)
+      .connect(this.amb); // 雨
+    this._board(c);
     this.master.gain.setTargetAtTime(this.vol, c.currentTime, 0.4);
+  }
+  // 坐上这条线的车；正坐着别的，那边慢慢退掉
+  _board(c) {
+    const t = c.currentTime,
+      old = this.k,
+      car = CARS[this.line] || CARS.fuji,
+      { roll, body, air, more, rail } = car,
+      K = (this.k = { car, src: [], x: 0, to: 0, t, beats: rail ? beats(rail) : [] }),
+      o = { c, src: K.src, brown: this.brown, white: this.white };
+    if (old) {
+      for (const s of old.src) s.stop(t + 1.6);
+      old.amb.gain.setTargetAtTime(0, t, 0.25);
+      setTimeout(() => old.amb.disconnect(), 2500);
+    }
+    K.amb = o.amb = gain(c, old ? 0 : 1);
+    if (old) K.amb.gain.setTargetAtTime(1, t + 0.3, 0.5);
+    K.amb.connect(this.amb);
+    const lay = (b, f, g, rate) => {
+      loop(o, b, f, rate);
+      f.connect(g).connect(K.amb);
+    };
+    lay(this.brown, (K.rf = pass(c, 'lowpass', roll[2], 0.6)), (K.rg = gain(c))); // 轮轨滚动
+    lay(this.brown, pass(c, 'bandpass', body[0], 1.1), (K.hg = gain(c)), 0.83); // 车体低鸣
+    K.wm = gain(c, 1);
+    K.wm.connect(K.amb);
+    osc(o, 'sine', 0.11).connect(gain(c, 0.18)).connect(K.wm.gain);
+    K.wf = pass(c, 'bandpass', air[1], 0.55);
+    K.wg = gain(c);
+    loop(o, this.white, K.wf);
+    K.wf.connect(K.wg).connect(K.wm); // 风
+    K.mg = gain(c);
+    K.mg.connect(K.amb);
+    K.m1 = osc(o, 'triangle', 60);
+    K.m2 = osc(o, 'sine', 180);
+    K.m1.connect(K.mg);
+    K.m2.connect(gain(c, 0.22)).connect(K.mg); // 电机
+    o.thump = (...a) => this._thump(...a);
+    // 前头的、后头的、左边那根轨、右边那根轨，各有各的位置
+    const at = new Map([[0, K.amb]]);
+    K.side = (x) => {
+      if (!at.has(x)) {
+        const p = pan(c, x);
+        p.connect(K.amb);
+        at.set(x, p);
+      }
+      return at.get(x);
+    };
+    K.more = more?.(o);
+  }
+  // 没人凑近听，先停下不算；再凑近，start()接着来
+  rest() {
+    if (this.ready) this.c.suspend().catch(() => {});
   }
   // 好一阵没人听：整个收掉，用的时候再搭
   quit() {
     const c = this.c;
     if (!c) return;
-    this.c = null;
-    this.next = 0;
-    for (const k of 'master bus wet tw twg amb rf rg hf hg wf wg wm nf ng m1 m2 mg br pb'.split(' ')) this[k] = null;
+    this.c = this.k = null;
+    for (const k of 'master bus wet tw twg amb brown white src ng'.split(' ')) this[k] = null;
     c.close().catch(() => {});
   }
-  // 每帧喂一次窗外状态
+  // 每帧喂一次窗外状态。snow：雪积了多厚，雪地吃声音
   update(o) {
     if (!this.ready) return;
     const c = this.c,
+      K = this.k,
+      { trim, roll, body, air, whirr, rail } = K.car,
       t = c.currentTime,
       k = clamp(o.v / 32),
       on = this.noise && !this.muted ? 1 : 0,
       T = o.tunnel ? 1 : 0,
-      set = (p, v, s = 0.35) => p.setTargetAtTime(v, t, s);
+      soft = 1 - (T ? 0 : 0.12 * (o.snow || 0)),
+      set = (p, v, s = 0.35) => turn(p, v, t, s);
     set(this.master.gain, this.muted ? 0 : this.vol, 0.25);
     set(this.amb.gain, this.near, this.near > 0.5 ? 0.5 : 1.1);
-    set(this.rg.gain, on * Math.pow(k, 1.1) * (0.62 + 0.5 * T));
-    set(this.rf.frequency, 150 + 190 * k + 170 * T);
-    set(this.hg.gain, on * k * 0.85);
-    set(this.wg.gain, on * k * k * (0.052 + 0.05 * T));
-    set(this.wf.frequency, 520 + 620 * k + 260 * T);
-    set(this.ng.gain, on * (o.rain || 0) * (T || o.roof ? 0.012 : 0.06));
-    set(this.twg.gain, T * 0.3 + (o.roof ? 0.1 : 0), 0.5);
-    const mk = clamp(o.v / 30);
-    set(this.m1.frequency, 34 + 92 * mk, 0.2);
-    set(this.m2.frequency, 118 + 330 * mk, 0.2);
-    set(this.mg.gain, on * (o.v > 0.3 ? 0.016 + 0.018 * clamp(o.acc || 0) : 0), 0.3);
-    if (on && o.v > 2) {
-      if (this.next < t) this.next = t + 0.05;
-      while (this.next < t + 0.35) {
-        const gap = 25 / o.v;
-        this._thump(this.next, 0.055 * Math.sqrt(k) * (o.bridge ? 2.1 : 1), o.bridge);
-        this._thump(this.next + Math.min(0.16, 2.5 / o.v), 0.042 * Math.sqrt(k) * (o.bridge ? 2.1 : 1), o.bridge);
-        this.next += gap * (0.985 + Math.random() * 0.03);
-      }
+    const g = on * trim;
+    set(K.rg.gain, g * Math.pow(k, roll[1]) * (roll[0] + 0.5 * T));
+    set(K.rf.frequency, (roll[2] + roll[3] * k) * soft + 170 * T);
+    set(K.hg.gain, g * k * body[1]);
+    set(K.wg.gain, g * (Math.pow(k, air[3] || 2) * air[0] * soft + k * k * 0.05 * T));
+    set(K.wf.frequency, air[1] + air[2] * k + 260 * T);
+    set(this.ng.gain, on * (o.rain || 0) * (T ? 0.012 : 0.06));
+    if (T && !this.bore) this.amb.connect(this.tw);
+    if (T) this.bore = t + 4;
+    else if (this.bore && t > this.bore) {
+      this.amb.disconnect(this.tw);
+      this.bore = 0;
     }
+    set(this.twg.gain, T * 0.3, 0.5);
+    const mk = clamp(o.v / 30);
+    set(K.m1.frequency, 34 + 92 * mk, 0.2);
+    set(K.m2.frequency, 118 + 330 * mk, 0.2);
+    set(K.mg.gain, g * (o.v > 0.3 ? whirr * (1 + 1.1 * clamp(o.acc || 0)) : 0), 0.3);
+    const near = on && this.near > 0.02;
+    K.more?.(t, near ? k : 0, o.v);
+    // 走到哪儿了（米）。往前看三分之一秒，这一段里哪根轴要过哪道缝，先排好
+    K.x += o.v * (t - K.t);
+    K.t = t;
+    if (!near || !rail || o.v < 2) return;
+    const { gap, rough } = rail,
+      from = Math.max(K.to, K.x + o.v * 0.03),
+      to = K.x + o.v * 0.35,
+      loud = trim * Math.pow(k, 0.75) * soft;
+    for (const [x, a, p, far] of K.beats)
+      for (let n = Math.ceil((from - x) / gap); n * gap + x < to; n++) {
+        const m = mood(n), // 这一道缝松不松、量得准不准
+          at = n * gap + x + (m - 0.5) * 0.03 * gap;
+        this._joint(
+          Math.max(t, t + (at - K.x) / o.v),
+          loud * a * (1 - rough * m) * (0.94 + 0.12 * Math.random()),
+          rail,
+          p,
+          far,
+        );
+      }
+    K.to = Math.max(from, to);
   }
-  _thump(t, g, metal) {
+  // 车轮过一道缝：底下沉的一声咚，车厢地板嗒一下，再带一点铁皮的脆响。远处的隔着车厢传过来，脆响钝了，轻了
+  _joint(t, g, { thud, tok, clack }, x, far) {
+    const c = this.c,
+      out = this.k.side(x);
+    this._thump(t, g * thud[3], thud[0], thud[1], thud[2], out);
+    this._thump(t, g * tok[3] * (far ? 0.8 : 1), tok[0], tok[1], tok[2], out);
+    const f = clack[0] * (far ? 0.62 : 1) * (0.9 + 0.2 * Math.random()),
+      L = clack[1] * (far ? 1.4 : 1),
+      a = clack[2] * (far ? 0.5 : 1),
+      n = c.createBufferSource(),
+      b = pass(c, 'bandpass', f, 1.1),
+      v = c.createGain();
+    n.buffer = this.white;
+    v.gain.setValueAtTime(0, t);
+    v.gain.linearRampToValueAtTime(g * a, t + 0.003);
+    v.gain.exponentialRampToValueAtTime(g * a * 0.001, t + L);
+    n.connect(b).connect(v).connect(out);
+    n.start(t, Math.random() * 6, L + 0.01);
+  }
+  // 闷闷的一声：从多高落到多低，响多久
+  _thump(t, g, f0 = 96, f1 = 44, long = 0.11, out = this.k.amb) {
     const c = this.c,
       s = c.createOscillator(),
       v = c.createGain();
-    s.frequency.setValueAtTime(metal ? 150 : 96, t);
-    s.frequency.exponentialRampToValueAtTime(metal ? 78 : 44, t + 0.07);
+    s.frequency.setValueAtTime(f0, t);
+    s.frequency.exponentialRampToValueAtTime(f1, t + 0.07);
     v.gain.setValueAtTime(0, t);
-    v.gain.linearRampToValueAtTime(g * 2.4, t + 0.006);
-    v.gain.exponentialRampToValueAtTime(0.0001, t + (metal ? 0.22 : 0.11));
-    s.connect(v).connect(this.amb);
+    v.gain.linearRampToValueAtTime(g, t + 0.006);
+    v.gain.exponentialRampToValueAtTime(0.0001, t + long);
+    s.connect(v).connect(out);
     s.start(t);
-    s.stop(t + 0.3);
+    s.stop(t + long + 0.05);
+  }
+  // 从那段白噪里取几秒，头尾渐起渐收
+  _gust(sec) {
+    const s = this.c.createBufferSource();
+    s.buffer = this.white;
+    s.start(this.c.currentTime, Math.random() * (6.4 - sec), sec);
+    return s;
   }
   pass() {
     if (!this.ready || this.muted || !this.noise) return;
     const c = this.c,
       t = c.currentTime,
-      s = c.createBufferSource(),
-      f = c.createBiquadFilter(),
+      f = pass(c, 'bandpass', 1500, 0.5),
       v = c.createGain(),
       p = c.createStereoPanner();
-    s.buffer = this.pb || (this.pb = noiseBuf(c, 4, false)[0]);
-    f.type = 'bandpass';
-    f.Q.value = 0.5;
     f.frequency.setValueAtTime(1500, t);
     f.frequency.exponentialRampToValueAtTime(420, t + 2.4);
     v.gain.setValueAtTime(0, t);
@@ -355,28 +381,21 @@ export class Cabin {
     v.gain.exponentialRampToValueAtTime(0.001, t + 2.7);
     p.pan.setValueAtTime(-0.7, t);
     p.pan.linearRampToValueAtTime(0.7, t + 2.2);
-    s.connect(f).connect(v).connect(p).connect(this.bus);
-    s.start(t);
-    s.stop(t + 3);
-    this._thump(t + 0.02, 0.34);
+    this._gust(3).connect(f).connect(v).connect(p).connect(this.bus);
+    this._thump(t + 0.02, 0.8);
   }
   air() {
     if (!this.ready || this.muted) return;
     const c = this.c,
       t = c.currentTime,
-      s = c.createBufferSource(),
-      f = c.createBiquadFilter(),
+      f = pass(c, 'highpass', 1800, 0.7),
       v = c.createGain();
-    s.buffer = this.pb || (this.pb = noiseBuf(c, 4, false)[0]);
-    f.type = 'highpass';
     f.frequency.setValueAtTime(1800, t);
     f.frequency.linearRampToValueAtTime(5200, t + 0.55);
     v.gain.setValueAtTime(0, t);
     v.gain.linearRampToValueAtTime(0.1, t + 0.03);
     v.gain.exponentialRampToValueAtTime(0.0005, t + 0.62);
-    s.connect(f).connect(v).connect(this.bus);
-    s.start(t);
-    s.stop(t + 0.8);
+    this._gust(0.8).connect(f).connect(v).connect(this.bus);
   }
   chime(name, ask) {
     if (!this.ready || this.muted) return false;
