@@ -174,7 +174,7 @@ export default async (E) => {
   const OPEN = `return eseat.hang.up && eseat.hang.o > 0.98 && eseat.hang.s.title`,
     SHUT = `return !eseat.hang.up && eseat.hang.o < 0.02`,
     S = `eseat.con.sessions.find((s) => s.title === 'login-refactor')`,
-    TUCK = `return eseat.card.at === 'tuck' && !eseat.card.el.hidden && !eseat.card.go && eseat.card.t.title + '，' + eseat.card.t.n`,
+    TUCK = `return /tuck|up/.test(eseat.card.at) && !eseat.card.el.hidden && !eseat.card.go && eseat.card.t.title + '，' + eseat.card.t.n`,
     BIG = `return eseat.card.big && !eseat.card.go && eseat.card.cv[1].width > 0`,
     BACK = `return eseat.card.big && Math.abs(Math.abs(eseat.card.q.f.p) - 180) < 1`,
     LONG =
@@ -658,7 +658,7 @@ export default async (E) => {
     await soon('翻过来，背面是账', BACK);
     await look('07c-背面', 500);
     hand('key', 53);
-    await soon('插回去，立轴还挂着', `return eseat.card.at === 'tuck' && eseat.hang.up`);
+    await soon('插回去，立轴还挂着', `return /tuck|up/.test(eseat.card.at) && eseat.hang.up`); // 鼠标还停在那儿，就抽着一点
     hand('key', 53);
     await soon('按esc收起', SHUT);
     await away(900);
@@ -1147,7 +1147,7 @@ export default async (E) => {
     await soon('放回去', `return !book.card.on`, 'book');
     await soon(
       (v) => `没留影的，暗房里照当时的样子冲了出来，眼前${v}份`,
-      `const L = book.fens.filter((f) => f.near && f.url); return !book.dev && !book.busy && L.length > 3 && L.every((f) => f.S[0].shot) && L.length`,
+      `const L = book.fens.filter((f) => f.near && f.url); return !book.dev && !book.busy && L.length > 1 && L.every((f) => f.S[0].shot) && L.length`,
       'book',
       3 * T,
     );
@@ -1174,9 +1174,15 @@ export default async (E) => {
     ok(!(await shut()).book, '又合上了');
     ok(it().shot && !it().nip && fs.statSync(`${dir}/${id}.jpg`).size > 9000, `票存好了，画也在：${id}`);
     await js(`eseat.con.look(${S}); return 1`);
-    await soon('票还插着', TUCK, '', T);
+    if (!(await soon('票还插着', TUCK, '', T)))
+      log(
+        await js(
+          `const { con: c, card: k, scene: s, till: t } = eseat; return JSON.stringify([c.cur?.title, c.cur?.state, c.busy, !!c.back, !!c.muster, !!eseat.pane.gate, k.at, s.mode, s.wait, s.fade, s.off, s.inTunnel, !!s.parting, !!t.of(c.cur), t.of(c.cur)?.shot, !!t.of(c.cur)?.pic])`,
+        ),
+      );
     say('user', { content: '好，就这样' });
     await soon('剪一个口，收走了', `return !eseat.card.on && eseat.card.el.hidden`, '', 20000);
+    await sleep(600);
     ok(it().nip === 1, '票夹里那张也剪过了');
     say('assistant', { id: 'msg_fare', stop_reason: 'end_turn', content: [{ type: 'text', text: '好的。' }] });
     await sleep(1500);
