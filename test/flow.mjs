@@ -376,8 +376,8 @@ export default async ({ p, st, fs, path, assert, TMP, HOME, calls, sleep, log, s
     msg: eseat.pane.msg?.lines,
   }));
   log('重启后', s);
-  assert.equal(s.rolls, 71);
-  assert(s.read < 71, '旧日志不再重读');
+  assert.equal(s.rolls, 72);
+  assert(s.read < 72, '旧日志不再重读');
   assert(!s.gate);
   assert(!s.msg);
   log('流程全部通过');
