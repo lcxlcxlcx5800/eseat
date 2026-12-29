@@ -21,6 +21,11 @@ const CSS = `
 .piao .ye i { position: absolute; inset: 0; opacity: var(--lo, 0); -webkit-mask: var(--m) 0 0 / 100% 100%; mask: var(--m) 0 0 / 100% 100%;
   background: linear-gradient(104deg, transparent 36%, rgba(255, 250, 232, .05) 43%, rgba(255, 250, 232, .24) 48.4%, rgba(255, 250, 232, .07) 52%, transparent 58%) var(--lx, 50%) 0 / 280% 100%; }
 .piao .bei i { transform: scaleX(-1); }
+/* 插稳了就平铺在底下那层上，不单独占图层：不然连同压在它上面的东西，都要各备一张整扇窗那么大的面 */
+.piao.luo .yi { will-change: auto; }
+.piao.luo .ye { transform-style: flat; }
+.piao.luo .ye > b { -webkit-backface-visibility: visible; backface-visibility: visible; }
+.piao.luo :is(.bei, .ye i) { display: none; }
 .piao .xie { position: absolute; left: 0; top: 0; width: 26px; height: 26px; margin: -13px; opacity: 0; }
 .piao .lan { position: absolute; left: 0; top: 0; margin: 0; padding: 0 17px 1px; display: flex; gap: 21px; translate: -50% 0; white-space: nowrap; border-radius: 20px;
   background: rgba(7, 10, 20, .7); box-shadow: 0 0 0 .5px rgba(243, 220, 164, .3); font: 400 13.5px/24px var(--zi, serif); letter-spacing: .1em;
@@ -375,7 +380,7 @@ export class Card {
     this.done = false;
     this.over = false;
     this.el.hidden = true;
-    this.el.classList.remove('big', 'fore', 'jian');
+    this.el.classList.remove('big', 'fore', 'jian', 'luo');
     this._free();
     this.xiao.width = this.xiao.height = 0;
     this.el.style.removeProperty('--m');
@@ -387,13 +392,19 @@ export class Card {
   _run() {
     if (this.go) return;
     this.go = true;
+    this.el.classList.remove('luo');
     let was = T();
     const f = () => {
       const now = T(),
         dt = Math.min(0.034, (now - was) / 1000);
       was = now;
-      if (this._step(dt)) requestAnimationFrame(f);
-      else this.go = false;
+      if (this._step(dt)) return requestAnimationFrame(f);
+      this.go = false;
+      if (this.big || this.el.hidden) return;
+      const { x, y, r, k } = this.q;
+      this.el.classList.add('luo');
+      this.yi.style.transform = `translate(${x.p.toFixed(2)}px,${y.p.toFixed(2)}px) rotate(${r.p.toFixed(3)}deg) scale(${k.p.toFixed(4)})`;
+      this.ye.style.transform = 'none';
     };
     f();
   }
