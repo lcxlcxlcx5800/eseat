@@ -94,6 +94,8 @@ export function classify(name, raw) {
   }
   return { k: 'other', label: n };
 }
+const TEST =
+  /(?:^|[\s;&|(])(?:(?:npm|pnpm|yarn|bun|deno|cargo|go|swift|make|just|rake|mix|dotnet|zig|flutter|dart|mvn|(?:\.\/)?gradlew?)\s+(?:run\s+)?(?:\S+:)?tests?\b|(?:npx\s+|python3?\s+-m\s+|uv\s+run\s+|poetry\s+run\s+)?(?:pytest|jest|vitest|rspec|phpunit|mocha|ctest|tox|unittest)\b|node\s+--test\b|playwright\s+test\b)/;
 function bash(c, d) {
   c = String(c || '');
   const s = one(c.replace(/^\s*(cd\s+\S+\s*(&&|;)\s*)+/, '').replace(/^(env\s+)?([A-Z_]+=\S+\s+)+/, ''), 34);
@@ -102,6 +104,10 @@ function bash(c, d) {
     label: one(d, 26) || s || '命令',
     cmd: s,
     commit: /\bgit\s+(-\S+\s+)*(commit|push|merge)\b/.test(c),
+    ci:
+      /\bgit\s+(-\S+\s+)*commit\b/.test(c) &&
+      (/\s-(?:-message[= ]|\w*m)\s*(?:"([^"$`]+)|'([^']+))/.exec(c) || ['', '']).slice(1).join(''), // 真提交了一笔，和它自己写的说明；没提交是false
+    exam: TEST.test(c), // 真跑了测试，不是只提到这个字
     test: /\b(test|pytest|jest|vitest|cargo test|go test|tsc|lint|build)\b/.test(c),
   };
 }
@@ -154,6 +160,7 @@ export class Session {
     this.turns = [];
     this.cur = null;
     this.pend = new Map();
+    this.due = new Map(); // 那一步改了几行、提交了什么：等它做成了才算
     this.state = 'idle';
     this.since = 0;
     this.last = 0;
@@ -176,6 +183,7 @@ export class Session {
     this.tl = [];
     this.turns = [];
     this.pend.clear();
+    this.due.clear();
   }
   // 头一回开动是什么时候
   get born() {
@@ -223,6 +231,9 @@ export class Session {
       commits: 0,
       steps: 0,
       files: new Set(),
+      diff: new Map(), // 文件 → [加了几行, 删了几行, 是不是新写的]
+      log: [], // 提交：[号, 说明]
+      exam: [0, 0, true], // 测试：过了几回，没过几回，末了那回过没过
       done: false,
     };
     this.turns.push(this.cur);
@@ -424,10 +435,21 @@ export class Session {
         this._free();
         return this._go(t);
       }
+      // 这一步改了几行（L），提交了哪一笔（V）
+      case 'L':
+      case 'V': {
+        if (!T) return null;
+        const q = this.due.get(c) || this.due.set(c, []).get(c),
+          [x, y, z] = b.split(',');
+        q.push(op === 'L' ? [J(a), +x || 0, +y || 0, z === 'n'] : [a, one(J(b), 90)]);
+        return null;
+      }
       case 'R': {
         const mine = this._mine(b, t);
         if (mine) this._free();
         const p = this.pend.get(b);
+        if (T) this._tally(T, p, this.due.get(b), a !== 'e');
+        this.due.delete(b);
         this.pend.delete(b);
         if (T) T.t1 = t;
         if (this.now && p && this.now.t === p.t) this.now = null;
@@ -494,6 +516,61 @@ export class Session {
     }
     return null;
   }
+  // 一步做完了，记账。没做成的，改的、提交的都不算
+  _tally(T, p, due = [], ok) {
+    if (p?.exam) {
+      T.exam[ok ? 0 : 1]++;
+      T.exam[2] = ok;
+    }
+    if (!ok) return;
+    if (p?.k === 'edit' && !due.length) due = [['', 0, 0, false]]; // 改成了，只是不知道几行
+    for (const [x, ...y] of due) {
+      if (y.length < 3) {
+        if (typeof p?.ci === 'string' && !T.log.some(([h]) => h === x)) T.log.push([x, y[0]]); // 读到一篇写着这种字的文件，不算
+        continue;
+      }
+      const k = x || p?.path || p?.label,
+        d = T.diff.get(k) || [0, 0, false];
+      if (k) T.diff.set(k, [d[0] + y[0], d[1] + y[1], d[2] || y[2]]);
+    }
+    if (p?.ci && !due.some((q) => q.length < 3)) T.log.push(['', one(p.ci, 90)]); // 让git别吭声的，只有它自己写的那句
+  }
+  // 这一程的车票：最后一回从你开口，到它停下
+  fare() {
+    const T = this.turns[this.turns.length - 1];
+    if (!T?.done || !T.t0) return null;
+    const F = [...T.diff] // 想改没改成的，不在里头
+        .map(([f, d]) => [f, ...d])
+        .sort((a, b) => b[1] + b[2] - a[1] - a[2])
+        .map(([f, a, d, n]) => [base(f), a, d, n ? 1 : 0]),
+      L = this.tl.filter((e) => e.t >= T.t0 && /^(edit|bash|commit|err|web|agent)$/.test(e.k)),
+      step = Math.max(1, L.length / 60);
+    return {
+      id: `${this.sid}-${Math.round(T.t0 / 1000).toString(36)}`,
+      sid: this.sid,
+      kind: this.kind,
+      cwd: this.cwd,
+      project: this.project,
+      title: this.title,
+      leg: this.turns.length + (this.base?.turns || 0),
+      t0: T.t0,
+      t1: Math.max(T.t1, T.t0),
+      files: F.slice(0, 8),
+      more: Math.max(0, F.length - 8),
+      commits: T.log.slice(-6),
+      tests: T.exam[0] + T.exam[1] ? [...T.exam] : null,
+      cmds: T.cmds,
+      errs: T.errs,
+      webs: T.webs,
+      agents: T.agents,
+      reads: T.reads,
+      steps: T.steps,
+      left: +this.left.toFixed(2),
+      prompt: T.prompt,
+      final: T.final,
+      tl: L.filter((_, i) => i % step < 1).map((e) => [Math.round((e.t - T.t0) / 1000), e.k]),
+    };
+  }
   // 长时间没动静：不再当成在跑
   settle(now) {
     if (this.sub) {
@@ -534,7 +611,10 @@ export class Session {
   }
   // 装箱寄给另一扇窗，那边照着画
   pack() {
-    const o = { tl: this.tl.slice(-70), turns: this.turns.slice(-1).map((t) => ({ ...t, files: [...t.files] })) };
+    const o = {
+      tl: this.tl.slice(-70),
+      turns: this.turns.slice(-1).map((t) => ({ ...t, files: [...t.files], diff: null, log: null })),
+    };
     for (const k of 'id kind path sid cwd entry model name state since last used err bg'.split(' ')) o[k] = this[k];
     if (this.now) o.now = { ...this.now, qs: undefined, input: undefined }; // 选项和原样只在这一扇里用
     o.ai = this.ai || this.title;
@@ -660,7 +740,7 @@ export class Reader {
       const s = this.byId.get(a[1]);
       if (!s) return;
       // 补历史的时候，读完就收成存根的不必抄；眼下在跑的，和最近还动过的，要留着
-      const w = (this.live || s.keep) && /^[MNGPTAX]$/.test(a[2]) ? own : (x) => x,
+      const w = (this.live || s.keep) && /^[MNGPTAXLV]$/.test(a[2]) ? own : (x) => x,
         ev = s.apply(a[2], +a[3], w(a[4] || ''), w(a[5] || ''), w(a[6] || ''));
       if (s.freed) {
         this.cb.free && this.cb.free(s.freed);

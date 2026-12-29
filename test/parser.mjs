@@ -53,6 +53,34 @@ assert.equal(live.model, 'gpt-6.2-sol');
 assert.deepEqual([...live.turns[0].files], ['server/auth.py', 'server/新文件.py']);
 assert.equal(live.turns[0].errs, 1);
 assert.match(live.turns[0].prompt, /审一下这次改动/);
+assert.deepEqual(
+  [...live.turns[0].diff],
+  [
+    ['server/auth.py', [2, 1, false]],
+    ['server/新文件.py', [1, 0, true]],
+  ],
+);
+assert.deepEqual(live.turns[0].exam, [0, 1, false], 'pytest没过');
+// 车票上的账：改了几行、哪几个是新写的、提交了哪几笔、测试过没过
+{
+  const f = S.find((s) => s.name === 'ledger').fare();
+  assert.deepEqual(
+    [f.leg, f.title, f.project, f.prompt, f.final],
+    [2, 'ledger', 'shop', '把登录页换成三种方式', '三种方式都接好了。'],
+  );
+  assert.deepEqual(f.files, [
+    ['登录 页.tsx', 4, 2, 0],
+    ['新的.ts', 3, 0, 1],
+    ['有的.ts', 1, 2, 0],
+    ['空的.ts', 0, 0, 1],
+  ]);
+  assert.deepEqual(f.commits, [
+    ['a41f9c2', '登录页换成三种方式，"旧的"留着'],
+    ['', '悄悄的一笔'],
+  ]);
+  assert.deepEqual([f.tests, f.cmds, f.errs], [[1, 1, true], 6, 2]);
+  assert(f.t1 > f.t0 && f.tl.some(([, k]) => k === 'commit') && f.tl.every(([s]) => s >= 0));
+}
 const ex = cx.find((s) => s.entry === 'exec');
 assert.match(ex.turns[0].final, /两处问题/);
 assert(cx.some((s) => s.sub));

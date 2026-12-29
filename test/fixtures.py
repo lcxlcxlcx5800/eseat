@@ -95,7 +95,7 @@ class CC:
                 }
             )
 
-    def tool(s, name, inp, secs=3, err=False, out="ok"):
+    def tool(s, name, inp, secs=3, err=False, out="ok", res=None):
         i = "toolu_%08x" % random.getrandbits(32)
         s.asst([{"type": "tool_use", "id": i, "name": name, "input": inp, "caller": {"type": "direct"}}], "tool_use")
         s.adv(secs)
@@ -109,7 +109,8 @@ class CC:
                     "content": [{"tool_use_id": i, "type": "tool_result", "content": out, "is_error": err}],
                 },
                 **s.tail(),
-                "toolUseResult": {
+                "toolUseResult": res
+                or {
                     "type": "text",
                     "stdout": '"type":"assistant" "name":"Edit"',
                     "timestamp": "1999-01-01T00:00:00Z",
@@ -342,7 +343,7 @@ def cdx(start, src, cwd, done, cmds):
                     "status": "completed",
                     "call_id": "c1",
                     "name": "apply_patch",
-                    "input": "*** Begin Patch\n*** Update File: server/auth.py\n@@\n-x\n+y\n*** Add File: server/新文件.py\n+z\n*** End Patch",
+                    "input": "*** Begin Patch\n*** Update File: server/auth.py\n@@\n-x\n+y\n+y2\n*** Add File: server/新文件.py\n+z\n*** End Patch",
                 },
             )
             w("response_item", {"type": "custom_tool_call_output", "call_id": "c1", "output": "ok"})
@@ -403,4 +404,79 @@ cdx(
 )
 cdx(now - D.timedelta(days=2, hours=3), "exec", "/Users/me/Projects/web", True, [("sh", "git diff", 2, 0), ("patch",)])
 cdx(now - D.timedelta(days=1, hours=1), {"subagent": "review"}, "/Users/me/Projects/web", True, [("sh", "ls", 1, 0)])
+# 记账用的一趟：改了几行、提交了哪几笔、测试过没过，都有数可对
+V = CC("shop", "ledger", now - D.timedelta(days=2, hours=2))
+
+
+def hunk(*lines):
+    return {"oldStart": 3, "oldLines": 4, "newStart": 3, "newLines": 5, "lines": list(lines)}
+
+
+def edit(f, *hunks, err=False):
+    old = 'const a = ["+x", "-y"];\nfoo("a",\n' * 9
+    V.tool(
+        "Edit",
+        {"file_path": V.cwd + "/" + f, "old_string": "a", "new_string": "b"},
+        2,
+        err=err,
+        res="Error: 没找到要换的那一段"
+        if err
+        else {
+            "filePath": V.cwd + "/" + f,
+            "oldString": "a",
+            "newString": "b",
+            "originalFile": old,
+            "structuredPatch": list(hunks),
+            "userModified": False,
+            "replaceAll": False,
+        },
+    )
+
+
+def write(f, text, kind="create", patch=()):
+    V.tool(
+        "Write",
+        {"file_path": V.cwd + "/" + f, "content": text},
+        2,
+        res={
+            "type": kind,
+            "filePath": V.cwd + "/" + f,
+            "content": text,
+            "structuredPatch": list(patch),
+            "originalFile": None if kind == "create" else 'x,"+旧的"\n',
+        },
+    )
+
+
+def bash(cmd, out="", err=False):
+    V.tool(
+        "Bash",
+        {"command": cmd, "description": "跑一下"},
+        2,
+        err=err,
+        out=out,
+        res={"stdout": out, "stderr": "", "interrupted": False, "isImage": False},
+    )
+
+
+V.prompt("先热个身")
+edit("src/old.ts", hunk("+a"))
+V.end("好")
+V.adv(30)
+V.prompt("把登录页换成三种方式")
+V.adv(3)
+edit("src/登录 页.tsx", hunk(" keep", '-  foo("a",', '+  foo("b",', '+  bar(["+z", "-q"]),', " "), hunk("-", "+++"))
+edit("src/登录 页.tsx", hunk('+  "x",'))
+edit("src/gone.ts", err=True)
+write("src/新的.ts", 'one\n"two\\n",\nthree')
+write("src/空的.ts", "")
+write("src/有的.ts", "z\n", "update", [hunk("-a", "-b", "+z")])
+bash("npm test", "2 failed", err=True)
+bash("npm test -- --run", "ok")
+bash("cat notes.md", "[main 1234567] 这是笔记里的字，不是提交")
+bash("git add -A && git commit -m '三种方式'", "[main a41f9c2] 登录页换成三种方式，\"旧的\"留着\n 3 files changed, 9 insertions(+)")
+bash("git commit -qm '悄悄的一笔'")
+bash("git push", "To github.com:me/shop\n   a41f9c2..b51d002  main -> main")
+V.end("三种方式都接好了。")
+os.utime(V.p, (V.t.timestamp(),) * 2)
 print(A.p)

@@ -21,12 +21,20 @@ sub arg { my ($n, $in, $l, $at) = @_; my $g = sub { my $k = shift; return $1 if 
   return $g->("pattern") if $n =~ /^(?:Grep|Glob)$/; return $g->("url") if $n eq "WebFetch"; return $g->("query") if $n eq "WebSearch"; return $g->("description") if $n =~ /^(?:Agent|Task)$/; return $g->("skill") if $n eq "Skill"; return $g->("question") if $n eq "AskUserQuestion"; return ""; }
 # 从{起到配对的}，原样切下来
 sub obj { my $at = $_[1]; my $d = 0; pos($_[0]) = $at; while ($_[0] =~ /"(?:[^"\\]++|\\.)*+"|([{}])/gs) { next unless defined $1; $d += $1 eq "{" ? 1 : -1; my $n = pos($_[0]) - $at; last if $n > 40000; return substr($_[0], $at, $n) unless $d; } return ""; }
+# 改了几行。Claude Code的回执里有现成的差异，新写的文件数它一共几行；行首的加减号前头一定是[或者逗号，字里的引号都带着反斜杠，不会认错
+sub nl { my $n = () = $_[0] =~ /(?<!\\)(?:\\\\)*\\n/g; return $n; }
+sub patch { my ($f, $t, $l, $id) = @_; my $at = index($l, '"toolUseResult":{'); return if $at < 0; my $p = index($l, '"structuredPatch":[', $at); return if $p < 0; my $z = index($l, '"originalFile":', $p); $z = length $l if $z < 0; my $s = substr($l, $p, $z - $p); my $a = () = $s =~ /[\[,]"\+/g; my $d = () = $s =~ /[\[,]"-/g; my $n = "";
+  if (substr($l, $at, 60) =~ /"type":"create"/) { my $c = index($l, '"content":"', $at) + 11; my $w = $c > 11 && $c < $p ? substr($l, $c, $p - $c - 2) : ""; $a = nl($w) + ($w eq "" || $w =~ /(?<!\\)(?:\\\\)*\\n$/ ? 0 : 1); $n = "n"; } e($f, "L", $t, "", "$a,$d,$n", $id) if $a || $d || $n; }
+# 提交了的，git会回一行：[分支 号] 说明
+sub gits { my ($f, $t, $l, $id) = @_; return if index($l, '] ') < 0; my %s; while ($l =~ /\[[^\[\]\s"\\]+(?: \(root-commit\))? ([0-9a-f]{7,16})\] ((?:[^"\\]|\\(?![\\n]).){1,160})/g) { next if $s{$1}++; e($f, "V", $t, $1, cut($2, 120), $id); last if keys %s > 7; } }
+# 换掉的一段和换上的一段，去掉头尾一样的行，剩下的才是改了的
+sub lines { my @o = split /\\+n/, $_[0], -1; my @n = split /\\+n/, $_[1], -1; while (@o && @n && $o[0] eq $n[0]) { shift @o; shift @n; } while (@o && @n && $o[-1] eq $n[-1]) { pop @o; pop @n; } return (scalar @n, scalar @o); }
 sub claude { my ($f, $l) = @_; my $ty = index($l, '"type":"assistant"') >= 0 ? "a" : index($l, '"type":"user"') >= 0 ? "u" : index($l, '"type":"system"') >= 0 ? "s" : "o";
   if ($ty eq "o") { if (index($l, '-title"') >= 0 || index($l, '"agent-name"') >= 0) { e($f, "N", 0, cut($1, 160), "") if $l =~ /"(?:customTitle|agentName)":"($S*+)"/; e($f, "N", 0, cut($1, 160), "ai") if $l =~ /"aiTitle":"($S*+)"/; } elsif (substr($l, 0, 600) =~ /"type":"call-started"/ && $l =~ /"toolUseId":"([^"]*)"/) { my $i = $1; if ($l =~ /"timestamp":"([^"]{10,40})"/) { $f->{cs} = 1; e($f, "S", ts($1), $i); } } return; }
   return if index($l, '"isSidechain":true') >= 0; my $t = $l =~ /"timestamp":"([^"]{10,40})"/ ? ts($1) : 0; return unless $t;
   if (!$f->{cwd} && $l =~ /"cwd":"($S*+)"/) { my $cw = $1; my $en = $l =~ /"entrypoint":"([^"]*)"/ ? $1 : ""; e($f, "M", $t, $cw, $en); $f->{cwd} = 1; }
   if ($ty eq "u") {
-    if (index($l, '"type":"tool_result"') >= 0) { my $id = $l =~ /"tool_use_id":"([^"]*)"/ ? $1 : ""; e($f, "R", $t, index($l, '"is_error":true') >= 0 ? "e" : "", $id); return; }
+    if (index($l, '"type":"tool_result"') >= 0) { my $id = $l =~ /"tool_use_id":"([^"]*)"/ ? $1 : ""; my $bad = index($l, '"is_error":true') >= 0; if (!$bad) { patch($f, $t, $l, $id); gits($f, $t, $l, $id); } e($f, "R", $t, $bad ? "e" : "", $id); return; }
     my $x = $l =~ /"role":"user","content":"($S{0,260})/ ? $1 : $l =~ /"type":"text","text":"($S{0,260})/ ? $1 : ""; my $fl = "";
     $fl .= "c" if index($l, '"isCompactSummary":true') >= 0; $fl .= "s" if index($l, '"isMeta":true') >= 0; $fl .= "i" if $x =~ /^\[Request interrupted/; $fl .= "k" if $x =~ /^<(?:command|local-command|bash|task-notification)/; e($f, "P", $t, cut($x, 240), $fl); return; }
   if ($ty eq "s") { my $u = $l =~ /"subtype":"([^"]*)"/ ? $1 : ""; if ($u eq "turn_duration") { my $du = $l =~ /"durationMs":(\d+)/ ? "$1" : 0; my $pb = $l =~ /"pendingBackgroundAgentCount":(\d+)/ ? "$1" : 0; e($f, "D", $t, $du, $pb); } elsif ($u eq "stop_hook_summary") { e($f, "H", $t) unless index($l, '"preventedContinuation":true') >= 0; } elsif ($u eq "compact_boundary") { e($f, "C", $t); } return; }
@@ -47,9 +55,9 @@ sub codex { my ($f, $l) = @_; return unless $l =~ /^\{"timestamp":"([^"]+)"(?:,"
     elsif ($p eq "item_completed" && $l =~ /"item":\{"type":"UserMessage"/) { e($f, "P", $t, cut($l =~ /"text":"($S{0,260})/ ? $1 : "", 240), ""); } return; }
   if ($ty eq "response_item") {
     if ($p eq "function_call") { my $nm = $l =~ /"name":"([^"]*)"/ ? $1 : "tool"; my $a = $l =~ /"arguments":"($S{0,420})/ ? $1 : ""; e($f, "T", $t, "cx:$nm", cut($a, 400), $l =~ /"call_id":"([^"]*)"/ ? $1 : ""); }
-    elsif ($p eq "custom_tool_call") { my $nm = $l =~ /"name":"([^"]*)"/ ? $1 : "tool"; my $id = $l =~ /"call_id":"([^"]*)"/ ? $1 : ""; my $any = 0; while ($l =~ /\*\*\* (?:Update|Add|Delete) File: ((?:[^"\\\n]|\\(?!n).)+)/g) { $any = 1; e($f, "T", $t, "Edit", cut($1, 300), $id); } e($f, "T", $t, "cx:$nm", cut($l =~ /"input":"($S{0,420})/ ? $1 : "", 400), $id) unless $any; }
+    elsif ($p eq "custom_tool_call") { my $nm = $l =~ /"name":"([^"]*)"/ ? $1 : "tool"; my $id = $l =~ /"call_id":"([^"]*)"/ ? $1 : ""; my $any = 0; while ($l =~ /\*\*\* (Update|Add|Delete) File: ((?:[^"\\\n]|\\(?!n).)+)/g) { my ($k, $pt, $q) = ($1, cut($2, 300), pos $l); $any = 1; e($f, "T", $t, "Edit", $pt, $id); my $s = substr($l, $q); $s =~ s/\\n\*\*\* (?:(?:Update|Add|Delete) File:|End Patch).*//s; my $a = () = $s =~ /(?<!\\)\\n\+/g; my $d = () = $s =~ /(?<!\\)\\n-/g; e($f, "L", $t, $pt, "$a,$d," . ($k eq "Add" ? "n" : ""), $id); } e($f, "T", $t, "cx:$nm", cut($l =~ /"input":"($S{0,420})/ ? $1 : "", 400), $id) unless $any; }
     elsif ($p eq "local_shell_call") { e($f, "T", $t, "Bash", cut($l =~ /"command":\["($S{0,200})/ ? $1 : "", 200), $l =~ /"call_id":"([^"]*)"/ ? $1 : ""); } elsif ($p eq "web_search_call") { e($f, "T", $t, "WebSearch", cut($l =~ /"query":"($S{0,200})/ ? $1 : "", 200), ""); e($f, "R", $t, "", ""); }
-    elsif ($p =~ /_output$/) { my $bad = $l =~ /exited with code [1-9]|\\"exit_code\\":\s*[1-9]|"success":false/ ? "e" : ""; e($f, "R", $t, $bad, $l =~ /"call_id":"([^"]*)"/ ? $1 : ""); } return; } }
+    elsif ($p =~ /_output$/) { my $bad = $l =~ /exited with code [1-9]|\\"exit_code\\":\s*[1-9]|"success":false/ ? "e" : ""; my $id = $l =~ /"call_id":"([^"]*)"/ ? $1 : ""; gits($f, $t, $l, $id) unless $bad; e($f, "R", $t, $bad, $id); } return; } }
 # Antigravity：一行是一步。模型这一步的时间只记了开头，结束要等下一步开始（最后一步看文件的修改时间）；工具那一步自己写着起止
 sub zoned { my $x = shift; return 0 unless $x =~ /^([0-9T:.\-]{19,}?)(?:Z|([+-])(\d\d):(\d\d))/; my $t = ts($1); return 0 unless $t; return $t - ($2 ? ($2 eq "-" ? -1 : 1) * ($3 * 60 + $4) * 60000 : 0); }
 sub agarg { my ($n, $a) = @_; my $g = sub { for my $k (@_) { return $a->{$k} if defined $a->{$k} && length $a->{$k}; } return ""; };
@@ -62,7 +70,8 @@ sub agdone { my ($f, $e) = @_; my $h = delete $f->{hold} or return; my ($t, $n, 
   if ($l =~ /"model":"([^"]+)"/ && $1 ne ($f->{model} || "")) { $f->{model} = $1; e($f, "G", $t, $1); }
   e($f, "K", $e, $out) if $out; my $u = 0; for my $k ("input_tokens", "cache_read_tokens") { $u += $1 if $l =~ /"$k":(\d+)/; } e($f, "U", $e, $u, ($f->{model} || "") =~ /gemini/i ? 1048576 : 0) if $u;
   my $at = index($l, '"tool_calls":['); my $i = 0;
-  if ($at >= 0) { pos($l) = $at; while ($l =~ /\{"name":"([^"]*)","args":\{/gc) { my $nm = $1; my %a; while ($l =~ /\G,?"([A-Za-z_]+)":(?:"([^"\\]*+(?:\\.[^"\\]*+)*+)"|([^",{}\[\]]+))/gc) { my ($k, $v) = ($1, defined $2 ? $2 : $3); $a{$k} = substr($v, 0, 700); } $i++; $f->{cmd}{$n + $i} = 1 if $nm eq "run_command"; e($f, "T", $e, "ag:$nm", cut(agarg($nm, \%a), 300), $n + $i); } }
+  if ($at >= 0) { pos($l) = $at; while ($l =~ /\{"name":"([^"]*)","args":\{/gc) { my $nm = $1; my %a; while ($l =~ /\G,?"([A-Za-z_]+)":(?:"([^"\\]*+(?:\\.[^"\\]*+)*+)"|([^",{}\[\]]+))/gc) { my ($k, $v) = ($1, defined $2 ? $2 : $3); $a{$k} = $k =~ /^(?:CodeContent|Content|Replacement(?:Content)?|Target(?:Content)?)$/ ? $v : substr($v, 0, 700); } $i++; $f->{cmd}{$n + $i} = 1 if $nm eq "run_command"; e($f, "T", $e, "ag:$nm", cut(agarg($nm, \%a), 300), $n + $i); my $w = $a{CodeContent} // $a{Content}; my $x = $a{ReplacementContent} // $a{Replacement};
+    if ($nm =~ /^(?:edit_file|replace_file_content)$/ && defined $x) { my ($p, $q) = lines($a{TargetContent} // $a{Target} // "", $x); e($f, "L", $e, "", "$p,$q,", $n + $i); } elsif ($nm =~ /^write/ && defined $w) { $w =~ s/(?:\\+n)?(?:\\?")?$//; my $p = () = $w =~ /\\+n/g; e($f, "L", $e, "", ($p + 1) . ",0," . (($a{Overwrite} // "") =~ /false/i ? "n" : ""), $n + $i); } } }
   my $x = $l =~ /"content":"((?:[^"\\]++|\\.)*+)"/s ? $1 : ""; return if $i && $x eq ""; e($f, "A", $e, $i ? "" : "end_turn", $i ? cut($x, 240) : ht($x)); my $bg = keys %{ $f->{bg} || {} }; if (!$i && ($bg || $f->{hb})) { $f->{hb} = $bg; e($f, "D", $e, 0, $bg); } }
 sub agy { my ($f, $l) = @_; my $h = substr($l, 0, 500); return unless $h =~ /"step_index":"?(\d+)/; my $n = $1; return if defined $f->{st} && $n <= $f->{st} && !($f->{run} && delete $f->{run}{$n});
   my $src = $h =~ /"source":"([A-Z_]+)"/ ? $1 : ""; my $ty = $h =~ /"type":"([A-Z_]+)"/ ? $1 : ""; my $ss = $h =~ /"status":"([A-Z_]+)"/ ? $1 : "DONE"; my $t = $h =~ /"created_at":"([^"]+)"/ ? ts($1) : 0; return unless $t && $ty;
@@ -73,7 +82,7 @@ sub agy { my ($f, $l) = @_; my $h = substr($l, 0, 500); return unless $h =~ /"st
   if ($ty eq "CHECKPOINT") { e($f, "C", $t); return; }
   if ($ty eq "ERROR_MESSAGE") { my $x = $l =~ /"(?:error|content)":"($S{0,260})/ ? $1 : ""; $x =~ /attempt \d/ ? e($f, "R", $t, "e", "") : e($f, "X", $t, cut($x, 240)); return; }
   return unless $src eq "MODEL"; if ($ss =~ /^(?:RUNNING|PENDING|GENERATING)/) { $f->{run}{$n} = 1; return; } if ($ss =~ /WAIT/) { e($f, "T", $t, "ag:ask_permission", "", $n); $f->{run}{$n} = 1; return; }
-  my $w = $l =~ /Completed At: ([0-9T:.\-]{19,}?(?:Z|[+-]\d\d:\d\d))/ ? zoned($1) : 0; my $bad = $ss =~ /^(?:ERROR|CANCEL)/ || ($f->{cmd}{$n} && substr($l, 0, 1500) =~ /exit(?:ed with)? code:? ?-?[1-9]/i); e($f, "R", $w || $t, $bad ? "e" : "", $n); }
+  my $w = $l =~ /Completed At: ([0-9T:.\-]{19,}?(?:Z|[+-]\d\d:\d\d))/ ? zoned($1) : 0; my $bad = $ss =~ /^(?:ERROR|CANCEL)/ || ($f->{cmd}{$n} && substr($l, 0, 1500) =~ /exit(?:ed with)? code:? ?-?[1-9]/i); gits($f, $w || $t, $l, $n) if $f->{cmd}{$n} && !$bad; e($f, "R", $w || $t, $bad ? "e" : "", $n); }
 # 文件夹不在日志里，在它旁边的数据库里：只把文件当字节读，不打开数据库。正在跑的会话先看-wal
 sub agmeta { my ($f, $t) = @_; my ($R, $id) = $f->{p} =~ m{^(.*)/brain/([^/]+)/} or return; my $c = "";
   for my $x ("-wal", "") { last if $c ne ""; open(my $h, "<", "$R/conversations/$id.db$x") or next; binmode $h; my $b = ""; read $h, $b, 6000000; close $h; while ($b =~ /main\x0a(?:[\x80-\xff][\x01-\x7f]|[\x01-\x7f])\x0a([\x80-\xff][\x01-\x7f]|[\x01-\x7f])(?=file:\/\/)/gs) { my @q = map { ord } split //, $1; $c = substr($b, pos $b, @q > 1 ? ($q[0] & 127) | ($q[1] << 7) : $q[0]); } }
@@ -137,7 +146,7 @@ def e(f,*a): O.write(b'\t'.join([b'E',b(f['i'])]+[b(x) if x is not None else b''
 def g1(p,l,at=0):
     m=p.search(l,at); return m[1] if m else None
 R={k:rx(v) for k,v in dict(ts=rb'"timestamp":"([^"]{10,40})"',cwd=rb'"cwd":"($S*)"',ent=rb'"entrypoint":"([^"]*)"',tid=rb'"tool_use_id":"([^"]*)"',cs=rb'"toolUseId":"([^"]*)"',uc=rb'"role":"user","content":"($S{0,260})',tx=rb'"type":"text","text":"($S{0,260})',sub=rb'"subtype":"([^"]*)"',dur=rb'"durationMs":(\d+)',pb=rb'"pendingBackgroundAgentCount":(\d+)',model=rb'"model":"([^"<]+)"',mid=rb'"id":"(msg_[^"]+)"',ot=rb'"output_tokens":(\d+)',stop=rb'"stop_reason":"([^"]*)"',tu=rb'"type":"tool_use","id":"([^"]*)","name":"([^"]*)","input":\{',ct=rb'"(?:customTitle|agentName)":"($S*)"',at=rb'"aiTitle":"($S*)"',
- xh=rb'^\{"timestamp":"([^"]+)"(?:,"ordinal":\d+)?,"type":"([a-z_]+)"',src=rb'"source":"([^"]*)"',pt=rb'"payload":\{"type":"([A-Za-z_]+)"',lam=rb'"last_agent_message":"($S{0,260})',dms=rb'"duration_ms":(\d+)',msg=rb'"message":"($S{0,260})',tot=rb'"total_token_usage":\{[^}]*"output_tokens":(\d+)',text=rb'"text":"($S{0,260})',name=rb'"name":"([^"]*)"',args=rb'"arguments":"($S{0,420})',cid=rb'"call_id":"([^"]*)"',inp=rb'"input":"($S{0,420})',pf=rb'\*\*\* (?:Update|Add|Delete) File: ((?:[^"\\\n]|\\(?!n).)+)',cmd=rb'"command":\["($S{0,200})',q=rb'"query":"($S{0,200})',bad=rb'exited with code [1-9]|\\"exit_code\\":\s*[1-9]|"success":false').items()}
+ xh=rb'^\{"timestamp":"([^"]+)"(?:,"ordinal":\d+)?,"type":"([a-z_]+)"',src=rb'"source":"([^"]*)"',pt=rb'"payload":\{"type":"([A-Za-z_]+)"',lam=rb'"last_agent_message":"($S{0,260})',dms=rb'"duration_ms":(\d+)',msg=rb'"message":"($S{0,260})',tot=rb'"total_token_usage":\{[^}]*"output_tokens":(\d+)',text=rb'"text":"($S{0,260})',name=rb'"name":"([^"]*)"',args=rb'"arguments":"($S{0,420})',cid=rb'"call_id":"([^"]*)"',inp=rb'"input":"($S{0,420})',pf=rb'\*\*\* (Update|Add|Delete) File: ((?:[^"\\\n]|\\(?!n).)+)',cmd=rb'"command":\["($S{0,200})',q=rb'"query":"($S{0,200})',bad=rb'exited with code [1-9]|\\"exit_code\\":\s*[1-9]|"success":false').items()}
 ALL={k:re.compile(v+rb'((?:[^"\\]+|\\.)*)"',re.S) for k,v in dict(tx=rb'"type":"text","text":"',lam=rb'"last_agent_message":"',con=rb'"content":"').items()}
 KA={k:rx(b'"'+k.encode()+rb'":"($S*)') for k in ['file_path','notebook_path','command','description','pattern','url','query','skill','question']}; FP=rx(rb'"file_path":"($S{0,400})')
 def arg(nm,l,at):
@@ -157,6 +166,27 @@ def obj(l,at):
         if m.end()-at>40000: break
         if not d: return l[at:m.end()]
     return b''
+# 改了几行，提交了哪几笔：和上面Perl那份一样
+NL=re.compile(rb'(?<!\\)(?:\\\\)*\\n'); TAIL=re.compile(rb'(?<!\\)(?:\\\\)*\\n$'); PLUS=re.compile(rb'[\[,]"\+'); LESS=re.compile(rb'[\[,]"-'); GIT=re.compile(rb'\[[^\[\]\s"\\]+(?: \(root-commit\))? ([0-9a-f]{7,16})\] ((?:[^"\\]|\\(?![\\n]).){1,160})',re.S)
+def patch(f,t,l,i):
+    at=l.find(b'"toolUseResult":{'); p=l.find(b'"structuredPatch":[',at) if at>=0 else -1
+    if p<0: return
+    z=l.find(b'"originalFile":',p); s=l[p:z if z>=0 else len(l)]; a=len(PLUS.findall(s)); d=len(LESS.findall(s)); n=''
+    if b'"type":"create"' in l[at:at+60]:
+        c=l.find(b'"content":"',at)+11; w=l[c:p-2] if 11<c<p else b''; a=len(NL.findall(w))+(0 if not w or TAIL.search(w) else 1); n='n'
+    if a or d or n: e(f,'L',t,'','%d,%d,%s'%(a,d,n),i)
+def gits(f,t,l,i):
+    if b'] ' not in l: return
+    s=set()
+    for m in GIT.finditer(l):
+        if m[1] in s: continue
+        s.add(m[1]); e(f,'V',t,m[1],cut(m[2],120),i)
+        if len(s)>7: break
+def lines(o,n):
+    o=re.split(rb'\\+n',o) if o else []; n=re.split(rb'\\+n',n) if n else []
+    while o and n and o[0]==n[0]: o.pop(0); n.pop(0)
+    while o and n and o[-1]==n[-1]: o.pop(); n.pop()
+    return len(n),len(o)
 def claude(f,l):
     ty='a' if b'"type":"assistant"' in l else 'u' if b'"type":"user"' in l else 's' if b'"type":"system"' in l else 'o'
     if ty=='o':
@@ -176,7 +206,10 @@ def claude(f,l):
         v=g1(R['cwd'],l)
         if v is not None: f['cwd']=1; e(f,'M',t,v,g1(R['ent'],l) or b'')
     if ty=='u':
-        if b'"type":"tool_result"' in l: e(f,'R',t,'e' if b'"is_error":true' in l else '',g1(R['tid'],l) or b''); return
+        if b'"type":"tool_result"' in l:
+            i=g1(R['tid'],l) or b''; bad=b'"is_error":true' in l
+            if not bad: patch(f,t,l,i); gits(f,t,l,i)
+            e(f,'R',t,'e' if bad else '',i); return
         x=g1(R['uc'],l); x=x if x is not None else (g1(R['tx'],l) or b''); fl=''
         if b'"isCompactSummary":true' in l: fl+='c'
         if b'"isMeta":true' in l: fl+='s'
@@ -208,6 +241,7 @@ def claude(f,l):
     x=g1(R['tx'],l) or b''
     if not hit or x: e(f,'A',t,stop,cut(x,240) if stop in (b'',b'tool_use',None) else ht(g1(ALL['tx'],l) or b''))
 CU=[re.compile(b'"%s":(\\d+)'%k) for k in (b'input_tokens',b'cache_read_input_tokens',b'cache_creation_input_tokens')]; LU=re.compile(rb'"last_token_usage":\{[^}]*"total_tokens":(\d+)'); MW=re.compile(rb'"model_context_window":(\d+)')
+PEND=re.compile(rb'\\n\*\*\* (?:(?:Update|Add|Delete) File:|End Patch).*',re.S); PA=re.compile(rb'(?<!\\)\\n\+'); PD=re.compile(rb'(?<!\\)\\n-')
 def codex(f,l):
     m=R['xh'].match(l)
     if not m: return
@@ -241,11 +275,15 @@ def codex(f,l):
         if p==b'function_call': e(f,'T',t,b'cx:'+(g1(R['name'],l) or b'tool'),cut(g1(R['args'],l) or b'',400),cid)
         elif p==b'custom_tool_call':
             a=0
-            for m in R['pf'].finditer(l): a=1; e(f,'T',t,'Edit',cut(m[1],300),cid)
+            for m in R['pf'].finditer(l):
+                a=1; pt=cut(m[2],300); e(f,'T',t,'Edit',pt,cid); s=PEND.sub(b'',l[m.end():],count=1); e(f,'L',t,pt,'%d,%d,%s'%(len(PA.findall(s)),len(PD.findall(s)),'n' if m[1]==b'Add' else ''),cid)
             if not a: e(f,'T',t,b'cx:'+(g1(R['name'],l) or b'tool'),cut(g1(R['inp'],l) or b'',400),cid)
         elif p==b'local_shell_call': e(f,'T',t,'Bash',cut(g1(R['cmd'],l) or b'',200),cid)
         elif p==b'web_search_call': e(f,'T',t,'WebSearch',cut(g1(R['q'],l) or b'',200),''); e(f,'R',t,'','')
-        elif p.endswith(b'_output'): e(f,'R',t,'e' if R['bad'].search(l) else '',cid)
+        elif p.endswith(b'_output'):
+            bad=R['bad'].search(l)
+            if not bad: gits(f,t,l,cid)
+            e(f,'R',t,'e' if bad else '',cid)
 # Antigravity：一行是一步。模型这一步的时间只记了开头，结束要等下一步开始（最后一步看文件的修改时间）；工具那一步自己写着起止
 ZN=re.compile(rb'([0-9T:.\-]{19,}?)(?:Z|([+-])(\d\d):(\d\d))'); ESC=rb'[^"\\]*(?:\\.[^"\\]*)*'
 AP=re.compile(rb',?"([A-Za-z_]+)":(?:"('+ESC+rb')"|([^",{}\[\]]+))',re.S); AT=re.compile(rb'\{"name":"([^"]*)","args":\{'); ROLE=re.compile(rb'\\"Role\\":\s*\\"((?:[^"\\]|\\\\.)*)'); QUES=re.compile(rb'\\"question\\":\s*\\"((?:[^"\\]|\\\\.)*)')
@@ -266,6 +304,7 @@ def agarg(n,a):
     if n==b'invoke_subagent': return g1(ROLE,g(b'Subagents')) or b''
     if n==b'ask_question': return g1(QUES,g(b'questions')) or b''
     return g(b'Path',b'AbsolutePath',b'TargetFile',b'DirectoryPath',b'SearchPath',b'Prompt',b'Action')
+BIG={b'CodeContent',b'Content',b'ReplacementContent',b'Replacement',b'TargetContent',b'Target'}
 def agdone(f,e1):
     h=f.pop('hold',None)
     if not h: return
@@ -284,10 +323,12 @@ def agdone(f,e1):
         while True:
             q=AP.match(l,p)
             if not q: break
-            a[q[1]]=(q[2] if q[2] is not None else q[3])[:700]; p=q.end()
+            v=q[2] if q[2] is not None else q[3]; a[q[1]]=v if q[1] in BIG else v[:700]; p=q.end()
         i+=1
         if nm==b'run_command': f.setdefault('cmd',set()).add(n+i)
-        e(f,'T',e1,b'ag:'+nm,cut(agarg(nm,a),300),n+i)
+        e(f,'T',e1,b'ag:'+nm,cut(agarg(nm,a),300),n+i); w=a.get(b'CodeContent',a.get(b'Content')); x=a.get(b'ReplacementContent',a.get(b'Replacement'))
+        if nm in (b'edit_file',b'replace_file_content') and x is not None: e(f,'L',e1,'','%d,%d,'%lines(a.get(b'TargetContent',a.get(b'Target',b'')),x),n+i)
+        elif nm.startswith(b'write') and w is not None: w=re.sub(rb'(?:\\+n)?(?:\\?")?$',b'',w,count=1); e(f,'L',e1,'','%d,0,%s'%(len(re.findall(rb'\\+n',w))+1,'n' if re.search(rb'false',a.get(b'Overwrite',b''),re.I) else ''),n+i)
     x=g1(AR['tx'],l) or b''
     if i and not x: return
     e(f,'A',e1,'' if i else 'end_turn',cut(x,240) if i else ht(g1(ALL['con'],l) or b''))
@@ -328,7 +369,9 @@ def agy(f,l):
     if re.match(rb'RUNNING|PENDING|GENERATING',ss): run.add(n); return
     if b'WAIT' in ss: e(f,'T',t,'ag:ask_permission','',n); run.add(n); return
     v=g1(AR['ends'],l); w=zoned(v) if v else 0
-    bad=re.match(rb'ERROR|CANCEL',ss) or (n in f.get('cmd',()) and re.search(rb'exit(?:ed with)? code:? ?-?[1-9]',l[:1500],re.I)); e(f,'R',w or t,'e' if bad else '',n)
+    bad=re.match(rb'ERROR|CANCEL',ss) or (n in f.get('cmd',()) and re.search(rb'exit(?:ed with)? code:? ?-?[1-9]',l[:1500],re.I))
+    if n in f.get('cmd',()) and not bad: gits(f,w or t,l,n)
+    e(f,'R',w or t,'e' if bad else '',n)
 # 文件夹不在日志里，在它旁边的数据库里：只把文件当字节读，不打开数据库。正在跑的会话先看-wal
 def agmeta(f,t):
     m=re.match(r'(.*)/brain/([^/]+)/',f['p'],re.S)

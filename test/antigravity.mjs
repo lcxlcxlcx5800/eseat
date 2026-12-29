@@ -33,6 +33,11 @@ assert.equal(a.sid, 'a6000000-0000-4000-8000-000000000001');
 assert.deepEqual([a.cwd, a.title, a.state], ['/Users/me/Projects/web 前端', '给首页换一套插画', 'wait']);
 const t = a.ticket();
 assert.deepEqual([t.edits, t.files, t.cmds, t.webs, t.errs], [2, 2, 1, 1, 1]);
+assert.deepEqual(a.fare().files, [
+  ['Home.tsx', 1, 2, 0],
+  ['hero.svg', 1, 0, 0],
+]);
+assert.deepEqual(a.fare().tests, [0, 1, false]);
 assert.equal(a.tl.find((x) => x.k === 'bash').l, '跑一遍测试');
 assert(a.tl.find((x) => x.k === 'bash').d > 40e3, '命令的时长按它自己写的起止算');
 assert(a.left > 0.9, '百万上下文的窗口');
