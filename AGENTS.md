@@ -77,9 +77,44 @@ curl -fsSL https://raw.githubusercontent.com/lcxlcxlcx5800/eseat/main/install.sh
 
 那条钩子会一起撤走。画卷留在`~/Library/Application Support/eseat`，问过用户再删。
 
+## 文件一览
+
+没有框架，没有打包。画都是程序画的：日本的山是C程序顺着坡一笔笔排出来的线；石版的砂目、木刻的刀痕、一笔笔油彩、干墨勾的山石、一针针毛衣，各有一套画法。颜色和光在着色器里现上，声音也是现算的，没有录音。
+
+| 文件 | 做什么 |
+| :-- | :-- |
+| `index.html` | 页面和样式。装好以后只剩窗、签和画 |
+| `js/scene.js` | 窗外的世界：村子、林子、海、车站、天气，按里程生成，往回拖还是原样 |
+| `js/plates.js`、`js/near.js` | 制版：素材照整张桌面画，窗有多大、这样东西离得多近，就留多细，在显卡里压好，原图随手放掉 |
+| `js/strain.js` | 看机器画不画得动：真走不动了才降一档清晰度，缓过来就还原 |
+| `js/shaders.js`、`js/palette.js`、`js/weather.js` | 四种纸，泥金和水墨，四季的颜色；哪天下雪、哪天有雾 |
+| `js/lines/` | 另外六条线：各自的天、山、水、隧道、车站，沿途怎么摆；`screen.js`是挑线路的屏风，`year.js`、`sights.js`是网页上能点的四季和十景 |
+| `js/kits/` | 各条线的行头：名签、立轴、帘子、坠子、印章、说的话 |
+| `js/act.js`、`js/acts/` | 站台上等着的人：身子、头、胳膊、腿一片一片，绕着关节转，像纸偶。一条线一出戏，瑞士有两出 |
+| `js/cars.js`、`js/tones.js`、`js/audio.js` | 车轨声和到站旋律。钢轨多长、车多长、轮子隔多远，每条线照自己的算，过缝的节奏就不一样；旋律一条线一样乐器 |
+| `js/cloud.js`、`js/type.js` | 云和云上的题字：怎么伸进来、怎么聚成字、怎么散、怎么寄走；全部的字用哪一套 |
+| `js/pane.js`、`js/glass.js` | 窗上的全部手势，和玻璃上的雨珠、隧道里的倒影 |
+| `js/halo.js` | 窗里漏到桌面上的那圈光 |
+| `js/conductor.js` | 列车长：会话里发生什么，窗外就发生什么 |
+| `js/slips.js`、`js/tags.js` | 名签：纸、红绳、竖写的名字、朱印，和挂在屏幕顶上的那一排 |
+| `js/hang.js`、`js/prose.js`、`js/scroll.js`、`js/poem.js` | 点开签的立轴，往下拉开的全文，一趟一幅的横卷，停下来题在天上的诗 |
+| `js/ticket.js`、`js/tickets/`、`js/card.js` | 车票：一条线一种，正反两面怎么画；拿在手里怎么翻、怎么迎光、怎么剪 |
+| `js/till.js`、`js/book.js`、`js/darkroom.js` | 票房：到站开票，存在哪儿，从前的怎么补；票夹那扇窗；没留影的，照当时的样子现冲一张 |
+| `js/ask.js`、`js/pick.js` | 它问、你答：挂在Claude Code上的那段钩子，纸上的选项和“准”“不准” |
+| `js/codex.js` | 连着Codex自己的app-server：它问什么，纸上就摆什么，答好了递回去 |
+| `js/ring.js`、`js/ink.js` | 圈选的那一笔：笔锋、飞白、刻痕、网点，每条线一支笔 |
+| `js/sessions.js`、`js/helper.js`、`js/stubs.js` | 读Claude Code、Codex和Antigravity的日志，认出每个会话在做什么；跑过的每一趟压成一张存根，展开横卷时才取出来 |
+| `js/desk.js` | 窗口、权限、菜单栏、快捷键，跳到Orca或终端 |
+| `js/words.js` | 窗上所有的话 |
+| `js/press.js` | 给小组件印画 |
+| `mac/` | 独立的Mac应用：窗口、菜单栏、快捷键、整张桌面、小组件。Swift写的，画面还是上面那些 |
+| `install.sh`、`AGENTS.md` | 一行安装、一键设置、自查，和给agent看的说明 |
+| `brush/` | 画图的程序。`npm run brush`从零重画全部素材，六条新线的在`brush/lines/`，等着的人在`brush/acts/`；`brush/near.mjs`量每样东西离窗最近时有多大 |
+| `test/` | `npm install && npx playwright install chromium && npm test`，用假日志和模拟的Mac窗口跑完整流程；真机上的那一套在`mac/test/` |
+
 ## 改代码的时候
 
-- 画面、会话、交互都在`index.html`和`js/`，没有框架，没有打包。`mac/`只管窗口、菜单栏、快捷键和读写，`mac/shim.js`把它们接到页面上。
+- 画面、会话、交互都在`index.html`和`js/`。`mac/`只管窗口、菜单栏、快捷键和读写，`mac/shim.js`把它们接到页面上。
 - 画布画完要读回来的（存图、小组件、印章、取金粉），一律`getContext('2d', { willReadFrequently: true })`，从窗外取画用`scene.photo()`，别拿WebGL画布直接往别的画布上画，也别用OffscreenCanvas：macOS 27的WebKit里，那样读回来是空的。
 - 每条线六样东西：`js/lines/<线>.js`是画法（着色器、配色、沿途怎么摆），`js/kits/<线>.js`是行头（名签、立轴、帘子、坠子、印章、说的话），`js/acts/<线>.js`是站台上等着的那个人怎么演，`js/tickets/<线>.js`是车票的正反两面，`js/cars.js`里有它坐的什么车、钢轨多长，`art/<线>/`是素材，由`brush/lines/`画出来。日本那条是底子，写在`js/scene.js`、`js/shaders.js`里。再加一条线，照着写这六样，配上屏风里的那幅`art/cards/<线>.webp`、设置里的四幅小画`mac/set/<线>/`，和车票上备用的三张画`art/tickets/<线>-{night,gold,day}.webp`，在`js/lines/index.js`和`js/lines/screen.js`里登记；`npm test`会把它从头走一遍。
 - 等着的人是另一套：身子、头、胳膊、腿各画一片，绕着关节转，像纸偶。`js/act.js`是台子（转头、够东西、走路、藏进车里），`js/acts/<线>.js`是一出戏，`brush/acts/<线>.py`画那几片，`python3 brush/acts/pack.py <线>`拼成`art/<线>/act.webp`和`js/acts/<线>.map.js`。单位都是米，从两脚中间量起。一出戏写这几样：`near`离窗多近（照这个定留多细），`wide`半边身子多宽，`long`最多演几秒，`after`车开了还跟着演几秒，`walk(g, c)`动身`g`秒走出去几米，`pose(c)`照着`c.k`（看着你几成）和`c.g`（动身几秒，还没动身是-1）一片片往上放。`scene.near`是你凑近了没有；回了话先叫`scene.board()`，他上了车，车才开。`scene.plain`、`scene.flat`是横卷和小组件，那里还用图集里原来站着的那一张，所以两张要画得一样。画只在停站时取来，车开远了就还；改完跑`node test/act.mjs`。
