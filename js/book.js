@@ -347,11 +347,13 @@ export class Book {
     const from = this._at(t);
     this._down();
     this.held = f;
+    this.want = t; // 按得快的时候，照最后要的那张
     const pic = (await this.pic?.(t)) || null;
+    if (this.want !== t) return;
     const go = this.card.lift({ ...t, pic, raw: t }, from, way);
     this._say(f, t);
     await go;
-    if (this.held === f) f.classList.add('qu');
+    if (this.held === f && this.card.big) f.classList.add('qu');
   }
   // 这一摞里的第几张
   _say(f, t) {
@@ -368,8 +370,7 @@ export class Book {
     this.held = null;
   }
   step(d) {
-    const t = this.card.t?.raw,
-      i = this.flat.indexOf(t),
+    const i = this.flat.indexOf(this.want),
       n = this.flat[i + d];
     if (!n) return;
     this.pick(

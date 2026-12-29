@@ -261,6 +261,7 @@ export class Card {
     this.onclose?.();
   }
   _back() {
+    this.id = Symbol(); // 下一张还没画好就放下了：不再拿起来
     this.from = this.home?.(this.t) || this.from; // 看的工夫里翻过页，它躺的地方也挪了
     this._go('off');
     this.onclose?.(this.t);

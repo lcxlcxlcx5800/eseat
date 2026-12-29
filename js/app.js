@@ -1292,7 +1292,12 @@ function ledge() {
     cut: y - 6,
     tuck: [x + 42, y - 25, -5.5, q],
     up: [x + 43, y - 41, -2.5, q],
-    big: [hang.el.offsetWidth / 2, y - 34, 0, 0.95],
+    big: [
+      hang.el.offsetWidth / 2,
+      y - 34,
+      0,
+      Math.min(0.95, ((mode === 'web' ? root.clientWidth : 1e4) - 24) / 440 / k),
+    ],
     gap: 8,
     fs: 13.5,
   };
@@ -2739,6 +2744,9 @@ window.eseat = {
   tags,
   till,
   card,
+  get purse() {
+    return web.book;
+  },
   choose,
   get form() {
     return form;

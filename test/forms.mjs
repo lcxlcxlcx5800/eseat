@@ -1,4 +1,4 @@
-// 换放法：从菜单换成名签，点开立轴，写一句寄出去，落帘收帘，再换回车窗
+// 换放法：从菜单换成名签，点开立轴，写一句寄出去，看看插着的那张票，落帘收帘，再换回车窗
 export default async ({ p, st, fs, path, assert, TMP, HOME, calls, sleep, log, shot }) => {
   const cwd = '/Users/me/Projects/web',
     pick = (a, b) =>
@@ -238,6 +238,37 @@ export default async ({ p, st, fs, path, assert, TMP, HOME, calls, sleep, log, s
   await sleep(900);
   await reach('login-refactor', true);
   await until('再点开一幅', () => eseat.hang.up && eseat.hang.o > 0.98);
+  // 这一趟的票插在画的脚边：点开拿到眼前，整张都在窗口里，签让开；翻面；Esc先插回去，立轴还挂着，再按一下才收
+  const held = () => eseat.card.big && !eseat.card.go;
+  await until('票插在画边上', () => eseat.card.at === 'tuck' && !eseat.card.el.hidden, null, 60e3);
+  await sleep(900);
+  assert.equal(await p.evaluate(() => eseat.card.t.sid === eseat.hang.s.sid), true, '是这一趟的票');
+  await shot('x_hang_ticket');
+  await p.locator('#zhou .piao .yi').click();
+  await until('拿到眼前', held);
+  await sleep(500);
+  const near = await p.evaluate(() => {
+    const b = eseat.card.yi.getBoundingClientRect(),
+      hit = [...eseat.tags.it.values()].filter((i) => {
+        const r = i.el.getBoundingClientRect();
+        return i.at === 'full' && r.right > b.left + 4 && r.left < b.right - 4 && r.bottom > b.top + 4;
+      });
+    return {
+      box: [b.left, b.top, innerWidth - b.right, innerHeight - b.bottom],
+      w: b.width,
+      hit: hit.map((i) => i.s.title),
+    };
+  });
+  log('立轴上的票', near);
+  assert(near.w > 330 && near.box.every((x) => x > 0), '整张都在窗口里');
+  assert.deepEqual(near.hit, [], '签没有压在票上');
+  await shot('x_hang_ticket_big');
+  await p.keyboard.press('Enter');
+  await until('翻面', () => Math.abs(Math.abs(eseat.card.q.f.p) - 180) < 1);
+  await shot('x_hang_ticket_back');
+  await p.keyboard.press('Escape');
+  await until('先插回去', () => eseat.card.at === 'tuck');
+  assert.equal(await up(), 'login-refactor', '立轴还挂着');
   await p.keyboard.press('Escape');
   await sleep(1500);
   assert.equal(await up(), false, 'esc收起');

@@ -205,7 +205,6 @@ export const both = (t, gap = '　') => [did(t), sent(t)].filter(Boolean).join(g
 export const five = (a, d) => {
   const n = a + d,
     k = Math.min(5, n);
-  if (!n) return ['o', 'o', 'o', 'o', 'o'];
   let p = Math.round((a / n) * k);
   if (a && !p) p = 1;
   if (d && p === k && k > 1) p = k - 1;
@@ -280,7 +279,8 @@ export function ledger(g, t, o) {
   t.files.slice(0, n).forEach(([name, a, d, born], i) => {
     const nw = put(g, name, x0, y(i), z, ink, { w: 128 - nar, min: z * 0.86, press });
     if (born) put(g, '新', x0 + nw + 6, y(i) - 0.4, 9.4, hot);
-    five(a, d).forEach((k, j) => mark(g, k, x0 + 154 - nar + j * (nar ? 9 : 10.4), y(i) - 4.3, i * 5 + j));
+    // 日志里没写改了几行的，这几格就空着
+    if (a + d) five(a, d).forEach((k, j) => mark(g, k, x0 + 154 - nar + j * (nar ? 9 : 10.4), y(i) - 4.3, i * 5 + j));
     if (a) put(g, `+${a}`, x0 + 235 - nar * 1.1, y(i), z - 1, dim, { a: 'r' });
     if (d) put(g, `−${d}`, x0 + 267 - nar * 1.15, y(i), z - 1, dim, { a: 'r' });
   });

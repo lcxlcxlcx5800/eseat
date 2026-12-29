@@ -30,6 +30,7 @@ const open = async (o, q = '') => {
     });
 
 let p = await open({ viewport: { width: 1280, height: 860 } });
+assert.equal(await p.locator('#purse .fen').count(), 0, '没走到票夹跟前，先不画');
 const line = (await p.locator('#line').textContent()).trim(),
   read = fs.readFileSync(fileURLToPath(new URL('../README.md', import.meta.url)), 'utf8');
 assert(read.includes(line), '网页和README里的安装命令要一样');
@@ -137,6 +138,62 @@ await p.waitForFunction("eseat.here === 'swiss' && eseat.scene.season === 'autum
 await p.waitForFunction(() => /落叶松/.test(document.querySelector('#cap').textContent));
 assert.equal(await p.evaluate(() => document.querySelector('#seasons [aria-pressed=true]').textContent), '秋');
 console.log('四季');
+// 车票：走到跟前才把票夹摆出来；点一张拿到眼前，翻面，换下一张，放回去；按项目翻
+await p.evaluate(() => document.querySelector('#purse').scrollIntoView({ block: 'center' }));
+await p.waitForFunction(() => document.querySelectorAll('#purse .fen.on').length > 7, null, { timeout: 60000 });
+const flat = () => p.waitForFunction(() => Math.abs(web().q.k.v) + Math.abs(web().q.y.v) / 200 + Math.abs(web().q.f.v) / 90 < 0.02), // prettier-ignore
+  held = () => p.evaluate(() => [web().big, web().t?.title, Math.round(Math.abs(web().q.f.p / 180)) % 2]);
+await p.evaluate(() => (window.web = () => eseat.purse.card));
+await p.locator('#purse .fen >> nth=1').click();
+await p.waitForFunction(() => web().big && web().cv[1].width);
+await flat();
+assert.deepEqual(await held(), [true, '重构登录页', 0]);
+const card = await p.locator('.shou .yi').boundingBox();
+assert(Math.abs(card.x + card.width / 2 - 640) < 6 && card.width > 700, '在眼前，正当中');
+assert.match(await p.locator('.shou .lan span').textContent(), /一／二/, '这一摞两张');
+await p.mouse.click(card.x + 200, card.y + 90);
+await p.waitForFunction(() => Math.abs(Math.abs(web().q.f.p) - 180) < 1, null, { timeout: 15000 }); // 翻过来了
+await p.screenshot({ path: path.join(TMP, 'x_page_ticket.png') });
+await p.keyboard.press('ArrowRight');
+await p.keyboard.press('ArrowRight');
+await p.waitForFunction(() => web().t.title === '审一遍改动');
+await p.keyboard.press('Escape'); // 还没画好就放下，也放得下
+await p.waitForFunction(() => !web().on);
+await p.waitForTimeout(600);
+assert.equal((await held())[0], false);
+await p.locator('#purse .fen >> nth=2').click();
+await p.waitForFunction(() => web().big && document.querySelector('.qu'));
+await flat();
+await p.keyboard.press('Escape');
+await p.waitForFunction(() => !web().on && !document.querySelector('.qu') && !web().cv[0].width);
+await p.locator('#purse [role=tab] >> nth=1').click();
+assert.deepEqual(await p.evaluate(() => [...document.querySelectorAll('#purse .ji b')].map((b) => b.textContent)), [
+  'shop-web',
+  'eseat',
+  'auth',
+  'orders-api',
+  'docs',
+  'dotfiles',
+  'design-kit',
+]);
+await p.locator('#purse [role=tab] >> nth=0').click();
+// 窗上那张：到站插上，点开，点“票夹”，就夹进去、翻到它
+await p.evaluate(() => {
+  scrollTo(0, 0);
+  Object.assign(eseat.demo, { auto: false, q: [] });
+  eseat.demo.press('arrive');
+});
+await p.waitForFunction(() => eseat.card.at === 'tuck' && !eseat.card.el.hidden, null, { timeout: 90000 });
+await p.waitForTimeout(700);
+await p.locator('#glass .yi').click();
+await p.waitForFunction(() => eseat.card.big);
+await p.waitForTimeout(700);
+await p.locator('#glass .lan [data-k=book]').click();
+await p.waitForFunction(() => web().big && web().t.n === 149 && !eseat.card.big, null, { timeout: 20000 });
+await p.keyboard.press('Escape');
+await p.waitForFunction(() => !web().on);
+assert.equal(await p.evaluate(() => document.querySelector('#purse .ji b').textContent), await p.evaluate(() => eseat.purse.fens[0].closest('.ye1').querySelector('.ji b').textContent)); // prettier-ignore
+console.log('车票');
 await p.context().close();
 // 手机
 p = await open(
@@ -156,6 +213,13 @@ const z = await p.evaluate(() => {
 await p.screenshot({ path: path.join(TMP, 'x_page_phone.png') });
 assert(z[0] >= 0 && z[1] <= z[3] && z[2] <= z[4] + 2, '立轴放得进手机：' + z);
 assert(z[5] <= z[3], '页面没有横着溢出去');
+await p.waitForFunction(() => eseat.card.at === 'tuck' && !eseat.card.el.hidden, null, { timeout: 60000 });
+await p.waitForTimeout(600);
+await p.locator('#zhou .yi').tap();
+await p.waitForFunction(() => eseat.card.big && Math.abs(eseat.card.q.k.v) < 0.01);
+const w = await p.locator('#zhou .yi').boundingBox();
+await p.screenshot({ path: path.join(TMP, 'x_page_phone2.png') });
+assert(w.x >= 0 && w.x + w.width <= z[3], '票也放得进手机：' + JSON.stringify(w));
 console.log('手机', z.map(Math.round));
 assert.equal(bad, 0);
 console.log('网页通过');
