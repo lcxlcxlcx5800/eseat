@@ -331,7 +331,13 @@ for (const [name, cmd, src] of [
   const rd2 = new Reader({ free: (id) => reply(id, '\n') }),
     H2 = spawn(cmd, [...src, '30', '', '', box], { env });
   H2.stdout.setEncoding('utf8').on('data', (d) => rd2.push(d));
-  const owner = () => +fs.readFileSync(box + '/on', 'utf8');
+  const owner = () => {
+    try {
+      return +fs.readFileSync(box + '/on', 'utf8');
+    } catch {
+      return 0; // 正好在换手，这一下没有主
+    }
+  };
   await until('后来的接管信箱', () => rd2.live && owner() === H2.pid);
   const S2 = [...rd2.byId.values()][0];
   for (let i = 0; i < 3; i++) {
@@ -344,7 +350,7 @@ for (const [name, cmd, src] of [
     await until('收好了', () => !S2.box);
   }
   H2.kill('SIGTERM');
-  await until('先来的接回去', () => fs.existsSync(box + '/on') && owner() === H.pid);
+  await until('先来的接回去', () => owner() === H.pid);
   h = call('Bash', { command: 'make' });
   await until('信到了先来的那份', () => S.box);
   reply(S.box.id, yes());
