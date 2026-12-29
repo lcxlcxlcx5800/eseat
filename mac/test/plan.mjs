@@ -172,7 +172,37 @@ export default async (E) => {
       return v;
     };
   const OPEN = `return eseat.hang.up && eseat.hang.o > 0.98 && eseat.hang.s.title`,
-    SHUT = `return !eseat.hang.up && eseat.hang.o < 0.02`;
+    SHUT = `return !eseat.hang.up && eseat.hang.o < 0.02`,
+    S = `eseat.con.sessions.find((s) => s.title === 'login-refactor')`,
+    TUCK = `return eseat.card.at === 'tuck' && !eseat.card.el.hidden && !eseat.card.go && eseat.card.t.title + '，' + eseat.card.t.n`,
+    BIG = `return eseat.card.big && !eseat.card.go && eseat.card.cv[1].width > 0`,
+    BACK = `return eseat.card.big && Math.abs(Math.abs(eseat.card.q.f.p) - 180) < 1`,
+    LONG =
+      '迁移分三步走，先后别换。\n\n## 一、先加列\n\n' +
+      Array.from(
+        { length: 12 },
+        (_, i) => `${i + 1}. 第${i + 1}张表加上 \`tenant_id\`，先允许为空，加好了核对一遍行数。`,
+      ).join('\n') +
+      '\n\n## 二、再回填\n\n```sql\nUPDATE users SET tenant_id = org_id\nWHERE tenant_id IS NULL\nLIMIT 5000;\n```\n\n' +
+      '| 表 | 行数 | 要多久 |\n|---|---:|---:|\n| users | 1,204,882 | 四分钟 |\n| orders | 9,310,027 | 二十六分钟 |\n\n' +
+      '## 三、最后收紧\n\n- 回填完了，再把这一列改成不许为空。\n- **老接口留一个版本**，下回再删。\n\n要现在就跑第一步吗？',
+    // 往login-refactor的日志里添一句，像它真的说了、你真的回了
+    writer = async () => {
+      const [file, sid, cwd] = JSON.parse(await js(`const s = ${S}; return JSON.stringify([s.path, s.sid, s.cwd])`));
+      return (type, message) =>
+        fs.appendFileSync(
+          file,
+          JSON.stringify({
+            type,
+            message: { role: type, ...message },
+            isSidechain: false,
+            cwd,
+            sessionId: sid,
+            entrypoint: 'cli',
+            timestamp: new Date().toISOString(),
+          }) + '\n',
+        );
+    };
 
   await step('打开', async () => {
     await woke();
@@ -527,22 +557,8 @@ export default async (E) => {
   // 站台上等着的那个人：鼠标到纸上，他回头；会话接着跑起来，他先上车，车才开
   await step('等着的人', async () => {
     if (blank) return;
-    const S = `eseat.con.sessions.find((s) => s.title === 'login-refactor')`,
-      sc = `(eseat.scene2 || eseat.scene)`,
-      [file, sid, cwd] = JSON.parse(await js(`const s = ${S}; return JSON.stringify([s.path, s.sid, s.cwd])`)),
-      say = (type, message) =>
-        fs.appendFileSync(
-          file,
-          JSON.stringify({
-            type,
-            message: { role: type, ...message },
-            isSidechain: false,
-            cwd,
-            sessionId: sid,
-            entrypoint: 'cli',
-            timestamp: new Date().toISOString(),
-          }) + '\n',
-        );
+    const sc = `(eseat.scene2 || eseat.scene)`,
+      say = await writer();
     await js(`eseat.con.ack.clear(); eseat.tags.sync(); return 1`);
     if (!(await unroll('login-refactor'))) return;
     await until('人请来了', `const s = ${sc}; return s?.mode === 'stop' && !!s.man && !!s.act?.ready`, '', T);
@@ -565,6 +581,62 @@ export default async (E) => {
       content: [{ type: 'text', text: '改完了，测试都过。' }],
     });
     await soon('又到站了', `return ${S}.state === 'wait'`);
+    hand('key', 53);
+    await soon('按esc收起', SHUT);
+    await away(900);
+  });
+
+  // 话长的，在纸上往下拨就展开全文；这一趟的票插在画的脚边，拿到眼前翻过来看
+  await step('看全文，看票', async () => {
+    if (blank) return;
+    const say = await writer();
+    say('user', { content: '把迁移的步骤写细一点' });
+    await soon('又跑起来了', `return ${S}.state === 'run'`);
+    say('assistant', {
+      id: 'msg_read',
+      stop_reason: 'end_turn',
+      content: [{ type: 'text', text: LONG }],
+    });
+    await soon('写完了', `return ${S}.state === 'wait'`);
+    await js(`eseat.con.ack.clear(); eseat.tags.sync(); return 1`);
+    if (!(await unroll('login-refactor'))) return;
+    hand('move', ...(await at(['#zhou .shi'])));
+    await sleep(400);
+    hand('wheel', 0, -60);
+    await soon(
+      '在纸上往下拨，立轴接着往下放',
+      `return eseat.hang.whole && eseat.hang.wen.querySelectorAll('.li').length === 12`,
+    );
+    await look('07b-看全文', 1600);
+    hand('move', ...(await at(['#zhou .juan'])));
+    for (let i = 0; i < 12; i++) hand('wheel', 0, -240);
+    await soon(
+      '接着往下滚，到底了',
+      `const j = eseat.hang.juan; return j.scrollTop > 100 && j.scrollTop + j.clientHeight > j.scrollHeight - 3`,
+    );
+    await look('07b-看到底', 500);
+    hand('key', 53);
+    await soon('先卷回去，立轴还挂着', `return !eseat.hang.whole && eseat.hang.up`);
+    if (!(await soon((v) => '票插在画边上：' + v, TUCK, '', T))) return;
+    await look('07c-立轴上的票', 1100);
+    hand('click', ...(await at(['#zhou .piao .yi'])));
+    await soon('点开，拿到眼前', BIG);
+    const b = JSON.parse(
+        await js(
+          `const b = eseat.card.yi.getBoundingClientRect(); return JSON.stringify([b.left, b.top, innerWidth - b.right, innerHeight - b.bottom, b.width])`,
+        ),
+      ),
+      f = main(await state()).frame;
+    ok(
+      b.slice(0, 4).every((x) => x > 0) && b[4] > 330,
+      `整张都在窗口里：${b.map(Math.round)}，窗口${f.width}×${f.height}`,
+    );
+    await look('07c-拿到眼前', 500);
+    hand('key', 49);
+    await soon('翻过来，背面是账', BACK);
+    await look('07c-背面', 500);
+    hand('key', 53);
+    await soon('插回去，立轴还挂着', `return eseat.card.at === 'tuck' && eseat.hang.up`);
     hand('key', 53);
     await soon('按esc收起', SHUT);
     await away(900);
@@ -994,6 +1066,97 @@ export default async (E) => {
       '换回车窗，大小位置都对',
     );
     await look('18-换回车窗');
+  });
+
+  // 到站给的票：插在窗角，点开翻面，去票夹里找到它；回了话，剪一个口收走
+  await step('车票', async () => {
+    if (blank) return;
+    const say = await writer(),
+      dir = `${home}/Library/Application Support/eseat/tickets`,
+      inBook = async (q, i = 0) => {
+        const w = (await state()).book,
+          b = JSON.parse(
+            await js(
+              `const b = document.querySelectorAll(${JSON.stringify(q)})[${i}].getBoundingClientRect(); return JSON.stringify([b.x + b.width / 2, b.y + b.height / 2])`,
+              'book',
+            ),
+          );
+        return [w.x + b[0], w.y + b[1]];
+      },
+      held = (say, not = 0) =>
+        soon(say, `return book.card.big && !book.card.go && book.card.t.n !== ${not} && book.card.t.title`, 'book', T);
+    await next.tell('back', 900);
+    await js(`eseat.con.look(${S}); return 1`);
+    await soon('换到这一趟', `return eseat.con.cur === ${S} && !eseat.con.busy`);
+    if (!(await soon((v) => '票插在窗角：' + v, TUCK, '', T))) return;
+    const id = await js(`return eseat.card.t.id`),
+      it = () => JSON.parse(fs.readFileSync(`${dir}/${id}.json`, 'utf8'));
+    await look('18b-票插在窗角', 900);
+    const [x, y] = await at(['#glass .piao .yi']);
+    hand('move', x, y - 14);
+    await soon('指到了，往上抽一点', `return eseat.card.at === 'up'`);
+    hand('click', x, y - 20);
+    await soon('拿到眼前', BIG);
+    await look('18c-拿到眼前', 600);
+    hand('key', 49);
+    await soon('翻过来', BACK);
+    await look('18d-背面', 600);
+    hand('click', ...(await at(['#glass .lan [data-k=book]'])));
+    await until('票夹开了', `return window.book?.fens.length`, 'book', T);
+    let s = await state();
+    ok(s.book && s.active && s.front === 'E席', `票夹是一扇正经的窗：${JSON.stringify(s.book)}`);
+    log(
+      '票夹里',
+      await js(`return book.list.length + '张，' + document.querySelectorAll('.ji').length + '天'`, 'book'),
+    );
+    await held((v) => '翻到刚才那张：' + v);
+    await look('18e-票夹，翻到那张', 900);
+    hand('key', 124);
+    await held((v) => '按右键，换下一张：' + v, it().n);
+    hand('key', 53);
+    await soon('放回去', `return !book.card.on`, 'book');
+    await soon(
+      (v) => `没留影的，暗房里照当时的样子冲了出来，眼前${v}份`,
+      `const L = book.fens.filter((f) => f.near && f.url); return !book.dev && !book.busy && L.length > 3 && L.every((f) => f.S[0].shot) && L.length`,
+      'book',
+      3 * T,
+    );
+    await look('18f-票夹', 900);
+    hand('click', ...(await inBook('[role=tab]', 1)));
+    await soon(
+      (v) => '按项目翻：' + v,
+      `return document.querySelectorAll('[role=tab]')[1].getAttribute('aria-selected') === 'true' && [...document.querySelectorAll('.ji b')].map((b) => b.textContent).join('、')`,
+      'book',
+    );
+    await look('18g-按项目', 3000);
+    hand('click', ...(await inBook('[role=tab]', 0)));
+    await sleep(500);
+    hand('key', 13, 'cmd');
+    await sleep(900);
+    s = await state();
+    ok(!s.book && main(s).shown, '⌘W合上票夹，车窗还在');
+    await left('book', '票夹合上，它那一页也走了');
+    log('选', await bar('E席/票夹'));
+    await until('从菜单也能打开', `return window.book?.fens.length`, 'book', T);
+    await sleep(600);
+    hand('key', 13, 'cmd');
+    await sleep(900);
+    sh('open -g eseat://book');
+    await until('从链接也能打开', `return window.book?.fens.length`, 'book', T);
+    await sleep(600);
+    hand('click', ...(await inBook('.jia h2')));
+    hand('key', 13, 'cmd');
+    await sleep(900);
+    ok(!(await state()).book, '又合上了');
+    ok(it().shot && !it().nip && fs.statSync(`${dir}/${id}.jpg`).size > 9000, `票存好了，画也在：${id}`);
+    await soon('票还插着', TUCK, '', T);
+    say('user', { content: '好，就这样' });
+    await soon('剪一个口，收走了', `return !eseat.card.on && eseat.card.el.hidden`, '', 20000);
+    ok(it().nip === 1, '票夹里那张也剪过了');
+    say('assistant', { id: 'msg_fare', stop_reason: 'end_turn', content: [{ type: 'text', text: '好的。' }] });
+    await sleep(1500);
+    await next.tell('back', 900);
+    await away(500);
   });
 
   await step('关掉再开', async () => {
