@@ -189,7 +189,7 @@ export default async (E) => {
     // 往login-refactor的日志里添一句，像它真的说了、你真的回了
     writer = async () => {
       const [file, sid, cwd] = JSON.parse(await js(`const s = ${S}; return JSON.stringify([s.path, s.sid, s.cwd])`));
-      return (type, message) =>
+      return (type, message, more) =>
         fs.appendFileSync(
           file,
           JSON.stringify({
@@ -200,6 +200,7 @@ export default async (E) => {
             sessionId: sid,
             entrypoint: 'cli',
             timestamp: new Date().toISOString(),
+            ...more,
           }) + '\n',
         );
     };
@@ -589,9 +590,30 @@ export default async (E) => {
   // 话长的，在纸上往下拨就展开全文；这一趟的票插在画的脚边，拿到眼前翻过来看
   await step('看全文，看票', async () => {
     if (blank) return;
-    const say = await writer();
+    if ((await form()) !== 'tags') await pick('放在哪儿/名签');
+    const say = await writer(),
+      f0 = '/Users/me/Projects/web/docs/迁移.md';
     say('user', { content: '把迁移的步骤写细一点' });
     await soon('又跑起来了', `return ${S}.state === 'run'`);
+    say('assistant', {
+      id: 'msg_edit',
+      stop_reason: 'tool_use',
+      content: [
+        { type: 'tool_use', id: 'w1', name: 'Edit', input: { file_path: f0, old_string: 'a', new_string: 'b' } },
+      ],
+    });
+    say(
+      'user',
+      { content: [{ type: 'tool_result', tool_use_id: 'w1', content: 'ok' }] },
+      {
+        toolUseResult: {
+          filePath: f0,
+          structuredPatch: [
+            { oldStart: 1, oldLines: 2, newStart: 1, newLines: 4, lines: [' #', '-a', '+b', '+c', '+d'] },
+          ],
+        },
+      },
+    );
     say('assistant', {
       id: 'msg_read',
       stop_reason: 'end_turn',
@@ -1085,6 +1107,7 @@ export default async (E) => {
       },
       held = (say, not = 0) =>
         soon(say, `return book.card.big && !book.card.go && book.card.t.n !== ${not} && book.card.t.title`, 'book', T);
+    if ((await form()) !== 'pane') await pick('放在哪儿/车窗');
     await next.tell('back', 900);
     await js(`eseat.con.look(${S}); return 1`);
     await soon('换到这一趟', `return eseat.con.cur === ${S} && !eseat.con.busy`);
