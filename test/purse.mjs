@@ -103,6 +103,13 @@ export default async ({ p, st, c, fs, path, assert, TMP, HOME, sleep, log, shot 
   );
   assert(fs.statSync(path.join(dir, t.id + '.jpg')).size > 9000, '画也存了');
   await shot('p_tuck');
+  assert.deepEqual(
+    await p.evaluate(() =>
+      Object.keys(eseat.scene).filter((k) => typeof Object.getPrototypeOf(eseat.scene)[k] === 'function'),
+    ),
+    [],
+    '照完相，没有哪一样把窗外的手艺盖住',
+  );
   const yi = p.locator('.piao .yi'),
     b = await yi.boundingBox(),
     g = await p.locator('#glass').boundingBox();

@@ -21,6 +21,7 @@ const P = 20480,
   STRIDE = 20,
   NB = 512,
   STEP = 10,
+  WIRE = { z: 21.5, gap: 48 }, // 路边的电线：离轨道多远，隔多少米一根杆
   // 铺满整块屏幕时换一套取景：退远一点看，屏幕越大退得越远。村子和日月小下去，山还是那么高；
   // 地平线放低，多露一些天，最近的屋子也不至于落到程序坞后面
   FAR = { a: 0.64, high: 1.3, fuji: 1.05, foot: 0.13, drop: 0.075, moon: 1.35 };
@@ -678,11 +679,15 @@ export class Scene {
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0);
     let c = null;
     if (this._sheet()) {
+      // 照相的往旁边挪了半步：正对着的地方，不许戳着一根电杆
+      const at = this.at((cut[0] + (x + w / 2) * cut[2]) / W, WIRE.z) / WIRE.gap;
       this.bare = true;
+      this.aside = (at - Math.floor(at) - 0.5) * WIRE.gap;
       this.want = false;
       this.render();
       c = this.photo(n, n);
       this.bare = false;
+      this.aside = 0;
     }
     gl.deleteFramebuffer(this.out);
     gl.deleteFramebuffer(this.fb);
@@ -1512,8 +1517,7 @@ export class Scene {
   }
   // 电线在画面这个横坐标上有多高；这一段没有电线就是null
   wire(sx) {
-    const z = 21.5,
-      G = 48,
+    const { z, gap: G } = WIRE,
       X = this.x + ((this.XR * 0.5 - sx) * z) / F,
       k = Math.floor(X / G);
     if (this.plain || this.bio(k * G).s >= 0.3 || this.bio((k + 1) * G).s >= 0.3) return null;
@@ -2051,9 +2055,8 @@ export class Scene {
     return [b.x + (x * b.w) / this.XR, b.y + y * b.w];
   }
   _wires(x) {
-    // 每48米一根电杆，四根线
-    const z = 21.5,
-      G = 48,
+    x -= this.aside || 0;
+    const { z, gap: G } = WIRE,
       hw = this.hw(z) + G,
       a = Math.floor((x - hw) / G),
       b = Math.ceil((x + hw) / G),
