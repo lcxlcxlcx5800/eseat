@@ -279,6 +279,10 @@ export class Hang {
     this._fleck();
     this.gone && this.gone();
   }
+  // 挂稳了，没在展开，也没在卷回去：画边上才好插东西
+  get firm() {
+    return this.up && this.o > 0.985 && !this.whole && !this.el.classList.contains('fang');
+  }
   // 连两头的轴一共多宽
   get w() {
     return BOX.w + (this.whole || this.wide ? WIDE : 0); // wide：车票拿到眼前了，比这幅宽

@@ -1302,6 +1302,8 @@ function ledge() {
     fs: 13.5,
   };
 }
+// 纸上的话长了短了，画跟着变矮变高，票的脚边也挪了
+new ResizeObserver(() => form !== 'pane' && card.lay()).observe(hang.art);
 // 留影：站着人的那一方
 function snap(sc, t) {
   const at = form === 'pane' ? square(sc.cv.height / sc.cv.width) : [13 / ART.w, 77 / ART.h, 241 / ART.w, 241 / ART.h];
@@ -1315,7 +1317,7 @@ async function fare(s) {
 // 该露哪一张，该不该收
 function wicket() {
   const inPane = form === 'pane',
-    s = inPane ? con.cur : hang.up && hang.o > 0.985 && !hang.whole ? hang.s : null,
+    s = inPane ? con.cur : hang.firm ? hang.s : null,
     sc = inPane ? scene : hang.con().scene;
   // 车又开了，票就算剪过
   for (const [sid, t] of till.m) if (!t.nip && con.sessions.find((q) => q.sid === sid)?.state === 'run') till.nip(t);

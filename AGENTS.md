@@ -53,6 +53,7 @@ git clone https://github.com/lcxlcxlcx5800/eseat && cd eseat && sh mac/build.sh 
 
 - 换放法、换线：点程序坞里的图标，屏幕左上角就是它的菜单，“放在哪儿”里换车窗、名签、桌面，“走哪条线”里换日本、中国、瑞士、挪威、法国、葡萄牙、美国；“E席 → 设置…”（⌘,）里也都有。在程序坞图标、车窗、签上点右键，或者点菜单栏右边那块小玻璃，都有同样的几项。每条线都有四季，平时跟着日子走，在同一处也能留在某一季。车窗抓住就能拖。
 - 它读什么：`~/.claude/projects`、`~/.codex/sessions`和`~/.gemini/antigravity*`里的会话记录，只读，不联网。
+- 车票：哪趟车到站，窗角和立轴上就插一张，点开能翻面，背面是这一程改了什么、提交了什么。攒在票夹里（菜单“会话”里的“票夹…”），按日子、按项目翻，能存成图。每张是`~/Library/Application Support/eseat/tickets`里的一个JSON加一张JPG，最多留八百张。设置里能关。
 - 在立轴上答：设置最底下，Claude Code和Codex各有一个开关。Claude Code那个，开就是加上面那条钩子，关就是撤走。Codex不用装什么，E席连的是它自己在这台Mac上开的app-server，两边同时收到那一问，要0.157以后的。Antigravity还没有给别的程序留口子，得回它那边答。
 - 以前从Claude里装过E席的，把那一扇退掉，不然两扇一起响铃。
 
@@ -65,6 +66,7 @@ open -g "eseat://season/spring"       # 留在哪一季：spring summer autumn w
 open -g "eseat://shade/down"          # 落帘，请勿打扰
 open -g "eseat://shade/up"            # 收帘
 open "eseat://session/<会话的uuid>"   # 看某一个会话
+open "eseat://book"                   # 打开票夹
 ```
 
 ## 卸
@@ -79,10 +81,12 @@ curl -fsSL https://raw.githubusercontent.com/lcxlcxlcx5800/eseat/main/install.sh
 
 - 画面、会话、交互都在`index.html`和`js/`，没有框架，没有打包。`mac/`只管窗口、菜单栏、快捷键和读写，`mac/shim.js`把它们接到页面上。
 - 画布画完要读回来的（存图、小组件、印章、取金粉），一律`getContext('2d', { willReadFrequently: true })`，从窗外取画用`scene.photo()`，别拿WebGL画布直接往别的画布上画，也别用OffscreenCanvas：macOS 27的WebKit里，那样读回来是空的。
-- 每条线四样东西：`js/lines/<线>.js`是画法（着色器、配色、沿途怎么摆），`js/kits/<线>.js`是行头（名签、立轴、帘子、坠子、印章、说的话），`js/acts/<线>.js`是站台上等着的那个人怎么演，`art/<线>/`是素材，由`brush/lines/`画出来。日本那条是底子，写在`js/scene.js`、`js/shaders.js`里。再加一条线，照着写这四样，配上屏风里的那幅`art/cards/<线>.webp`和设置里的四幅小画`mac/set/<线>/`，在`js/lines/index.js`和`js/lines/screen.js`里登记；`npm test`会把它从头走一遍。
+- 每条线六样东西：`js/lines/<线>.js`是画法（着色器、配色、沿途怎么摆），`js/kits/<线>.js`是行头（名签、立轴、帘子、坠子、印章、说的话），`js/acts/<线>.js`是站台上等着的那个人怎么演，`js/tickets/<线>.js`是车票的正反两面，`js/cars.js`里有它坐的什么车、钢轨多长，`art/<线>/`是素材，由`brush/lines/`画出来。日本那条是底子，写在`js/scene.js`、`js/shaders.js`里。再加一条线，照着写这六样，配上屏风里的那幅`art/cards/<线>.webp`、设置里的四幅小画`mac/set/<线>/`，和车票上备用的三张画`art/tickets/<线>-{night,gold,day}.webp`，在`js/lines/index.js`和`js/lines/screen.js`里登记；`npm test`会把它从头走一遍。
 - 等着的人是另一套：身子、头、胳膊、腿各画一片，绕着关节转，像纸偶。`js/act.js`是台子（转头、够东西、走路、藏进车里），`js/acts/<线>.js`是一出戏，`brush/acts/<线>.py`画那几片，`python3 brush/acts/pack.py <线>`拼成`art/<线>/act.webp`和`js/acts/<线>.map.js`。单位都是米，从两脚中间量起。一出戏写这几样：`near`离窗多近（照这个定留多细），`wide`半边身子多宽，`long`最多演几秒，`after`车开了还跟着演几秒，`walk(g, c)`动身`g`秒走出去几米，`pose(c)`照着`c.k`（看着你几成）和`c.g`（动身几秒，还没动身是-1）一片片往上放。`scene.near`是你凑近了没有；回了话先叫`scene.board()`，他上了车，车才开。`scene.plain`、`scene.flat`是横卷和小组件，那里还用图集里原来站着的那一张，所以两张要画得一样。画只在停站时取来，车开远了就还；改完跑`node test/act.mjs`。
 - 素材不直接进显卡：`js/plates.js`照画布的大小和这一季要什么，印成一副紧凑的版。留多细看`js/near.js`，所以加了东西、挪了远近，要跑一遍`node brush/near.mjs`重量，不然近处会糊。着色器里凡是拿图集坐标当尺子的，要换算成米或者像素，因为版的大小会变。
 - 没人看的时候，`park()`把画全还给显卡，只留着编好的着色器，醒来的那扇接过去用。所以在`Scene`里新开了贴图、帧缓冲，`quit()`里也要还掉，`test/rest.mjs`会数。不在屏幕上的网页，没有人等它，系统会让它干到一半睡过去：要它做事，就像`Press.swift`那样等它回话。
+- 车票：账是`js/sessions.js`里一程一程记的（`fare()`），`js/till.js`到站时开票、存盘、补从前的，`js/ticket.js`管排字和材质，拿在手里的那张是`js/card.js`，票夹是`js/book.js`，应用里外都用它。留影走`scene.shoot([x, y, w, h], n)`：另开一块帧缓冲按票上要的大小重画那一方，不从屏幕上裁，所以车窗多小，画都是清楚的。票上备用的三张画，是没有WebGL、或者还没轮到暗房（`js/darkroom.js`）时顶着用的。用完的画布一律当场`width = 0`，别等回收。改完跑`npm test`。
+- 立轴上的全文：日志里的长话只留头尾，拉开的时候由`js/helper.js`的`last`去日志里取回整段（Perl、Python两份要一起改），`js/prose.js`把Markdown排成节点，全走文本节点，不碰`innerHTML`。
 - 在立轴上直接答：`js/ask.js`是问和答的逻辑，还有那段钩子（`HOOK`，纯sh）；钩子把一问放进`~/Library/Application Support/eseat/ask`，`js/helper.js`里的小助手一直捏着它的管子，页面写好回执由小助手递过去，所以E席一退钩子就自己走。同时开着两份E席，信只归后来的那份（信箱里的`on`写着是谁）。规矩有三条，改的时候别破：没人看着的会话、子代理来问的，钩子必须立刻退出，不然那边会一直卡着；回执只对着某一封信，投信以前的动静一概不算；要批准的东西原样摆出来，看不见的字符也露出来，没看到底不给盖。`js/pick.js`画在纸上，`js/pane.js`画在云上，圈是`js/ring.js`一笔一笔画的，每条线的笔写在`js/kits/`的`brush`里。
 - Codex那边走的是`js/codex.js`：连上它自己的app-server（`~/.codex/app-server-control`里的插座，WebSocket，一帧一条JSON），中间那根线是一小段Perl，没有就用Python，两份要一起改。只接它眼下开着的会话，没开着的不碰；它问什么就原样摆出来，认不全的（`kind: 'see'`）只说它在等，不给在这儿答；没有它的车在跑，四十秒后收线。协议用`codex app-server generate-ts`看，`test/codex-fake.mjs`演的就是那几样。
 - `install.sh`里也有一份加钩子、撤钩子，和`js/ask.js`的`hook()`写出来的一字不差，`test/install.mjs`会比。设置页和README里那封给agent的信也是同一段，改了一处，另一处跟着改。

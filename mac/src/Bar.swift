@@ -141,7 +141,14 @@ import WebKit
     book?.win.makeKeyAndOrderFront(nil)
   }
   func closed(_ g: Page) {
-    if g === set { set = nil } else if g === book { book = nil } else { return }
+    if g === set {
+      set = nil
+    } else if g === book {
+      book = nil
+      App.me.main.yield(to: nil)
+    } else {
+      return
+    }
     DispatchQueue.main.async { g.quit() } // 等它关完了再拆
   }
 }

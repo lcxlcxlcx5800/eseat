@@ -186,12 +186,23 @@ final class Page: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDelegat
     hung = full
     win.canHide = !full
     web.greedy = !full
-    win.level = full ? NSWindow.Level(rawValue: 21) : top ? .floating : .normal // 名签：高过程序坞和全屏应用，低于菜单栏
+    win.level = full ? NSWindow.Level(rawValue: 21) : top && !meek ? .floating : .normal // 名签：高过程序坞和全屏应用，低于菜单栏
     var b: NSWindow.CollectionBehavior = [.ignoresCycle, full ? .fullScreenAuxiliary : .fullScreenNone]
     if spaces { b.insert(.canJoinAllSpaces) } else { b.insert(.managed) }
     if full { b.insert(.stationary) }
     win.collectionBehavior = b
   }
+  // 票夹翻着的时候，车窗让到它后面，别挡着票；合上了、去了别处，再回到最前
+  private var meek = false
+  func yield(to w: NSWindow?) {
+    guard role == "main", meek != (w != nil) else { return }
+    meek = w != nil
+    guard !hung, top else { return }
+    win.level = meek ? .normal : .floating
+    if let w, win.isVisible { win.order(.below, relativeTo: w.windowNumber) }
+  }
+  func windowDidBecomeKey(_ n: Notification) { if role == "book" { App.me.main.yield(to: win) } }
+  func windowDidResignKey(_ n: Notification) { if role == "book" { App.me.main.yield(to: nil) } }
   // ── 往页面里送消息 ──
   func send(_ fn: String, _ a: [Any?]) {
     let go = { [weak self] in

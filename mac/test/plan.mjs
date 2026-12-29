@@ -627,7 +627,7 @@ export default async (E) => {
     hand('wheel', 0, -60);
     await soon(
       '在纸上往下拨，立轴接着往下放',
-      `return eseat.hang.whole && eseat.hang.wen.querySelectorAll('.li').length === 12`,
+      `return eseat.hang.whole && eseat.hang.wen.querySelectorAll('.li').length === 14`,
     );
     await look('07b-看全文', 1600);
     hand('move', ...(await at(['#zhou .juan'])));
@@ -1105,6 +1105,12 @@ export default async (E) => {
           );
         return [w.x + b[0], w.y + b[1]];
       },
+      shut = async () => {
+        hand('key', 13, 'cmd');
+        let s;
+        for (let i = 0; i < 20 && (s = await state()).book; i++) await sleep(200);
+        return s;
+      },
       held = (say, not = 0) =>
         soon(say, `return book.card.big && !book.card.go && book.card.t.n !== ${not} && book.card.t.title`, 'book', T);
     if ((await form()) !== 'pane') await pick('放在哪儿/车窗');
@@ -1128,6 +1134,7 @@ export default async (E) => {
     await until('票夹开了', `return window.book?.fens.length`, 'book', T);
     let s = await state();
     ok(s.book && s.active && s.front === 'E席', `票夹是一扇正经的窗：${JSON.stringify(s.book)}`);
+    ok(main(s).shown && main(s).level === 0, `翻着票夹，车窗让到它后面：${main(s).level}`);
     log(
       '票夹里',
       await js(`return book.list.length + '张，' + document.querySelectorAll('.ji').length + '天'`, 'book'),
@@ -1154,24 +1161,19 @@ export default async (E) => {
     await look('18g-按项目', 3000);
     hand('click', ...(await inBook('[role=tab]', 0)));
     await sleep(500);
-    hand('key', 13, 'cmd');
-    await sleep(900);
-    s = await state();
-    ok(!s.book && main(s).shown, '⌘W合上票夹，车窗还在');
+    s = await shut();
+    ok(!s.book && main(s).shown && main(s).level === 3, `⌘W合上票夹，车窗还在，又回到最前：${main(s).level}`);
     await left('book', '票夹合上，它那一页也走了');
-    log('选', await bar('E席/票夹'));
+    log('选', await bar('会话/票夹'));
     await until('从菜单也能打开', `return window.book?.fens.length`, 'book', T);
     await sleep(600);
-    hand('key', 13, 'cmd');
-    await sleep(900);
+    await shut();
     sh('open -g eseat://book');
     await until('从链接也能打开', `return window.book?.fens.length`, 'book', T);
     await sleep(600);
-    hand('click', ...(await inBook('.jia h2')));
-    hand('key', 13, 'cmd');
-    await sleep(900);
-    ok(!(await state()).book, '又合上了');
+    ok(!(await shut()).book, '又合上了');
     ok(it().shot && !it().nip && fs.statSync(`${dir}/${id}.jpg`).size > 9000, `票存好了，画也在：${id}`);
+    await js(`eseat.con.look(${S}); return 1`);
     await soon('票还插着', TUCK, '', T);
     say('user', { content: '好，就这样' });
     await soon('剪一个口，收走了', `return !eseat.card.on && eseat.card.el.hidden`, '', 20000);
