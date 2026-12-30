@@ -1354,6 +1354,32 @@ export default async (E) => {
     sh(`screencapture -x -D 2 "${out}/21-高清屏上，票的背面.png"`);
     await js(`book.card.close(); return 1`, 'book');
     await soon('放回去', `return !book.card.on && !book.card.go && !document.querySelector('.qu')`, 'book');
+    // 放回去的路上就往下滚：票跟着票夹走，不钉在窗上。手慢了，票已经放好了，就再来一回
+    let trip = [[0, 0]];
+    for (let n = 0; n < 4 && trip.at(-1)[1] < 40; n++) {
+      await js(`scrollTo(0, 0); return 1`, 'book');
+      await sleep(600);
+      await js(`book.fens[1].click(); return 1`, 'book');
+      await until('拿起来', `return book.card.big && !book.card.go`, 'book', T);
+      await js(
+        `const at = (e) => { const b = e.getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2]; }, f = book.fens[1], L = (window.trip = []),
+           go = () => {
+             if (book.card.el.hidden) return;
+             const [a, z] = [at(book.card.yi), at(f)];
+             L.push([Math.hypot(a[0] - z[0], a[1] - z[1]), scrollY]);
+             requestAnimationFrame(go);
+           };
+         book.card.close();
+         go();
+         return 1`,
+        'book',
+      );
+      for (let i = 0; i < 14; i++) (hand('wheel', 0, -50), await sleep(8));
+      await until('放回去', `return !book.card.on && book.card.el.hidden && !document.querySelector('.qu')`, 'book');
+      trip = JSON.parse(await js(`return JSON.stringify(trip)`, 'book'));
+    }
+    const off = Math.round(Math.max(...trip.slice(1).map((r, i) => r[0] - trip[i][0]))); // 哪一帧比上一帧又远了：没跟上
+    ok(trip.at(-1)[1] >= 40 && off < 6 && trip.at(-1)[0] < 6, `放回去的路上滚了${Math.round(trip.at(-1)[1])}，票一直跟着：最多又远了${off}，放下时差${Math.round(trip.at(-1)[0])}`); // prettier-ignore
     hand('move', w.x + w.width / 2, w.y + w.height / 2);
     for (let i = 0; i < 90; i++) (hand('wheel', 0, i % 45 < 30 ? -420 : 420), await sleep(16));
     await soon((v) => `猛翻一阵，眼前${v}份都在，没有空着的`, IN, 'book', T / 4);

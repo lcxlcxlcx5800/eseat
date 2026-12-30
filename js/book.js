@@ -236,8 +236,8 @@ export class Book {
       this.eyes.observe(f);
       this.now.observe(f);
     }
-    // 正拿在手里的那张，原处还空着
-    if (this.held && this.card.big) {
+    // 正拿在手里的、正放回去的那张，原处还空着
+    if (this.held && (this.card.big || this.card.homing)) {
       this.held = this._fen(this.want);
       this.held?.classList.add('qu');
     }
