@@ -15,6 +15,44 @@ export const wipe = async () => {
   look(true);
   return n;
 };
+// 从票夹里拿起一张，放回去，路上就往下滚：票要跟着票夹走，放下马上就在。room：滚的是哪一块，不给就是整页
+export const putBack = async (room) => {
+  const book = window.book || window.eseat.purse,
+    box = room ? document.querySelector(room) : document.scrollingElement,
+    at = (e) => {
+      const b = e.getBoundingClientRect();
+      return [b.x + b.width / 2, b.y + b.height / 2];
+    },
+    frame = () => new Promise((r) => requestAnimationFrame(r)),
+    f = book.fens.find((f) => f.near && f.k),
+    L = [];
+  f.click();
+  while (!book.card.big || book.card.go) await frame();
+  const y0 = box.scrollTop;
+  book.card.close();
+  for (let n = 0; n < 400 && L.filter((r) => !r.up).length < 12; n++) {
+    await frame();
+    const up = !book.card.el.hidden,
+      [a, z] = [at(up ? book.card.yi : f.cv.at(-1)), at(f)];
+    L.push({
+      up,
+      off: Math.hypot(a[0] - z[0], a[1] - z[1]),
+      gone: box.scrollTop - y0,
+      seen: +getComputedStyle(f.cv.at(-1)).opacity,
+    });
+    if (n > 3) box.scrollTop += 24;
+  }
+  const fly = L.filter((r) => r.up),
+    rest = L.filter((r) => !r.up);
+  return {
+    from: fly[0].off,
+    rolled: fly.at(-1).gone, // 还没放下，票夹已经滚了多远
+    stray: Math.max(...fly.slice(1).map((r, i) => r.off - fly[i].off)), // 哪一帧比上一帧又远了多少：跟不上就越来越远
+    land: Math.max(...rest.map((r) => r.off)), // 交回给原处那张的时候，还差多少
+    seen: Math.min(...rest.map((r) => r.seen)),
+    left: document.querySelectorAll('.qu').length,
+  };
+};
 // 没有显卡的机器上用软件渲染；CHROME可以指定别的浏览器
 export const browser = () =>
   chromium.launch({

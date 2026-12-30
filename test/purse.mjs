@@ -1,7 +1,7 @@
 // 车票：头一回把一个月的补上；到站给一张，留影，插在窗角；点开翻面；回了话剪口收走；重开还是那一张；票夹里翻得着
 import { LINES, today } from '../js/lines/index.js';
 import { desktop } from './mac.mjs';
-import { wipe } from './env.mjs';
+import { wipe, putBack } from './env.mjs';
 export default async ({ p, st, c, fs, path, assert, TMP, HOME, sleep, log, shot }) => {
   const dir = HOME + '/Library/Application Support/eseat/tickets',
     read = () =>
@@ -265,6 +265,28 @@ export default async ({ p, st, c, fs, path, assert, TMP, HOME, sleep, log, shot 
   assert(z && !(await q.evaluate(() => performance.getEntriesByType('resource').some((r) => /darkroom/.test(r.name)))), '在另一扇里冲的'); // prettier-ignore
   const bill = (T) => ({ ...T.find((t) => t.id === id), shot: 0 });
   assert.deepEqual(bill(read()), bill(L), '别的账没动');
+  // 放回去的路上就往下滚：票跟着票夹走，不钉在窗上；放下马上就在，不空一下
+  await q.bringToFront(); // 排在后头的页，浏览器一秒才给一帧
+  await q.evaluate(() => scrollTo(0, 0));
+  await ready();
+  const ride = await q.evaluate(putBack);
+  log('放回去的路上就滚', ride);
+  assert(ride.rolled > 70 && ride.stray < 26 && ride.land < 10, '票没跟着票夹走');
+  assert.deepEqual([ride.seen, ride.left], [1, 0], '放下以后空了一下');
+  // 点露出半截的那张，票夹不跟着跳
+  const cut = await q.evaluate(async () => {
+    const f = book.fens.filter((f) => f.near).at(-1),
+      b = f.getBoundingClientRect();
+    scrollBy(0, b.top + b.height / 2 - innerHeight);
+    await new Promise((r) => setTimeout(r, 300));
+    const y = scrollY;
+    f.click();
+    await new Promise((r) => setTimeout(r, 500));
+    return [scrollY - y, book.card.big];
+  });
+  assert.deepEqual(cut, [0, true], '点露出半截的票，票夹跳了一下');
+  await q.keyboard.press('Escape');
+  await q.waitForFunction(() => !book.card.on);
   // 猛翻一阵，停下来，眼前没有空着的
   await q.mouse.move(500, 400);
   for (let r = 0; r < 4; r++)
