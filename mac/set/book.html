@@ -56,6 +56,17 @@
     </style>
   </head>
   <body>
+    <script>
+      // 滚动条占不占地方：用触控板的不占，浮在上头，就不去动它。要在票摆出来之前定好，滚动条建起来以后就不认了
+      {
+        const d = Object.assign(document.createElement('div'), {
+          style: 'position: absolute; visibility: hidden; width: 60px; height: 60px; overflow: scroll',
+        });
+        document.body.append(d);
+        document.documentElement.classList.toggle('gun', d.offsetWidth > d.clientWidth);
+        d.remove();
+      }
+    </script>
     <div id="jia"></div>
     <script type="module">
       import { Book } from './js/book.js';
@@ -125,17 +136,6 @@
         book = window.book = new Book(root, { ...o, list: /[?&]empty/.test(location.search) ? [] : fares() });
       }
       dark.addEventListener('change', () => book.dye());
-      // 滚动条占不占地方：触控板的不占，浮在上头，就不去动它
-      const rod = () => {
-        const d = Object.assign(document.createElement('div'), {
-          style: 'position: absolute; visibility: hidden; width: 60px; height: 60px; overflow: scroll',
-        });
-        document.body.append(d);
-        document.documentElement.classList.toggle('gun', d.offsetWidth > d.clientWidth);
-        d.remove();
-      };
-      rod();
-      addEventListener('focus', rod);
       addEventListener('contextmenu', (e) => e.preventDefault());
     </script>
   </body>
