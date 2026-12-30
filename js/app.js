@@ -547,7 +547,6 @@ function frame(t) {
   const dt = Math.min(0.1, gap / 1000),
     now = Date.now();
   if (!scene) return;
-  if (scene.dead || scene.gl.isContextLost()) return void sever();
   if (!con.frozen) {
     con.frame(dt, now);
     pane.frame(now);
@@ -574,8 +573,9 @@ function frame(t) {
     con2.frame(dt, now);
     scene2.step(dt);
     scene2.render();
-    if (scene2.dead || scene2.gl.isContextLost()) mend();
+    if (scene2.gl.isContextLost() || scene2.stuck()) mend();
   }
+  if (scene.gl.isContextLost() || scene.stuck()) return void sever();
   if (!hq && strain.frame(gap, due, Math.min(devicePixelRatio || 1, 2))) {
     fit();
     scene.render(); // 画布换了大小就空了，马上补一张，不闪

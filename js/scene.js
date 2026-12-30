@@ -714,24 +714,23 @@ export class Scene {
     g.putImageData(I, 0, 0);
     return c;
   }
-  // 显卡那头还接不接得住：隔一会儿插一面小旗，看它举没举。好几秒还不举，就是断了又没报信：画照样往外送，那头一张也没画，还全堆在显存里
-  _pulse() {
+  // 显卡那头还接不接得住：隔一会儿插一面小旗，看它举没举。好几秒还不举，就是断了又没报信：画照样往外送，那头一张也没画，还全堆在显存里。
+  // 每一帧画完叫一回，一口气连画许多张的时候别叫：不让浏览器歇一下，旗子本来就举不起来
+  stuck() {
     const gl = this.gl,
       t = performance.now(),
       b = (this.flag ||= { f: null, at: 0, look: 0, n: 0 });
     b.n++;
-    if (t < b.look) return;
+    if (t < b.look) return false;
     b.look = t + 1000;
     if (b.f) {
-      if (gl.clientWaitSync(b.f, 0, 0) === gl.TIMEOUT_EXPIRED) {
-        this.dead = t - b.at > 8000 && b.n > 40; // 睡了一觉刚醒的不算，要真送出去过几十张
-        return;
-      }
+      if (gl.clientWaitSync(b.f, 0, 0) === gl.TIMEOUT_EXPIRED) return t - b.at > 8000 && b.n > 40; // 睡了一觉刚醒的不算，要真送出去过几十张
       gl.deleteSync(b.f);
     }
     b.f = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
     b.at = t;
     b.n = 0;
+    return false;
   }
   // 画面缩成十几个像素，给窗里漏出来的光上色。这一帧画完顺手缩一份，过几帧再来取，不让显卡停下来等
   tint() {
@@ -1463,7 +1462,6 @@ export class Scene {
     }
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     if (this.want) this._shrink();
-    if (!this.out) this._pulse();
     this._tidy();
   }
   // 霞和云上的字：遮住电线和远山，近处的树、灯、雪都从它前面过
