@@ -90,14 +90,14 @@ async function drive(op, arg, page, ms = +process.env.SLOW || 15000) {
   throw new Error(`没有回话：${op} ${String(arg).slice(0, 80)}`);
 }
 const js = (code, page) => drive('js', code, page),
+  got = (v) => v && !/^(JS:|没有这一页$)/.test(v), // 窗还没开出来，不算
   state = () => drive('state'),
   pick = (t) => drive('pick', t),
   bar = (t) => drive('bar', t), // 屏幕左上角的菜单
   dock = (t) => drive('dock', t), // 程序坞图标上的右键菜单
   until = async (what, code, page, ms = 20000) => {
     let v;
-    for (const t = Date.now(); Date.now() - t < ms; await sleep(200))
-      if ((v = await js(code, page)) && !/^JS:/.test(v)) return v;
+    for (const t = Date.now(); Date.now() - t < ms; await sleep(200)) if (got((v = await js(code, page)))) return v;
     log(
       await js(
         `return JSON.stringify([typeof window.claude, typeof window.webkit?.messageHandlers?.eseat, typeof window.eseat, navigator.userAgent])`,
@@ -157,7 +157,7 @@ const soon = async (what, code, page = '', ms = process.env.SLOW ? 45000 : 6000)
   const say = (v) => (typeof what === 'function' ? what(v) : what);
   let v;
   for (const t = Date.now(); Date.now() - t < ms; await sleep(120))
-    if ((v = await js(code, page)) && !/^JS:/.test(v)) return ok(v, say(v));
+    if (got((v = await js(code, page)))) return ok(v, say(v));
   return ok(false, `${say(v)}（${v}）`);
 };
 const main = (s) => s.pages.find((p) => p.role === 'main');
