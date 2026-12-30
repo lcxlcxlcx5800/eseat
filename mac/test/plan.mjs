@@ -28,6 +28,7 @@ export default async (E) => {
       home,
     } = E,
     T = 60000,
+    T0 = Date.now(),
     blank = !!process.env.BLANK,
     // 有的虚拟机画得太慢，那里只试反应，不等画面
     look = async (name, ms = 0) => {
@@ -153,6 +154,11 @@ export default async (E) => {
         T,
       );
       await mirror(page);
+      // 停了十分钟的，签自己会收上去。试车越走越长，别半路上还垂着的忽然收了：都按开车那一刻算
+      if (!page)
+        await js(
+          `Object.defineProperty(eseat.con, 'hold', { get: () => 6e5 + Date.now() - ${T0}, configurable: true }); return 1`,
+        );
     },
     // 屏幕上哪一点：立轴、车窗里的一样东西的正中
     at = async (q) => {
