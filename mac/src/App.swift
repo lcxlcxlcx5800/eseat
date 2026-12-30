@@ -120,7 +120,11 @@ enum Env {
       // 和别的应用一样，点了车窗，屏幕左上角就换成它。名签不算：那是顺手看一眼，不该打断你
       if !g.hung, Bar.me.dock, !NSApp.isActive { NSApp.activate(ignoringOtherApps: true) }
       g.press = (p, g.win.frame.origin)
-      guard g.web.rim(e) else { return e }
+      guard g.web.rim(e) else {
+        // 应用本来就在前面（刚合上票夹、关了设置）：系统不把键盘交给这扇窗，拿起一张票，按空格、Esc都没反应
+        if !g.hung, NSApp.isActive, !g.win.isKeyWindow { g.win.makeKey() }
+        return e
+      }
       g.drag = (p, g.win.frame.origin)
       g.rimmed = true
       return nil

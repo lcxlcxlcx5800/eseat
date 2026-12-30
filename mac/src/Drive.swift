@@ -105,6 +105,12 @@
         } else {
           r("没有这一项：\(s)")
         }
+      case "place": // 把哪扇窗挪到哪儿、多大：屏幕上的位置，从主屏左上角数起
+        guard let p, let v = (try? JSONSerialization.jsonObject(with: Data(s.utf8))) as? [Double], v.count == 4 else {
+          return r("没挪成")
+        }
+        p.win.setFrame(Geo.into(v[0], v[1], v[2], v[3]), display: true)
+        r(p.win.backingScaleFactor)
       case "url":
         App.me.application(NSApp, open: [URL(string: s)!])
         r(true)

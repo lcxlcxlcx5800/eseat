@@ -7,6 +7,7 @@ export default async (E) => {
       sleep,
       log,
       hand,
+      drive,
       js,
       state,
       pick,
@@ -42,6 +43,21 @@ export default async (E) => {
       let v;
       for (let i = 0; i < 40; i++, await sleep(400)) if (!(v = (await state()).alive).includes(role)) break;
       ok(!v.includes(role), `${what}，还在的：${v.join()}`);
+    },
+    // 屏幕上这一块是什么颜色：缩成40×20个点
+    pix = (...box) => {
+      const f = '/tmp/eseat-pix';
+      sh(`screencapture -x -R${box.map(Math.round)} ${f}.png && sips -z 20 40 -s format bmp ${f}.png --out ${f}.bmp`);
+      const b = fs.readFileSync(f + '.bmp'),
+        [at, w, h, n] = [b.readUInt32LE(10), b.readInt32LE(18), b.readInt32LE(22), b.readUInt16LE(28) / 8],
+        row = Math.ceil((w * n) / 4) * 4,
+        v = [];
+      for (let y = 0; y < Math.abs(h); y++)
+        for (let x = 0; x < w; x++) {
+          const i = at + (h > 0 ? h - 1 - y : y) * row + x * n;
+          v.push(b[i + 2], b[i + 1], b[i]);
+        }
+      return v;
     },
     // 一张签在窗口里的什么地方：中心、宽、露出来多高
     tag = async (t) =>
@@ -1288,6 +1304,49 @@ export default async (E) => {
     await next.tell('back', 3600);
   });
 
+  // 在高清屏上、动画开着，把票夹翻一遍。试车的机器默认是一倍屏、“减弱动态效果”：背面露出正面的反字，就是这么漏过去的
+  const leaf = async (q) => {
+    const IN = `const L = book.fens.filter((f) => f.near); return !book.busy && !book.jobs.length && L.length > 0 && L.every((f) => f.classList.contains('on')) && L.length`;
+    log('选', await bar('会话/票夹'));
+    await until('票夹开了', `return window.book?.fens.length`, 'book', T);
+    ok((await drive('place', JSON.stringify([q.x + 110, q.y + 30, 1060, 740]), 'book')) === 2, '票夹挪到高清屏上');
+    await js(`book.still = book.card.still = false; return 1`, 'book');
+    await soon((v) => `票摆好了，眼前${v}份`, IN, 'book', T);
+    const w = (await state()).book;
+    hand('move', w.x + w.width - 40, w.y + w.height - 60);
+    await js(`book.fens[0].click(); return 1`, 'book');
+    await soon('拿起来，两面都画清楚了', `return book.card.big && !book.card.go && Math.min(...book.card.made) > 2`, 'book', T); // prettier-ignore
+    hand('key', 49);
+    await soon('翻过去，停稳了', `return book.card.q.f.p === 180 && !book.card.go`, 'book', T);
+    await sleep(900);
+    const v = JSON.parse(
+        await js(
+          `const { small } = await import('./js/ticket.js'), k = book.card, b = k.yi.getBoundingClientRect(),
+             at = (c, rev) => {
+               const t = Object.assign(document.createElement('canvas'), { width: 320, height: 160 }), g = t.getContext('2d', { willReadFrequently: true });
+               if (rev) g.setTransform(-1, 0, 0, 1, 320, 0);
+               g.drawImage(c, c.width * 0.05, c.height * 0.05, c.width * 0.9, c.height * 0.9, 0, 0, 320, 160);
+               return [...small(t, 40).getContext('2d').getImageData(0, 0, 40, 20).data].filter((_, i) => i % 4 < 3);
+             };
+           return JSON.stringify({ box: [b.x + b.width * 0.05, b.y + b.height * 0.05, b.width * 0.9, b.height * 0.9], like: [at(k.cv[1]), at(k.cv[0]), at(k.cv[0], 1)] })`,
+          'book',
+        ),
+      ),
+      see = pix(w.x + v.box[0], w.y + v.box[1], v.box[2], v.box[3]),
+      far = v.like.map((L) => Math.round((L.reduce((a, x, i) => a + Math.abs(x - see[i]), 0) / L.length) * 10) / 10);
+    ok(far[0] < 12 && far[0] < Math.min(far[1], far[2]) / 2, `屏幕上看见的是背面：和背面差${far[0]}，和正面差${far[1]}，和正面的反字差${far[2]}`); // prettier-ignore
+    sh(`screencapture -x -D 2 "${out}/21-高清屏上，票的背面.png"`);
+    hand('key', 53);
+    await soon('放回去', `return !book.card.on && !book.card.go && !document.querySelector('.qu')`, 'book');
+    hand('move', w.x + w.width / 2, w.y + w.height / 2);
+    for (let i = 0; i < 90; i++) (hand('wheel', 0, i % 45 < 30 ? -420 : 420), await sleep(16));
+    await soon((v) => `猛翻一阵，眼前${v}份都在，没有空着的`, IN, 'book', T / 4);
+    sh(`screencapture -x -D 2 "${out}/22-高清屏上，猛翻过.png"`);
+    await soon('没留影的都补画好了', `return !book.dev && book.fens.filter((f) => f.near).every((f) => f.S[0].shot)`, 'book', 2 * T); // prettier-ignore
+    await left('dark', '补画旧票的那扇看不见的窗，没活就走');
+    hand('key', 13, 'cmd');
+    await left('book', '票夹合上');
+  };
   await step('两块屏幕', async () => {
     const two = spawn('build/screen', [], { stdio: ['ignore', 'pipe', 'inherit'] });
     log('接上', await new Promise((r) => two.stdout.once('data', (d) => r(String(d).trim()))));
@@ -1339,6 +1398,7 @@ export default async (E) => {
         `return devicePixelRatio === ${n} && eseat.scene?.W === ${n} * document.querySelector('#glass').clientWidth`;
       await put(q.x + 200, q.y + 120);
       await soon('挪到高清屏上，一个点画两个像素', fits(2));
+      if (!blank) await leaf(q);
       await put(200, 200);
       await soon('挪回来，一个点画一个', fits(1));
     } else log('没认出高清的那块');
