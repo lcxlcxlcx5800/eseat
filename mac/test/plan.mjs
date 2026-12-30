@@ -1093,6 +1093,11 @@ export default async (E) => {
     F.close();
     await soon('它退了，那一问也收走', `return !${S}.box && !eseat.wire.p`);
     ok(!wires(), '那根线没留下');
+    // 那头已经不听了，这头还在写：写不进去就算了，应用不能跟着没
+    const left = await js(
+      `const P = (await claude.use('desktop')).childProcess, p = P.spawn('/bin/sh', ['-c', 'exec 0<&-; sleep 1; exit 7'], {}), over = new Promise((r) => p.on('close', r)); await p.pid; await new Promise((r) => setTimeout(r, 500)); for (let i = 0; i < 3; i++) await p.stdin.write('x\\n'); return await over`,
+    );
+    ok(left === 7, `那头先走了，往里写也不碍事（${left}）`);
     await away();
   });
 
