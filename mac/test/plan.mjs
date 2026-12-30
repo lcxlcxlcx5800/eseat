@@ -1184,6 +1184,8 @@ export default async (E) => {
     const id = await js(`return eseat.card.t.id`),
       it = () => JSON.parse(fs.readFileSync(`${dir}/${id}.json`, 'utf8'));
     await look('18b-票插在窗角', 900);
+    await over(); // 慢的机器上截一张图要好几秒，手停久了，车就回去看正在问你的那一趟
+    await soon('票还插着', TUCK, '', T);
     const [x, y] = await at(['#glass .piao .yi']);
     hand('move', x, y - 14);
     await soon('指到了，往上抽一点', `return eseat.card.at === 'up'`);
