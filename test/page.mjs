@@ -182,7 +182,7 @@ await p.waitForFunction(() => document.querySelectorAll('#purse .fen.on').length
 const ride = await p.evaluate(putBack, '#purse'),
   mid = await p.evaluate(midway, '#purse');
 console.log('放回去的路上就滚', ride, mid);
-assert(ride.rolled > 70 && ride.stray < 26 && ride.land < 10, '票没跟着票夹走');
+assert(ride.rolled > 70 && ride.stray < 8 && ride.land < 10, '票没跟着票夹走');
 assert.deepEqual([ride.seen, ride.left], [1, 0], '放下以后空了一下');
 assert(mid.again < 2 && mid.back < 2 && mid.away > 20 && mid.other < 4 && !mid.out && mid.home < 0.1, '半路上跳了一下');
 assert.deepEqual([mid.same, mid.left], [true, 0]);

@@ -271,7 +271,7 @@ export default async ({ p, st, c, fs, path, assert, TMP, HOME, sleep, log, shot 
   await ready();
   const ride = await q.evaluate(putBack);
   log('放回去的路上就滚', ride);
-  assert(ride.rolled > 70 && ride.stray < 26 && ride.land < 10, '票没跟着票夹走');
+  assert(ride.rolled > 70 && ride.stray < 8 && ride.land < 10, '票没跟着票夹走');
   assert.deepEqual([ride.seen, ride.left], [1, 0], '放下以后空了一下');
   const mid = await q.evaluate(midway);
   log('半路上又点', mid);
