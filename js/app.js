@@ -129,6 +129,8 @@ function build(by) {
   } catch (e) {
     scene = con.scene = null;
     console.warn('窗外画不出来', e);
+    // 是显卡还没缓过来，不是这条线的错：过一会儿再画
+    if (view.getContext('webgl2')?.isContextLost() ?? true) return (redo(), false);
     return line ? detour() : false;
   }
   con.scene = scene;
@@ -145,8 +147,17 @@ function build(by) {
     }
     view.classList.add('on');
     last = 0;
+    if (ghost && scene === sc) setTimeout(bare, 1300, ghost);
   });
   return true;
+}
+// 新的画还没好，先顶着的那张照片。画好了，慢慢露出来，再撤它
+let ghost = null;
+function bare(p = ghost) {
+  if (!p) return;
+  p.remove();
+  URL.revokeObjectURL(p.src);
+  if (p === ghost) ghost = null;
 }
 // 这条线在这台机器上画不出来，先走日本那条，别空着一扇窗。日本那条也不行，就是这台机器不会画，行头照旧
 function detour() {
@@ -162,19 +173,33 @@ function detour() {
   label();
   return true;
 }
-// 显卡把画弄丢了，过一会儿重画
+// 显卡把画弄丢了，过一会儿重画。头一回多半它还没缓过来，就隔得越来越久地再试，直到画出来，别空着一扇窗等人来重开
+let late = 0,
+  tries = 0,
+  born = 0; // 眼下这幅是什么时候画起来的
+function redo() {
+  if (born && Date.now() - born > 30e3) tries = 0; // 好好画了一阵才断的，从头数
+  born = 0;
+  clearTimeout(late);
+  late = setTimeout(() => scene || parked || rebuild(), Math.min(60e3, 900 * 1.7 ** tries++));
+}
 function watch() {
   const cv = view;
   cv.addEventListener(
     'webglcontextlost',
     (e) => {
       e.preventDefault();
-      if (scene?.cv !== cv) return;
-      scene = con.scene = null;
-      setTimeout(rebuild, 900);
+      if (scene?.cv === cv) cut();
     },
     { once: true },
   );
+}
+// 断了：这一幅不要了，重画
+function cut() {
+  const sc = scene;
+  scene = con.scene = null;
+  sc.quit();
+  redo();
 }
 function rebuild(by) {
   // 歇着的时候换了线，或者显卡把它弄丢了，那支笔就用不上了
@@ -186,6 +211,7 @@ function rebuild(by) {
   }
   const ok = build(by);
   if (ok) {
+    born = Date.now();
     scroll.on ? scroll.repaint() : con.build(con.cur && con.cur.live ? con.cur : null);
     if (bound() !== here) setTimeout(travel, 1500); // 正换着线，显卡把画弄丢了：接着换
   }
@@ -213,19 +239,22 @@ async function park() {
   if (form !== 'tags' && !PRESS) {
     sc.box = null;
     sc.render();
-    const c = sc.photo(),
-      pic = (parked.pic = new Image());
-    pic.className = 'view on';
-    pic.alt = '';
-    view.before(pic);
-    c.toBlob(
-      (b) => {
-        if (b) pic.src = URL.createObjectURL(b);
-        c.width = c.height = 1;
-      },
-      'image/jpeg',
-      0.92,
-    );
+    const c = sc.photo();
+    if (c) {
+      const pic = (parked.pic = new Image());
+      pic.className = 'view on';
+      pic.alt = '';
+      view.before(pic);
+      c.toBlob(
+        (b) => {
+          if (b) pic.src = URL.createObjectURL(b);
+          c.width = c.height = 1;
+        },
+        'image/jpeg',
+        0.92,
+      );
+    }
+    bare();
   }
   // 没人在看，不用慢慢隐下去；画布还要接着用，别让下回醒得早的人看见它还黑着
   view.style.transition = 'none';
@@ -240,14 +269,9 @@ function wake() {
   const { pic, by } = parked;
   parked = null;
   offAt = 0;
-  const gone = () => {
-    if (!pic) return;
-    pic.remove();
-    URL.revokeObjectURL(pic.src);
-  };
-  if (!rebuild(by)) return gone();
-  if (!pic) view.style.transition = 'none'; // 没有照片可换的，画好就在，不用慢慢显
-  Promise.resolve(scene.loading).then(() => setTimeout(gone, 1300));
+  bare();
+  ghost = pic;
+  if (rebuild(by) && !pic) view.style.transition = 'none'; // 没有照片可换的，画好就在，不用慢慢显
 }
 setInterval(() => {
   if (PRESS) return; // 印小组件的那扇，印完自己会歇
@@ -496,6 +520,7 @@ function frame(t) {
   const dt = Math.min(0.1, gap / 1000),
     now = Date.now();
   if (!scene) return;
+  if (scene.dead || scene.gl.isContextLost()) return void cut();
   if (!con.frozen) {
     con.frame(dt, now);
     pane.frame(now);
@@ -522,6 +547,7 @@ function frame(t) {
     con2.frame(dt, now);
     scene2.step(dt);
     scene2.render();
+    if (scene2.dead || scene2.gl.isContextLost()) mend();
   }
   if (!hq && strain.frame(gap, due, Math.min(devicePixelRatio || 1, 2))) {
     fit();
@@ -994,6 +1020,22 @@ function easel() {
   con.also = con2;
   breeze(scene2, true);
   scene2.loading?.then(() => cv.classList.add('on'));
+}
+// 正展着的那一幅断了：撤掉，过一会儿重起；还起不来，就隔得久一点再试
+function mend(n = 0) {
+  strike();
+  clearTimeout(mend.t);
+  mend.t = setTimeout(
+    () => {
+      if (!hang.up || scene2 || form !== 'desk') return;
+      easel();
+      if (!scene2) return mend(n + 1);
+      con2.turn(hang.s);
+      fit();
+      nudge();
+    },
+    Math.min(20e3, 900 * 1.7 ** n),
+  );
 }
 function unease() {
   clearTimeout(easel.t);
@@ -2232,14 +2274,12 @@ async function pressroom() {
     off = false;
   await desk.D.fs.mkdir(dir, { recursive: true });
   const job = async (o) => {
-    const turn = o.line && o.line !== here,
-      cold = !!parked;
+    const turn = o.line && o.line !== here;
     if (turn) await change(o.line, true);
-    if (cold) {
-      wake();
-      await scene?.loading;
-    }
-    if (turn || cold) await set3();
+    if (parked) wake();
+    for (let i = 0; i < 60 && !scene; i++) await wait(200); // 显卡断了，正重起着
+    await scene?.loading;
+    if (turn || con3.scene !== scene) await set3();
     if (turn || (o.season ?? null) !== W.mon) off = false;
     stay(o.season);
     await scene?.loading; // 换了季节，树要重印
@@ -2260,7 +2300,21 @@ async function pressroom() {
     park(); // 印完就把版放掉，下一单来了再印
   };
   let line3 = Promise.resolve(); // 一单一单地印，不插队
-  N.hear('print', (o) => (line3 = line3.then(() => job(o)).catch((e) => console.warn(e))));
+  // 印到一半显卡断了，等它重起来再印一回
+  const again = async (e, o) => {
+    console.warn(e);
+    if (scene?.ready && !scene.gl.isContextLost()) return;
+    if (scene) cut();
+    await job(o);
+  };
+  N.hear(
+    'print',
+    (o) =>
+      (line3 = line3
+        .then(() => job(o))
+        .catch((e) => again(e, o))
+        .catch((e) => console.warn(e))),
+  );
   N.press('ready');
 }
 

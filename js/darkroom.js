@@ -37,6 +37,7 @@ export class Darkroom {
     sc.wait = 5;
     for (let i = 0; i < 50; i++) sc.step(1 / 30);
     const c = sc.shoot(square(H / W), PIC);
+    if (!c) throw new Error('显卡断了，没照成');
     return c;
   }
   quit() {

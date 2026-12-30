@@ -522,6 +522,7 @@ export class Scene {
         gl.deleteRenderbuffer(y.rb);
         gl.deleteSync(y.sync);
       }
+      if (this.flag?.f) gl.deleteSync(this.flag.f);
       if (!rest)
         for (const o of [...PROG.map((k) => this[k]), ...Object.values(this.plates?.p || {})]) gl.deleteProgram(o?.p);
       if (rest) {
@@ -696,7 +697,7 @@ export class Scene {
     Object.assign(this, { W, H, cut, tS, fb, want, out: null });
     return c;
   }
-  // 把刚画好的这一张取出来，小组件和存图用。从显卡里一行行读，不拿WebGL画布直接往别的画布上画：macOS 27上那样得到的是空的
+  // 把刚画好的这一张取出来，小组件和存图用。没照成就是空。从显卡里一行行读，不拿WebGL画布直接往别的画布上画：macOS 27上那样得到的是空的
   photo(w = this.cv.width, h = this.cv.height) {
     const gl = this.gl,
       row = w * 4,
@@ -707,9 +708,30 @@ export class Scene {
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.out || null);
     gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, d);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    // 显卡正好断了，读回来的全是零：画是不透明的，正中间那一点都没有，就是没照成。别把一张黑的当画存下来
+    if (gl.isContextLost() || !d[((h >> 1) * w + (w >> 1)) * 4 + 3]) return null;
     for (let y = 0; y < h; y++) I.data.set(d.subarray((h - 1 - y) * row, (h - y) * row), y * row); // 显卡里是倒着放的
     g.putImageData(I, 0, 0);
     return c;
+  }
+  // 显卡那头还接不接得住：隔一会儿插一面小旗，看它举没举。好几秒还不举，就是断了又没报信：画照样往外送，那头一张也没画，还全堆在显存里
+  _pulse() {
+    const gl = this.gl,
+      t = performance.now(),
+      b = (this.flag ||= { f: null, at: 0, look: 0, n: 0 });
+    b.n++;
+    if (t < b.look) return;
+    b.look = t + 1000;
+    if (b.f) {
+      if (gl.clientWaitSync(b.f, 0, 0) === gl.TIMEOUT_EXPIRED) {
+        this.dead = t - b.at > 8000 && b.n > 40; // 睡了一觉刚醒的不算，要真送出去过几十张
+        return;
+      }
+      gl.deleteSync(b.f);
+    }
+    b.f = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+    b.at = t;
+    b.n = 0;
   }
   // 画面缩成十几个像素，给窗里漏出来的光上色。这一帧画完顺手缩一份，过几帧再来取，不让显卡停下来等
   tint() {
@@ -1441,6 +1463,7 @@ export class Scene {
     }
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     if (this.want) this._shrink();
+    if (!this.out) this._pulse();
     this._tidy();
   }
   // 霞和云上的字：遮住电线和远山，近处的树、灯、雪都从它前面过

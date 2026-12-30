@@ -430,7 +430,8 @@ export class Scroll {
     const sc = this.scene();
     if (sc) {
       sc.render();
-      g.drawImage(sc.photo(), ...h);
+      const c = sc.photo();
+      if (c) g.drawImage(c, ...h);
     }
     box(h, pl);
     g.strokeStyle = pl;
