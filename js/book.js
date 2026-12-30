@@ -2,6 +2,7 @@
 import { draw, felt, W, H } from './ticket.js';
 import { Card } from './card.js';
 import { cn, cq, how, dayCn } from './words.js';
+import { lineAt } from './lines/index.js';
 const DAY = 864e5,
   wait = (ms) => new Promise((r) => setTimeout(r, ms)),
   CSS = `
@@ -35,9 +36,13 @@ const DAY = 864e5,
 /* 一份：最上头是最近那张 */
 .jia .fen { position: relative; aspect-ratio: ${W} / ${H}; rotate: var(--r, 0deg); transition: translate .32s cubic-bezier(.2, .8, .3, 1), rotate .32s; }
 .jia .fen:hover { translate: 0 -5px; rotate: 0deg; }
-.jia .fen img, .jia .fen i { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; transition: opacity .35s; }
-.jia .fen i { inset: 3px 2px 1px; width: auto; height: auto; border-radius: 4px; box-shadow: 0 4px 9px var(--sh), 0 1px 2px var(--sh); }
-.jia .fen.on img, .jia .fen.on i { opacity: 1; }
+.jia .fen img { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; transition: opacity .35s; }
+.jia .fen i { position: absolute; inset: 3px 2px 1px; border-radius: 4px; box-shadow: 0 4px 9px var(--sh), 0 1px 2px var(--sh); }
+.jia .fen.on img { opacity: 1; }
+/* 还没印上画的，先是一张空白的纸；画浮上来了再收走，不然剪过的口子里也是纸 */
+.jia .fen i::after { content: ''; position: absolute; inset: -3px -2px -1px; border-radius: 3.5px; background: var(--pa); }
+.jia .fen.on i::after { opacity: 0; transition: opacity 0s .4s; }
+.jia .fen.qu i::after { opacity: 0; transition: none; }
 .jia .fen .di { filter: brightness(.86); transition: none; }
 .jia .fen .di.a { translate: 4px 3.5px; rotate: 1.7deg; }
 .jia .fen .di.b { translate: -4px 5px; rotate: -1.5deg; filter: brightness(.74); }
@@ -127,8 +132,18 @@ export class Book {
       { root: this.room || null },
     );
     this.jobs = [];
-    this.moved = 0; // 上一回滚动是什么时候
-    (this.room || window).addEventListener('scroll', () => (this.moved = performance.now()), { passive: true });
+    this.moved = this.pace = 0; // 上一回滚动是什么时候，滚得多快（一毫秒几个点）
+    let top = 0;
+    (this.room || window).addEventListener(
+      'scroll',
+      () => {
+        const y = (this.room || document.scrollingElement).scrollTop,
+          t = performance.now();
+        this.pace = Math.abs(y - top) / Math.max(8, t - this.moved);
+        [top, this.moved] = [y, t];
+      },
+      { passive: true },
+    );
     this.dye();
     addEventListener('keydown', (e) => this.card.big && this.card.key(e) && e.preventDefault());
     addEventListener('resize', () => this.card.lay());
@@ -273,6 +288,7 @@ export class Book {
         2.1
       ).toFixed(2) + 'deg',
     );
+    f.style.setProperty('--pa', lineAt(t.line).paper[t.mood]);
     if (S.length > 2) f.append(Object.assign(el('img', 'di b'), { alt: '' }));
     if (S.length > 1) f.append(Object.assign(el('img', 'di a'), { alt: '' }));
     f.append(el('i'), Object.assign(el('img', 'mian'), { alt: '' }));
@@ -307,21 +323,18 @@ export class Book {
   async _work() {
     if (this.busy) return;
     this.busy = true;
-    while (this.jobs.length) {
-      // 眼前的先画
-      const n = Math.max(
-          0,
-          this.jobs.findIndex((f) => f.near),
-        ),
-        [f] = this.jobs.splice(n, 1);
+    for (;;) {
+      // 滚得飞快，一闪就过去的不画：看不清，还白白占着内存。慢下来，眼前的先画
+      while (this.pace > 3 && performance.now() - this.moved < 100) await wait(40);
+      this.jobs = this.jobs.filter((f) => f.want && !f.url && f.isConnected);
+      const f = this.jobs.find((f) => f.near) || this.jobs[0];
+      if (!f) break;
+      this.jobs.splice(this.jobs.indexOf(f), 1);
       // 哪一张出了岔子，过一会儿再画一回；都不许把后面的堵住
-      if (f.want && !f.url && f.isConnected)
-        await Promise.race([this._paint(f), wait(8000).then(() => Promise.reject(new Error('画得太久')))]).catch(
-          (e) => {
-            console.warn(e);
-            if ((f.bad = (f.bad || 0) + 1) < 3) setTimeout(() => f.want && !f.url && this._line(f), 1200 * f.bad);
-          },
-        );
+      await Promise.race([this._paint(f), wait(8000).then(() => Promise.reject(new Error('画得太久')))]).catch((e) => {
+        console.warn(e);
+        if ((f.bad = (f.bad || 0) + 1) < 3) setTimeout(() => f.want && !f.url && this._line(f), 1200 * f.bad);
+      });
       await wait(0);
     }
     this.busy = false;

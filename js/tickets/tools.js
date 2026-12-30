@@ -125,6 +125,7 @@ export function melt(g, A, x, w, [from, to], fx = 0.5, edge) {
     const [m, n] = sheet(w, H, A.k);
     edge(n, w);
     h.drawImage(m, 0, 0, w, H);
+    m.width = 0;
   } else {
     const G = h.createLinearGradient(from, 0, to, 0);
     for (let i = 0; i <= 8; i++) {
@@ -135,6 +136,7 @@ export function melt(g, A, x, w, [from, to], fx = 0.5, edge) {
     h.fillRect(0, 0, w, H);
   }
   g.drawImage(q, x, 0, w, H);
+  q.width = 0; // 用完当场还，翻得快的时候，等回收就攒起来了
 }
 export const rule = (g, x0, y0, x1, y1, ink, w = 1, dash) => {
   g.save();

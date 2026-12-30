@@ -46,6 +46,7 @@ const leaf = (g, A, ink, a) => {
   g.globalAlpha = a;
   g.drawImage(q, 0, 0, W, H);
   g.restore();
+  q.width = 0;
 };
 const frame = (g, c) => {
   box(g, 7.5, 7.5, W - 15, H - 15, c.line, 1);
