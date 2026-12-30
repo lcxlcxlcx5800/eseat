@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <title>暗房</title>
+    <script>
+      if (location.pathname.includes('/mac/set/')) document.write('<base href="../../" />'); // 在仓库里直接打开，也找得着素材
+    </script>
+    <style>
+      @font-face {
+        font-family: Zhuque;
+        src: url(font/Zhuque.woff2);
+      }
+    </style>
+  </head>
+  <body>
+    <script type="module">
+      // 暗房：没留影的旧票，在这扇看不见的窗里照当时的样子补画一张，存好了说一声。票夹关了，或者没活了，本机就把它关掉
+      import { Darkroom } from './js/darkroom.js';
+      import { file } from './js/till.js';
+      const D = await window.claude.use('desktop'),
+        F = D.fs,
+        N = D.native,
+        room = new Darkroom();
+      await document.fonts.load('26px Zhuque', '票夹').catch(() => {});
+      N.hear('print', async (t) => {
+        let ok = false;
+        try {
+          const c = await room.develop(t),
+            b = await new Promise((r) => c.toBlob(r, 'image/jpeg', 0.88)),
+            f = file(t.id),
+            now = JSON.parse(await F.readFile(f + '.json', 'utf8')); // 冲的工夫里，也许剪过口、留过影了：以存着的为准
+          c.width = c.height = 0;
+          if (!now.shot && b) {
+            await F.writeFile(f + '.jpg', new Uint8Array(await b.arrayBuffer()));
+            await F.writeFile(f + '.json', JSON.stringify({ ...now, shot: 1 }), 'utf8');
+          }
+          ok = !!(now.shot || b);
+        } catch (e) {
+          console.warn(e);
+        }
+        N.bus({ shot: t.id, ok });
+      });
+      N.dark('ready');
+    </script>
+  </body>
+</html>

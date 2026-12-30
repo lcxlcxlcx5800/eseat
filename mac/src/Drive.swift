@@ -37,6 +37,7 @@
     }
     func page(_ s: String?) -> Page? {
       if s == "press" { return Press.shared.page }
+      if s == "dark" { return Press.dark.page }
       if s == "set" { return Bar.me.set }
       if s == "book" { return Bar.me.book }
       guard let s, s.hasPrefix("wall") else { return App.me.main }

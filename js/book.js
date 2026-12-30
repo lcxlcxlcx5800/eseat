@@ -3,6 +3,7 @@ import { draw, felt, W, H } from './ticket.js';
 import { Card } from './card.js';
 import { cn, cq, how, dayCn } from './words.js';
 const DAY = 864e5,
+  wait = (ms) => new Promise((r) => setTimeout(r, ms)),
   CSS = `
 .jia { --ink: #efdfb8; --dim: #a29469; --hair: rgba(214, 178, 106, .27); --gold: #d9b56c; --red: #c9402f; --sh: rgba(0, 0, 0, .55); --cloth: #161b26;
   position: relative; color: var(--ink); background: var(--cloth) var(--felt) 0 0 / 64px; font: 400 14px/1.6 Zhuque, STFangsong, 'Songti SC', serif; font-synthesis: none; }
@@ -47,6 +48,7 @@ const DAY = 864e5,
 .jia .kong i { display: block; width: 264px; aspect-ratio: ${W} / ${H}; margin: 0 auto 26px; border: 1.2px dashed var(--hair); border-radius: 4px; rotate: -1.4deg; }
 .shou { position: fixed; z-index: 60; inset: 0; pointer-events: none; }
 .shou .mu { background: rgba(6, 8, 14, .72); }
+.shou .piao:not(.big) .yi { pointer-events: none; } /* 正放回去的那张不挡手，点得着底下的 */
 @media (max-width: 720px) {
   .jia .ye1 { grid-template-columns: 30px minmax(0, 1fr); column-gap: 16px; padding: 0 18px 28px 14px; }
   .jia .ji { font-size: 17px; line-height: 30px; }
@@ -62,6 +64,8 @@ const el = (tag, cls, ...kids) => {
     e.append(...kids);
     return e;
   },
+  // 这一份画出来是什么样，全看这几样。没变，就不必重画
+  keyOf = (S) => S.length + '|' + JSON.stringify({ ...S[0], pic: 0 }),
   ymd = (t) => {
     const d = new Date(t);
     return d.getFullYear() * 1e4 + d.getMonth() * 100 + d.getDate();
@@ -115,9 +119,16 @@ export class Book {
       root: this.room || null,
       rootMargin: '420px 0px',
     });
-    this.now = new IntersectionObserver((L) => L.forEach((e) => (e.target.near = e.isIntersecting)), {
-      root: this.room || null,
-    });
+    this.now = new IntersectionObserver(
+      (L) => {
+        for (const e of L) e.target.near = e.isIntersecting;
+        this._darkroom();
+      },
+      { root: this.room || null },
+    );
+    this.jobs = [];
+    this.moved = 0; // 上一回滚动是什么时候
+    (this.room || window).addEventListener('scroll', () => (this.moved = performance.now()), { passive: true });
     this.dye();
     addEventListener('keydown', (e) => this.card.big && this.card.key(e) && e.preventDefault());
     addEventListener('resize', () => this.card.lay());
@@ -131,16 +142,23 @@ export class Book {
   set(list) {
     const y = (this.room || document.scrollingElement).scrollTop;
     this.list = list;
+    if (this.want) this.want = list.find((t) => t.id === this.want.id) || this.want;
     this.show();
     (this.room || document.scrollingElement).scrollTop = y;
   }
   // 翻到某一张，拿起来
   find(id) {
-    const t = this.list.find((t) => t.id === id),
-      f = t && this.fens.find((f) => f.S.includes(t));
+    const f = this._fen({ id });
     if (!f) return;
     f.scrollIntoView({ block: 'center' });
-    setTimeout(() => this.pick(f, t), 260);
+    setTimeout(() => {
+      const f = this._fen({ id }); // 这一眨眼里，也许又添了一张
+      if (f)
+        this.pick(
+          f,
+          f.S.find((t) => t.id === id),
+        );
+    }, 260);
   }
   by(k) {
     if (k === this.tab) return;
@@ -164,11 +182,11 @@ export class Book {
     return [...M].map(([k, S]) => ({ k, piles: [...S.values()] }));
   }
   show() {
-    for (const f of this.fens || []) this._free(f);
+    // 没变过的那几份接着用，画也还在：不然每到一站，整本都要白一下重画
+    const was = (this.was = new Map((this.fens || []).map((f) => [f.key, f])));
     this.eyes.disconnect();
     this.now.disconnect();
     this.fens = [];
-    this.jobs = [];
     for (const b of this.qie.children) b.setAttribute('aria-selected', b.dataset.k === this.tab);
     const L = this.list,
       P = this.pages();
@@ -176,15 +194,29 @@ export class Book {
     this.zong.textContent = L.length
       ? `${cq(L.length)}张，${cq(new Set(L.map((t) => t.project)).size)}个项目，${cq(new Set(L.map((t) => ymd(t.t1))).size)}天`
       : '';
-    if (!L.length) {
-      this.body.replaceChildren(el('div', 'kong', el('i'), '还没有票。哪趟车到站，票就夹在这儿。'));
-      return;
+    this.body.replaceChildren(
+      ...(L.length
+        ? P.map((p) => this._page(p))
+        : [el('div', 'kong', el('i'), '还没有票。哪趟车到站，票就夹在这儿。')]),
+    );
+    this.was = null;
+    for (const f of was.values()) {
+      f.want = f.near = false;
+      this._free(f);
     }
-    this.body.replaceChildren(...P.map((p) => this._page(p)));
+    this.jobs = this.jobs.filter((f) => f.want);
     for (const f of this.fens) {
       this.eyes.observe(f);
       this.now.observe(f);
     }
+    // 正拿在手里的那张，原处还空着
+    if (this.held && this.card.big) {
+      this.held = this._fen(this.want);
+      this.held?.classList.add('qu');
+    }
+  }
+  _fen(t) {
+    return t && this.fens.find((f) => f.S.some((x) => x.id === t.id));
   }
   _page({ k, piles }) {
     const L = piles.flat(),
@@ -222,10 +254,17 @@ export class Book {
   }
   _pile(S, bars) {
     const t = S[0],
-      f = el('button', 'fen' + (S.length > 1 ? ' duo' : ''));
+      key = keyOf(S),
+      old = this.was?.get(key);
+    if (old) {
+      this.was.delete(key);
+      Object.assign(old, { S, bars });
+      this.fens.push(old);
+      return old;
+    }
+    const f = el('button', 'fen' + (S.length > 1 ? ' duo' : ''));
     f.type = 'button';
-    f.S = S;
-    f.i = 0;
+    Object.assign(f, { key, S, bars, url: '', past: [] });
     f.setAttribute('aria-label', `${t.title}，${t.project}${S.length > 1 ? `，一摞${cq(S.length)}张` : ''}`);
     f.style.setProperty(
       '--r',
@@ -239,7 +278,7 @@ export class Book {
     f.append(el('i'), Object.assign(el('img', 'mian'), { alt: '' }));
     if (S.length > 1) f.insertAdjacentHTML('beforeend', CLIP);
     f.onclick = () => this.pick(f);
-    const lit = (on) => S.forEach((t) => bars.get(t)?.classList.toggle('on', on));
+    const lit = (on) => f.S.forEach((t) => f.bars.get(t)?.classList.toggle('on', on));
     f.onpointerenter = f.onfocus = () => lit(true);
     f.onpointerleave = f.onblur = () => lit(false);
     this.fens.push(f);
@@ -248,17 +287,22 @@ export class Book {
   // ── 画 ──快翻到了才画，翻远了就放掉
   _see(f, on) {
     f.want = on;
-    if (on && !f.url && !this.jobs.includes(f)) {
-      this.jobs.push(f);
-      this._work();
-    } else if (!on) this._free(f);
+    if (!on) this._free(f);
+    else if (!f.url) this._line(f);
+  }
+  _line(f) {
+    if (!this.jobs.includes(f)) this.jobs.push(f);
+    this._work();
   }
   _free(f) {
+    const I = f.querySelectorAll('img');
+    I[I.length - 1].onload = I[I.length - 1].onerror = null;
+    for (const u of f.past.splice(0)) URL.revokeObjectURL(u);
     if (!f.url) return;
     URL.revokeObjectURL(f.url);
     f.url = '';
     f.classList.remove('on');
-    for (const i of f.querySelectorAll('img')) i.removeAttribute('src');
+    for (const i of I) i.removeAttribute('src');
   }
   async _work() {
     if (this.busy) return;
@@ -270,8 +314,15 @@ export class Book {
           this.jobs.findIndex((f) => f.near),
         ),
         [f] = this.jobs.splice(n, 1);
-      if (f.want && f.isConnected) await this._paint(f).catch((e) => console.warn(e));
-      await new Promise((r) => setTimeout(r, 0));
+      // 哪一张出了岔子，过一会儿再画一回；都不许把后面的堵住
+      if (f.want && !f.url && f.isConnected)
+        await Promise.race([this._paint(f), wait(8000).then(() => Promise.reject(new Error('画得太久')))]).catch(
+          (e) => {
+            console.warn(e);
+            if ((f.bad = (f.bad || 0) + 1) < 3) setTimeout(() => f.want && !f.url && this._line(f), 1200 * f.bad);
+          },
+        );
+      await wait(0);
     }
     this.busy = false;
     this._darkroom();
@@ -282,40 +333,45 @@ export class Book {
       c = await draw({ ...t, pic }, 'face', Math.min(3, (w / W) * (devicePixelRatio || 1) * 1.04)),
       b = await new Promise((r) => c.toBlob(r));
     c.width = c.height = 0;
-    if (!f.want || !f.isConnected || !b) return;
-    const was = f.url;
-    f.url = URL.createObjectURL(b);
-    const I = [...f.querySelectorAll('img')];
-    for (const i of I) i.src = f.url;
-    await I.at(-1)
-      .decode?.()
-      .catch(() => {});
-    if (was) URL.revokeObjectURL(was);
-    f.classList.add('on');
+    if (!f.want || !f.isConnected) return;
+    if (!b) throw new Error('没画出来');
+    if (f.url) f.past.push(f.url);
+    const url = (f.url = URL.createObjectURL(b)),
+      I = [...f.querySelectorAll('img')],
+      top = I.at(-1);
+    // 挂上就走，不站着等它解码：等的时候要是翻远了、图收走了，苹果的网页引擎就永远不回话，后面排着的票全堵在这儿
+    top.onload = () => {
+      f.bad = 0;
+      f.classList.add('on');
+      for (const u of f.past.splice(0)) URL.revokeObjectURL(u);
+    };
+    top.onerror = () => {
+      this._free(f);
+      if ((f.bad = (f.bad || 0) + 1) < 3 && f.want) this._line(f);
+    };
+    for (const i of I) i.src = url;
   }
-  // 暗房：没留影的，趁闲着一张张冲出来，换上去
+  // 暗房：没留影的，趁闲着一张张冲出来，换上去。正翻着、手里的票正动着，都先不换，免得卡一下
   async _darkroom() {
     if (this.dev || !this.develop) return;
     this.dev = true;
-    const done = (this.tried ||= new Set());
-    for (;;) {
-      const f = this.fens.find((f) => f.near && f.url && !f.S[0].shot && !done.has(f.S[0].id));
-      if (!f || this.busy) break;
-      done.add(f.S[0].id);
-      if (await this.develop(f.S[0]).catch((e) => console.warn(e))) if (f.want) await this._paint(f);
-      await new Promise((r) => setTimeout(r, 30));
+    const done = (this.tried ||= new Set()),
+      next = () => this.fens.find((f) => f.near && f.url && !f.S[0].shot && !done.has(f.S[0].id))?.S[0],
+      idle = async () => {
+        while (this.busy || this.card.go || performance.now() - this.moved < 300) await wait(80);
+      };
+    for (let t; await idle(), (t = next()); await wait(30)) {
+      done.add(t.id);
+      if (!(await this.develop(t).catch((e) => console.warn(e)))) continue;
+      await idle();
+      const f = this._fen(t), // 冲的工夫里，这一页也许重排过
+        x = f?.S.find((x) => x.id === t.id);
+      if (!x) continue;
+      x.shot = 1;
+      f.key = keyOf(f.S);
+      if (x === f.S[0] && f.want) await this._paint(f).catch((e) => console.warn(e));
     }
     this.dev = false;
-    clearTimeout(this.dt);
-    this.dt = setTimeout(
-      () =>
-        this.dev
-          ? 0
-          : this.fens.some((f) => f.near && f.url && !f.S[0].shot && !done.has(f.S[0].id))
-            ? this._darkroom()
-            : this.rest?.(),
-      900,
-    );
   }
   // ── 拿起来看 ──
   _host() {
@@ -335,7 +391,7 @@ export class Book {
   }
   // 它躺在哪儿：中心、斜几度、几倍大
   _at(t) {
-    const f = this.fens.find((f) => f.S.includes(t));
+    const f = this._fen(t);
     if (!f?.isConnected) return null;
     f.scrollIntoView({ block: 'nearest' });
     const b = f.getBoundingClientRect(),
@@ -349,8 +405,9 @@ export class Book {
     this.held = f;
     this.want = t; // 按得快的时候，照最后要的那张
     const pic = (await this.pic?.(t)) || null;
-    if (this.want !== t) return;
-    const go = this.card.lift({ ...t, pic, raw: t }, from, way);
+    if (this.want.id !== t.id) return;
+    const top = f.S[0].id === t.id && f.classList.contains('on') && f.querySelector('.mian'),
+      go = this.card.lift({ ...t, pic, raw: t }, from, way, top || null);
     this._say(f, t);
     await go;
     if (this.held === f && this.card.big) f.classList.add('qu');
@@ -363,21 +420,16 @@ export class Book {
       this.card.lan.append(s);
     }
     s.hidden = f.S.length < 2;
-    s.textContent = `${cn(f.S.indexOf(t) + 1)}／${cn(f.S.length)}`;
+    s.textContent = `${cn(f.S.findIndex((x) => x.id === t.id) + 1)}／${cn(f.S.length)}`;
   }
   _down() {
     for (const f of this.fens) f.classList.remove('qu');
     this.held = null;
   }
   step(d) {
-    const i = this.flat.indexOf(this.want),
-      n = this.flat[i + d];
-    if (!n) return;
-    this.pick(
-      this.fens.find((f) => f.S.includes(n)),
-      n,
-      d,
-    );
+    const i = this.flat.findIndex((t) => t.id === this.want?.id),
+      n = i >= 0 && this.flat[i + d];
+    if (n) this.pick(this._fen(n), n, d);
   }
   async _act(k, t) {
     const r = await this.act?.(k, t.raw || t);

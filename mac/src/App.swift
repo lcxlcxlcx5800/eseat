@@ -323,6 +323,9 @@ enum Env {
     case "press":
       Press.shared.take(g, a.first)
       r(nil, nil)
+    case "dark": // 旧票没留影的，补画一张
+      Press.dark.take(g, a.first)
+      r(nil, nil)
     case "open":
       if let u = URL(string: s), ["https", "x-apple.systempreferences"].contains(u.scheme) {
         NSWorkspace.shared.open(u)

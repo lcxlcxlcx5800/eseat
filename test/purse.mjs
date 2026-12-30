@@ -136,8 +136,15 @@ export default async ({ p, st, c, fs, path, assert, TMP, HOME, sleep, log, shot 
   await until('拿到眼前', () => eseat.card.big && Math.abs(eseat.card.q.k.v) < 0.01 && eseat.card.cv[1].width > 0);
   await shot('p_big');
   assert.equal(await p.evaluate(() => eseat.pane.live()), false, '看票的时候，云不来题字');
+  // 露着哪一面：该看得见的看得见，另一面收着；停稳了是正的
+  const sides = (pg, k) => pg.evaluate((k) => { const c = eval(k), v = (e) => getComputedStyle(e).visibility === 'visible'; return [...c.cv.map(v), c.go || /rotateY\(-?0(\.0+)?deg\)/.test(c.ye.style.transform)]; }, k); // prettier-ignore
+  await p.mouse.move(g.x + 2, g.y + 2);
+  await until('停正', () => !eseat.card.go);
+  assert.deepEqual(await sides(p, 'eseat.card'), [true, false, true], '拿到眼前，是正面');
   await p.keyboard.press(' ');
-  await until('翻面', () => Math.abs(Math.abs(eseat.card.q.f.p) - 180) < 1);
+  await until('翻面', () => eseat.card.q.f.p === 180 && !eseat.card.go);
+  assert.deepEqual(await sides(p, 'eseat.card'), [false, true, true], '翻过去停稳了，是背面');
+  await until('两面都画清楚了', () => Math.min(...eseat.card.made) > 1.4);
   await shot('p_back');
   await p.keyboard.press('Escape');
   await until('插回去', () => /^(tuck|up)$/.test(eseat.card.at));
@@ -167,14 +174,34 @@ export default async ({ p, st, c, fs, path, assert, TMP, HOME, sleep, log, shot 
   await until('掉下一小片', () => window.bit);
   await until('收走了', () => !eseat.card.on && eseat.card.el.hidden && !eseat.card.cv[0].width);
 
-  // 票夹
-  const q = await c.newPage();
+  // 票夹，和它背后那间看不见的暗房。图要是一直不说“解好了”（苹果的网页引擎里，等到一半图收走了就这样），也不许堵住后面的
+  const q = await c.newPage(),
+    bad = [];
+  let z = null;
+  const open = async (pg, file) => {
+    await desktop(pg);
+    pg.on('pageerror', (e) => bad.push(e.message));
+    await pg.addInitScript(() => {
+      HTMLImageElement.prototype.decode = () => new Promise(() => {});
+      const f = window.claude.use,
+        bus = (m) => ((window.said = [...(window.said || []), m]), window.tell?.(m)),
+        native = { hear: (n, f) => (window.hear = f), bus, book() {}, dark: (m) => window.wash?.(m) };
+      window.claude.use = async (k) => ((k = await f(k)), k && { ...k, native });
+    });
+    await pg.goto(new URL(file, p.url()).href);
+  };
   await q.setViewportSize({ width: 1040, height: 720 });
-  await desktop(q);
-  const bad = [];
-  q.on('pageerror', (e) => bad.push(e.message));
-  await q.addInitScript(() => (window.claude.use = ((f) => async (k) => ((k = await f(k)), k && { ...k, native: { hear: (n, f) => (window.hear = f), bus: (m) => (window.said = [...(window.said || []), m]), book() {} } }))(window.claude.use))); // prettier-ignore
-  await q.goto(new URL('mac/set/book.html', p.url()).href);
+  let dark = null;
+  await q.exposeFunction('wash', async (m) => {
+    await (dark ||= (async () => {
+      z = await c.newPage();
+      await z.exposeFunction('tell', (m) => q.evaluate((m) => hear(m), m));
+      await open(z, 'mac/set/dark.html');
+      await z.waitForFunction(() => window.hear);
+    })());
+    z.evaluate((m) => void hear(m), m);
+  });
+  await open(q, 'mac/set/book.html');
   const ready = () => q.waitForFunction(() => window.book?.fens.length && book.fens.filter((f) => f.near).every((f) => f.classList.contains('on')), null, { timeout: 60000 }); // prettier-ignore
   await ready();
   const seen = await q.evaluate(() => ({
@@ -193,17 +220,40 @@ export default async ({ p, st, c, fs, path, assert, TMP, HOME, sleep, log, shot 
   await q.evaluate((id) => hear({ page: id }), t.id);
   await q.waitForFunction((n) => book.card.big && book.card.t.n === n, t.n, { timeout: 20000 });
   assert.equal(await q.evaluate(() => document.querySelectorAll('.qu').length), 1, '原处空着');
+  await q.keyboard.press(' ');
+  await q.waitForFunction(() => book.card.q.f.p === 180 && !book.card.go);
+  assert.deepEqual(await sides(q, 'book.card'), [false, true, true], '翻到背面，停稳了还是背面');
   await q.keyboard.press('ArrowRight');
-  await q.waitForFunction((n) => book.card.t.n !== n, t.n);
+  await q.waitForFunction((n) => book.card.t.n !== n && !book.card.go, t.n);
+  assert.deepEqual(await sides(q, 'book.card'), [true, false, true], '换一张，从正面看起');
+  // 正看着，又添了一张：手里的不动，原处还空着，前后照样翻得动；没变过的那几份不重画
+  await q.evaluate(() => { window.had = new Map(book.fens.filter((f) => f.url).map((f) => [f, f.url])); window.now = book.card.t.n; hear({ fare: 'x' }); }); // prettier-ignore
+  await q.waitForFunction((l) => book.list !== l && book.list.length, await q.evaluateHandle(() => book.list));
+  assert.deepEqual(
+    await q.evaluate(() => [[...had].every(([f, u]) => f.isConnected && f.url === u && f.classList.contains('on')), document.querySelectorAll('.qu').length, book.card.t.n === now, book.card.big]), // prettier-ignore
+    [true, 1, true, true],
+  );
+  await q.keyboard.press('ArrowLeft');
+  await q.waitForFunction((n) => book.card.t.n === n && document.querySelectorAll('.qu').length === 1, t.n);
   await q.keyboard.press('Escape');
   await q.waitForFunction(() => !book.card.on && !document.querySelector('.qu'));
   // 没留过影的，暗房里照当时的样子冲一张，存下来
-  const raw = await q.waitForFunction(() => book.list.filter((t) => t.shot && t.nip).map((t) => t.id).length > 1 && book.list.find((t) => t.shot && t.title !== '换页脚')?.id, null, { timeout: 180000 }); // prettier-ignore
+  const raw = await q.waitForFunction(() => book.list.filter((t) => t.shot && t.nip).map((t) => t.id).length > 1 && book.list.find((t) => t.shot && t.nip && t.title !== '换页脚')?.id, null, { timeout: 180000 }); // prettier-ignore
   const id = await raw.jsonValue();
   await wait(
     '冲好的存了',
     () => fs.existsSync(path.join(dir, id + '.jpg')) && read().find((t) => t.id === id).shot === 1,
   );
+  assert(z && !(await q.evaluate(() => performance.getEntriesByType('resource').some((r) => /darkroom/.test(r.name)))), '在另一扇里冲的'); // prettier-ignore
+  const bill = (T) => ({ ...T.find((t) => t.id === id), shot: 0 });
+  assert.deepEqual(bill(read()), bill(L), '别的账没动');
+  // 猛翻一阵，停下来，眼前没有空着的
+  await q.mouse.move(500, 400);
+  for (let r = 0; r < 4; r++)
+    for (let k = 0; k < 14; k++) (await q.mouse.wheel(0, r % 2 ? -640 : 640), await sleep(12));
+  await sleep(300);
+  await ready();
+  await q.waitForFunction(() => !book.busy && !book.jobs.length);
   await q.locator('.qie button').nth(1).click();
   await ready();
   const work = await q.evaluate(() => [...document.querySelectorAll('.ji b')].map((b) => b.textContent));
@@ -221,6 +271,7 @@ export default async ({ p, st, c, fs, path, assert, TMP, HOME, sleep, log, shot 
   await q.waitForFunction(() => /存好了/.test(book.card.lan.textContent));
   assert.deepEqual(bad, []);
   await q.close();
+  await z?.close();
   // 不要票了，就不开
   await p.evaluate(() => eseat.act('tickets', false));
   const n1 = read().length;

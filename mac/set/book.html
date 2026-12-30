@@ -54,7 +54,7 @@
           F = D.fs,
           N = D.native;
         desk.home = await D.os.homedir();
-        let room = null; // 暗房，要冲的时候才支起来
+        const wet = new Map(); // 送去暗房、还没回话的
         book = window.book = new Book(root, {
           ...o,
           list: await all(desk),
@@ -67,18 +67,20 @@
                   () => (t.shot = 0) || null,
                 )
               : null,
-          develop: async (t) => {
-            room ||= new (await import('./js/darkroom.js')).Darkroom();
-            const c = await room.develop(t),
-              b = c && (await new Promise((r) => c.toBlob(r, 'image/jpeg', 0.88)));
-            if (c) c.width = c.height = 0;
-            if (!b) return false;
-            await F.writeFile(file(t.id) + '.jpg', new Uint8Array(await b.arrayBuffer()));
-            t.shot = 1;
-            await F.writeFile(file(t.id) + '.json', JSON.stringify(t), 'utf8');
-            return true;
-          },
-          rest: () => room?.quit(), // 眼前的都冲好了，药水倒掉
+          // 没留影的，送到另一扇看不见的窗里去冲（dark.html）：冲一张要占住一两秒，放在这儿冲，翻票夹就一顿一顿的
+          develop: N?.dark
+            ? (t) =>
+                new Promise((r) => {
+                  const end = (ok) => {
+                      clearTimeout(late);
+                      wet.delete(t.id);
+                      r(!!ok);
+                    },
+                    late = setTimeout(end, 9e4);
+                  wet.set(t.id, end);
+                  N.dark({ ...t, pic: undefined });
+                })
+            : null,
           act: async (k, t) => {
             if (k === 'run') return (await desk.copy(desk.resume(t))) ? '抄好了' : '没抄成';
             const c = await poster({ ...t, pic: await book.pic(t) }),
@@ -90,6 +92,7 @@
         // 开着的时候又到了一站：添上
         let due = 0;
         N?.hear('bus', (m) => {
+          if (m.shot) wet.get(m.shot)?.(m.ok);
           if (m.page) book.find(m.page);
           if (!m.fare) return;
           clearTimeout(due);

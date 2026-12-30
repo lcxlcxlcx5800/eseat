@@ -9,22 +9,21 @@ const CSS = `
 .piao.fore { z-index: 9; }
 #zhou .piao .mu { inset: 26px 0 14px; }
 .piao button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
-.piao .yi { position: absolute; left: 0; top: 0; width: ${W}px; height: ${H}px; margin: ${-H / 2}px 0 0 ${-W / 2}px; pointer-events: auto; will-change: transform;
+.piao .yi { position: absolute; left: 0; top: 0; width: calc(${W}px * var(--z, 1)); height: calc(${H}px * var(--z, 1)); margin: calc(${-H / 2}px * var(--z, 1)) 0 0 calc(${-W / 2}px * var(--z, 1)); pointer-events: auto; will-change: transform;
   outline: none; -webkit-tap-highlight-color: transparent; }
-.piao .yi::before { content: ''; position: absolute; inset: 5px 4px 1px; border-radius: 5px; transform: scaleX(var(--sx, 1)); box-shadow: 0 var(--sy, 10px) var(--sb, 22px) rgba(2, 4, 12, var(--sa, .6)); }
+.piao .yi::before { content: ''; position: absolute; inset: calc(5px * var(--z, 1)) calc(4px * var(--z, 1)) calc(1px * var(--z, 1)); border-radius: calc(5px * var(--z, 1)); transform: scaleX(var(--sx, 1)); box-shadow: 0 var(--sy, 10px) var(--sb, 22px) rgba(2, 4, 12, var(--sa, .6)); }
 .piao.big.jian .yi:focus-visible .ye { outline: 1px solid rgba(243, 220, 164, .5); outline-offset: 5px; border-radius: 4px; }
 .piao .ye, .piao .ye > b { display: block; position: absolute; inset: 0; }
-.piao .ye { transform-style: preserve-3d; }
-.piao .ye > b { -webkit-backface-visibility: hidden; backface-visibility: hidden; }
-.piao .bei { transform: rotateY(180deg); }
+/* 转到侧面的那一下，换另一面露出来，再接着转平：哪一面都不用反着摆。
+   不靠backface-visibility：高清屏上，苹果的网页引擎等它停稳，会把正面的反字压到背面上头；别的浏览器里背面也发毛 */
+.piao .ye.fan > b, .piao .ye > .bei { visibility: hidden; }
+.piao .ye.fan > .bei { visibility: inherit; }
 .piao canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 .piao .ye i { position: absolute; inset: 0; opacity: var(--lo, 0); -webkit-mask: var(--m) 0 0 / 100% 100%; mask: var(--m) 0 0 / 100% 100%;
   background: linear-gradient(104deg, transparent 36%, rgba(255, 250, 232, .05) 43%, rgba(255, 250, 232, .24) 48.4%, rgba(255, 250, 232, .07) 52%, transparent 58%) var(--lx, 50%) 0 / 280% 100%; }
 .piao .bei i { transform: scaleX(-1); }
 /* 插稳了就平铺在底下那层上，不单独占图层：不然连同压在它上面的东西，都要各备一张整扇窗那么大的面 */
 .piao.luo .yi { will-change: auto; }
-.piao.luo .ye { transform-style: flat; }
-.piao.luo .ye > b { -webkit-backface-visibility: visible; backface-visibility: visible; }
 .piao.luo :is(.bei, .ye i) { display: none; }
 .piao .xie { position: absolute; left: 0; top: 0; width: 26px; height: 26px; margin: -13px; opacity: 0; }
 .piao .lan { position: absolute; left: 0; top: 0; margin: 0; padding: 0 17px 1px; display: flex; gap: 21px; translate: -50% 0; white-space: nowrap; border-radius: 20px;
@@ -35,7 +34,22 @@ const CSS = `
 .piao .lan button:focus-visible { outline: 1px solid #f3dca4; outline-offset: 3px; border-radius: 2px; }
 .piao .lan [hidden] { display: none; }`;
 const T = () => performance.now(),
-  clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+  clamp = (x, a, b) => Math.max(a, Math.min(b, x)),
+  wait = (ms) => new Promise((r) => setTimeout(r, ms)),
+  ROUGH = 1.3, // 先草草画一张顶上，几倍大
+  // 斜着的东西，Chrome只按它摆着多大来印，摆小了再放大，字就发毛：得照拿到眼前那么大摆。苹果的引擎没有这一出，摆小的，省内存
+  APPLE = globalThis.CSS.supports('font', '-apple-system-body');
+// 等下一帧。窗被别的挡严实了，系统会停发，就自己走，不然票停在半空
+const next = (f) => {
+  let id = 0;
+  const go = () => {
+    cancelAnimationFrame(id);
+    clearTimeout(t);
+    f();
+  };
+  const t = setTimeout(go, 150);
+  id = requestAnimationFrame(go);
+};
 // 一根弹簧：p在哪儿，v多快，t要去哪儿
 const pull = (o, K, C, dt) => {
   o.v += ((o.t - o.p) * K - o.v * C) * dt;
@@ -72,7 +86,9 @@ export class Card {
       this.lan.append(b);
     }
     this.t = null;
+    this.fan = false; // 露着哪一面
     this.made = [0, 0]; // 两面各按多大画好了
+    this.doing = [null, null]; // 正画着的
     this.at = 'off'; // 收着off、插着tuck、抽出一点up、拿在眼前big
     this.q = {};
     for (const k of ['x', 'y', 'r', 'k', 'f', 'a', 'b', 'l']) this.q[k] = { p: 0, v: 0, t: 0 };
@@ -80,13 +96,16 @@ export class Card {
     this.yi.onpointerenter = (e) => {
       if (e.pointerType !== 'mouse') return;
       this.over = true;
-      if (this.at === 'tuck' && !this.done) this._go('up');
-      this._sides();
+      if (this.done) return;
+      if (this.at === 'tuck') this._go('up');
+      if (!this.cv[0].width) this._side(0, ROUGH);
+      this._fine();
     };
     this.yi.onpointerleave = () => {
       this.over = false;
       if (this.at === 'up' && !this.done) this._go('tuck');
       this._tilt(0, 0, 0);
+      this._later();
     };
     this.yi.onpointermove = (e) => {
       if (this.at !== 'big' || e.pointerType !== 'mouse') return;
@@ -124,9 +143,8 @@ export class Card {
     this.at = 'tuck';
     const c = await draw(t, 'face', 2);
     if (this.id !== id) return;
-    const O = this.host();
+    const O = this._host();
     if (this.el.parentNode !== O.el) O.el.append(this.el);
-    this.O = O;
     this._mini(c);
     this.yi.setAttribute('aria-label', `车票：${t.title}。点开看`);
     const q = this.q,
@@ -139,28 +157,31 @@ export class Card {
     this.el.hidden = false;
     this._go('tuck');
   }
-  // 从票夹里拿起一张：from是它躺着的地方[x, y, 几度, 几倍]，看完放回那儿。手里已经有一张，就换成这一张，way往哪边翻
-  async lift(t, from, way = 0) {
+  // 从票夹里拿起一张：from是它躺着的地方[x, y, 几度, 几倍]，看完放回那儿。手里已经有一张，就换成这一张，way往哪边翻。
+  // img是它在票夹里的那张小图：先拿它起身，一点就动；落定了再换成清楚的
+  async lift(t, from, way = 0, img = null) {
     const id = (this.id = Symbol()),
       was = this.big,
       q = this.q;
     if (was)
-      this.made = [0, 0]; // 旧的那面先留着，新的画好了再换
+      this._stale(); // 旧的那面先留着，新的画好了再换
     else this._clear();
     this.t = t;
     this.clean = false;
     this.from = from;
-    const O = (this.O = this.host());
+    const O = this._host();
     if (this.el.parentNode !== O.el) O.el.append(this.el);
-    await this._side(0);
+    if (img?.naturalWidth) this._lay(0, img, img.naturalWidth, img.naturalHeight);
+    else await this._side(0, ROUGH);
     if (this.id !== id) return;
     this.yi.setAttribute('aria-label', `车票：${t.title}`);
     Object.assign(q.f, { p: 0, v: 0, t: 0 });
     if (was) {
+      this.cv[1].width = this.cv[1].height = 0; // 背面还是上一张的，不能露出来
       q.x.p += way * 64;
       if (!this.still) this.ye.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 190, easing: 'ease-out' });
       this._go('big');
-      this._side(1);
+      this._fine();
       return;
     }
     ['x', 'y', 'r', 'k'].forEach((k, i) => Object.assign(q[k], { p: from[i], v: 0 }));
@@ -182,39 +203,85 @@ export class Card {
     if (s !== c) s.width = s.height = 0;
     c.width = c.height = 0;
   }
-  // 两面都备好：按拿到眼前那么大画。i：0正面，1背面
-  async _side(i) {
+  // 画一面：按拿到眼前那么大，或者先草草画一张。i：0正面，1背面；k几倍大
+  _side(i, k = this._k()) {
     const { t, id } = this,
-      k = Math.min(4, Math.max(1.5, this.O.big[3] * (this.O.z || 1) * (devicePixelRatio || 1)));
-    if (!t || this.made[i] === k) return;
-    this.made[i] = k;
-    const c = await draw(t, i ? 'back' : 'face', k);
-    if (this.id === id && this.made[i] === k) {
-      const to = this.cv[i];
-      to.width = c.width;
-      to.height = c.height;
-      to.getContext('2d').drawImage(c, 0, 0);
-      if (!i) this._mask(c);
-    }
-    c.width = c.height = 0;
+      on = this.doing[i];
+    if (!t || this.made[i] >= k) return Promise.resolve();
+    if (on?.id === id && on.k >= k) return on.p;
+    const p = draw(t, i ? 'back' : 'face', k)
+      .then((c) => {
+        if (this.id === id && this.made[i] < k) this._lay(i, c, c.width, c.height, k);
+        c.width = c.height = 0;
+      })
+      .catch((e) => console.warn(e))
+      .finally(() => this.doing[i]?.p === p && (this.doing[i] = null));
+    this.doing[i] = { p, k, id };
+    return p;
   }
-  async _sides() {
+  _k() {
+    const O = this.O || this.host();
+    return Math.min(4, Math.max(1.5, O.big[3] * (O.z || 1) * (devicePixelRatio || 1)));
+  }
+  _lay(i, c, w, h, k = w / W) {
+    const to = this.cv[i];
+    to.width = w;
+    to.height = h;
+    to.getContext('2d').drawImage(c, 0, 0, w, h);
+    this.made[i] = k;
+    if (!i && !this.masked) this._mask(c, w, h);
+  }
+  // 差不多停稳了：剩下的那点动静，眼睛看不出来
+  _calm() {
+    const { x, y, k, f } = this.q,
+      ok = (o, d, v) => Math.abs(o.t - o.p) < d && Math.abs(o.v) < v;
+    return !this.go || (ok(x, 2, 40) && ok(y, 2, 40) && ok(k, 0.02, 0.2) && ok(f, 3, 40));
+  }
+  // 两面都备好。画一张清楚的要占住一会儿，等它停稳了再动笔，别卡在半空；露着的那面先画
+  async _fine() {
     clearTimeout(this.rest);
-    await this._side(0);
-    await this._side(1);
+    const id = this.id;
+    for (const i of this.fan ? [1, 0] : [0, 1]) {
+      for (let n = 0; !this._calm() && n < 30; n++) await wait(30);
+      if (this.id !== id) return;
+      await this._side(i);
+      if (this.id !== id) return;
+      await wait(16);
+    }
+  }
+  // 大的那两张，放下以后过一会儿就还掉
+  _later() {
+    clearTimeout(this.rest);
+    this.rest = setTimeout(() => this.big || this.over || this._free(), 15e3);
+  }
+  _stale() {
+    this.made = [0, 0];
+    this.doing = [null, null];
+    this.masked = false;
   }
   // 反光只落在纸上，剪掉的缺口里没有
-  _mask(c) {
-    const m = small(c, 220),
+  _mask(c, w = c.width, h = c.height) {
+    this.masked = true;
+    const s = Object.assign(document.createElement('canvas'), { width: 440, height: Math.round((440 * h) / w) });
+    s.getContext('2d', { willReadFrequently: true }).drawImage(c, 0, 0, s.width, s.height);
+    const m = small(s, 220),
       g = m.getContext('2d');
+    s.width = s.height = 0;
     g.globalCompositeOperation = 'source-in';
     g.fillStyle = '#000';
     g.fillRect(0, 0, m.width, m.height);
     this.el.style.setProperty('--m', `url(${m.toDataURL()})`);
     m.width = m.height = 0;
   }
-  _go(at) {
+  // 眼下插在谁身上，摆多大
+  _host() {
     const O = (this.O = this.host()),
+      z = APPLE ? 1 : +O.big[3].toFixed(3);
+    if (z !== this.z) this.el.style.setProperty('--z', (this.z = z));
+    return O;
+  }
+  _go(at) {
+    const O = this._host(),
       q = this.q,
       was = this.at;
     this.at = at;
@@ -237,8 +304,9 @@ export class Card {
   // 拿到眼前
   open() {
     if (!this.t || this.done || this.big) return;
-    this._sides();
     this._go('big');
+    if (!this.cv[0].width) this._side(0, ROUGH);
+    this._fine();
     this.grown?.(true);
     const [x, y, , k] = this.O.big;
     this.lan.style.left = x + 'px';
@@ -249,10 +317,16 @@ export class Card {
     this.yi.focus({ preventScroll: true });
     this.onopen?.();
   }
-  flip() {
+  async flip() {
     if (!this.big) return;
+    const id = this.id,
+      to = Math.round(this.q.f.t / 180) % 2 ? 0 : 1;
+    // 那一面还没画，先草草画一张：翻过去就得有字
+    if (!this.cv[to].width) await this._side(to, ROUGH);
+    if (this.id !== id || !this.big) return;
     this.q.f.t += this.q.b.p >= 0 || this.still ? 180 : -180; // 往手那边翻
     this._run();
+    this._fine();
   }
   // 插回去：先提到沿上，再落下去
   close() {
@@ -262,7 +336,7 @@ export class Card {
     this.grown?.(false);
     clearTimeout(this.ct);
     this.ct = setTimeout(() => this.at === 'up' && !this.over && !this.done && this._go('tuck'), this.still ? 0 : 340);
-    this.rest = setTimeout(() => this.big || this._free(), 15e3);
+    this._later();
     this.onclose?.();
   }
   _back() {
@@ -272,7 +346,7 @@ export class Card {
     this.onclose?.(this.t);
   }
   _free() {
-    this.made = [0, 0];
+    this._stale();
     for (const c of this.cv) c.width = c.height = 0;
   }
   // 存图存得怎么样，写在那几个字的地方，过一会儿换回来
@@ -303,16 +377,14 @@ export class Card {
     else if (Math.round(this.q.f.t / 180) % 2) this.flip(); // 先翻回正面
     await wait(this.still ? 10 : near ? 420 : 330);
     if (this.id !== id) return;
-    const c = await draw({ ...t, nip: 1 }, 'face', near ? this.made[0] || 2 : 2);
+    const c = await draw({ ...t, nip: 1 }, 'face', near ? Math.max(2, this.made[0]) : 2);
     if (this.id !== id) return;
     this._bit(t);
     if (near) {
-      const to = this.cv[0];
-      to.width = c.width;
-      to.height = c.height;
-      to.getContext('2d').drawImage(c, 0, 0);
+      this._lay(0, c, c.width, c.height);
       this._mask(c);
-    }
+    } else this._free(); // 没剪的那张还垫在底下，口子就看不出来
+    this.made = [9, 9]; // 剪过口了，别再拿没剪的盖上
     this._mini(c);
     this.q.k.v -= this.O[near ? 'big' : 'up'][3] * 1.5;
     this.q.r.v += 46;
@@ -387,7 +459,9 @@ export class Card {
   }
   // 窗换了大小：照新的地方摆
   lay() {
-    if (this.on && !this.el.hidden) this._go(this.at);
+    if (!this.on || this.el.hidden) return;
+    this._go(this.at);
+    if (this.big) this._fine();
   }
   _run() {
     if (this.go) return;
@@ -398,19 +472,24 @@ export class Card {
       const now = T(),
         dt = Math.min(0.034, (now - was) / 1000);
       was = now;
-      if (this._step(dt)) return requestAnimationFrame(f);
+      let more = false;
+      try {
+        more = this._step(dt);
+      } catch (e) {
+        console.warn(e); // 这一帧没摆成，别把后面的也堵住
+      }
+      if (more) return next(f);
       this.go = false;
       if (this.big || this.el.hidden) return;
       const { x, y, r, k } = this.q;
       this.el.classList.add('luo');
-      this.yi.style.transform = `translate(${x.p.toFixed(2)}px,${y.p.toFixed(2)}px) rotate(${r.p.toFixed(3)}deg) scale(${k.p.toFixed(4)})`;
+      this.yi.style.transform = `translate(${x.p.toFixed(2)}px,${y.p.toFixed(2)}px) rotate(${r.p.toFixed(3)}deg) scale(${(k.p / this.z).toFixed(4)})`;
       this.ye.style.transform = 'none';
     };
     f();
   }
   _step(dt) {
-    const q = this.q,
-      O = this.O;
+    const { q, O, z } = this;
     if (!O || this.el.hidden) return false;
     let e = 0;
     const slow = this.at === 'big' || this.el.classList.contains('fore');
@@ -429,18 +508,23 @@ export class Card {
       else for (let i = 0; i < 2; i++) pull(o, K, C, dt / 2);
       e = Math.max(e, (Math.abs(o.t - o.p) + Math.abs(o.v) * 0.05) * unit);
     }
+    if (e <= 0.12) for (const k in q) Object.assign(q[k], { p: q[k].t, v: 0 }); // 停就停正，差一丝也是斜的
     const lift = 1 + 0.05 * Math.abs(Math.sin((q.f.p * Math.PI) / 180)),
       low = this.from?.[3] ?? O.tuck[3],
       far = clamp((q.k.p - low) / (O.big[3] - low), 0, 1);
-    this.yi.style.transform = `translate3d(${q.x.p.toFixed(2)}px,${q.y.p.toFixed(2)}px,0) rotate(${q.r.p.toFixed(3)}deg) scale(${(q.k.p * lift).toFixed(4)})`;
-    this.ye.style.transform = `perspective(1150px) rotateX(${q.a.p.toFixed(2)}deg) rotateY(${(q.f.p + q.b.p).toFixed(2)}deg)`;
+    this.yi.style.transform = `translate3d(${q.x.p.toFixed(2)}px,${q.y.p.toFixed(2)}px,0) rotate(${q.r.p.toFixed(3)}deg) scale(${((q.k.p * lift) / z).toFixed(4)})`;
+    const turn = q.f.p + q.b.p,
+      half = Math.round(turn / 180), // 过了几个侧面，单数就是背面朝外
+      fan = half % 2 !== 0;
+    this.ye.style.transform = `perspective(${(1150 * z).toFixed(0)}px) rotateX(${q.a.p.toFixed(2)}deg) rotateY(${(turn - half * 180).toFixed(2)}deg)`;
+    if (fan !== this.fan) this.ye.classList.toggle('fan', (this.fan = fan));
     const s = this.el.style;
     s.setProperty('--lo', q.l.p.toFixed(3));
     s.setProperty('--lx', ((q.b.p < 0 ? 20 : 80) - q.b.p * 7).toFixed(1) + '%'); // 平着看没有反光，斜过来才扫过去
     // 影子：插着的贴着玻璃，拿起来就远了
-    s.setProperty('--sy', (11 - far * 1 + 6 * (lift - 1) * 20).toFixed(1) + 'px');
+    s.setProperty('--sy', ((11 - far * 1 + 6 * (lift - 1) * 20) * z).toFixed(1) + 'px');
     s.setProperty('--sx', Math.max(0.03, Math.abs(Math.cos((q.f.p * Math.PI) / 180))).toFixed(3));
-    s.setProperty('--sb', (17 + far * 13).toFixed(1) + 'px');
+    s.setProperty('--sb', ((17 + far * 13) * z).toFixed(1) + 'px');
     this.xiao.style.opacity = this.from ? 0 : this.cv[0].width ? clamp(1.6 - far * 5, 0, 1) : 1;
     // 插着的时候，下半截在沿后面
     if (!this.from && this.el.classList.contains('fore') && this.at !== 'big' && q.y.p < O.cut && far < 0.12)
@@ -457,4 +541,3 @@ export class Card {
     return false;
   }
 }
-const wait = (ms) => new Promise((r) => setTimeout(r, ms));

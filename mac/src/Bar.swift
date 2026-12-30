@@ -153,6 +153,7 @@ import WebKit
       set = nil
     } else if g === book {
       book = nil
+      Press.dark.shut() // 票夹合上了，还没冲完的下回再冲
     } else {
       return
     }

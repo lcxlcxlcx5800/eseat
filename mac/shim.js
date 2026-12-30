@@ -95,7 +95,7 @@
     pick: (id) => fns.get(id)?.({}),
     mouse: ghost,
     bus: (m) => hear.bus?.(m),
-    print: (o) => hear.print?.(o), // 印小组件的那扇：等印完了才回话
+    print: (o) => hear.print?.(o), // 印小组件、补画旧票的那两扇：等印完了才回话
     cover: (o) => hear.cover?.(o),
     screens: () => hear.screens?.(),
     open: (...a) => (hear.open ? hear.open(...a) : (early = a)),
@@ -235,6 +235,7 @@
       book: () => call('book'), // 票夹
       widget: (fresh) => call('widget', !!fresh), // 摆出来几个；fresh是画换了，叫它们重挂
       press: (m) => call('press', m),
+      dark: (m) => call('dark', m), // 旧票送去补画
       info: () => call('os'),
       open: (u) => call('open', u),
       log: (t) => call('log', String(t)),

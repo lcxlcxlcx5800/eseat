@@ -86,11 +86,11 @@ final class Page: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDelegat
     c.preferences.isElementFullscreenEnabled = false
     c.mediaTypesRequiringUserActionForPlayback = []
     c.suppressesIncrementalRendering = false
-    if role == "press", #available(macOS 14.0, *) { // 从来不上屏幕的网页，系统会叫它睡着，画就印到一半
+    if Press.roles.contains(role), #available(macOS 14.0, *) { // 从来不上屏幕的网页，系统会叫它睡着，画就印到一半
       c.preferences.inactiveSchedulingPolicy = .none
     }
     web = Glass(frame: NSRect(origin: .zero, size: frame.size), configuration: c)
-    if role == "press" { // 看不见，也不进窗口列表
+    if Press.roles.contains(role) { // 看不见，也不进窗口列表
       win = NSWindow(contentRect: frame, styleMask: [.borderless], backing: .buffered, defer: true)
     } else if role == "wall" {
       win = NSWindow(contentRect: frame, styleMask: [.borderless], backing: .buffered, defer: false)
@@ -159,7 +159,7 @@ final class Page: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDelegat
   }
   func load() {
     ready = false
-    let file = ["set": "set.html", "book": "book.html"][role]
+    let file = ["set": "set.html", "book": "book.html", "dark": "dark.html"][role]
     var q = role == "main" || file != nil ? "" : "?role=" + role
     if let e = Env.extra { q += (q.isEmpty ? "?" : "&") + e }
     web.load(URLRequest(url: URL(string: HOST + (file ?? "index.html") + q)!))
