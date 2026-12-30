@@ -1,4 +1,5 @@
 // 换放法：从菜单换成名签，点开立轴，写一句寄出去，看看插着的那张票，落帘收帘，再换回车窗
+import { wipe } from './env.mjs';
 export default async ({ p, st, fs, path, assert, TMP, HOME, calls, sleep, log, shot }) => {
   const cwd = '/Users/me/Projects/web',
     pick = (a, b) =>
@@ -109,6 +110,17 @@ export default async ({ p, st, fs, path, assert, TMP, HOME, calls, sleep, log, s
   await sleep(1200);
   log('名签', await p.evaluate(() => [...eseat.tags.it.values()].map((i) => i.s.title + ':' + i.at)), st.at);
   await shot('x_tags');
+  // 画布全空了（系统里管画布的那个进程没了）：签上的字写得回来
+  const inked = () =>
+    p.evaluate(() =>
+      [...eseat.tags.it.values()]
+        .filter((i) => i.at === 'full')
+        .map(({ cv }) => cv.getContext('2d').getImageData(cv.width >> 1, cv.height >> 1, 1, 1).data[3] > 250),
+    );
+  assert((await inked()).every(Boolean));
+  assert((await p.evaluate(wipe)) > 1);
+  await sleep(300);
+  assert((await inked()).every(Boolean), '名签空了，没重写');
   // 停上去展开，移开就收
   await to('docs-site');
   await until('停在签上，立轴展开', () => eseat.hang.up && eseat.hang.o > 0.98);

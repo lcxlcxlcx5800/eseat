@@ -15,6 +15,7 @@ import { Hang, ART, BOX, crop } from './hang.js';
 import { Tags } from './tags.js';
 import { Press } from './press.js';
 import { Halo } from './halo.js';
+import { blank, look } from './lookout.js';
 import { Strain } from './strain.js';
 import { Desk, PANE, store, trayIcon, dockIcon } from './desk.js';
 import { absent, totals, Session } from './sessions.js';
@@ -181,7 +182,15 @@ function redo() {
   if (born && Date.now() - born > 30e3) tries = 0; // 好好画了一阵才断的，从头数
   born = 0;
   clearTimeout(late);
-  late = setTimeout(() => scene || parked || rebuild(), Math.min(60e3, 900 * 1.7 ** tries++));
+  late = setTimeout(
+    () => {
+      if (scene || parked) return;
+      if (idleView() && !PRESS)
+        parked = { pic: null }; // 眼下没人在看，等有人看了再画
+      else rebuild();
+    },
+    Math.min(60e3, 900 * 1.7 ** tries++),
+  );
 }
 function watch() {
   const cv = view;
@@ -200,6 +209,7 @@ function sever() {
   scene = con.scene = null;
   sc.quit();
   redo();
+  setTimeout(look, 300); // 平铺的那些画布，多半也跟着空了
 }
 function rebuild(by) {
   // 歇着的时候换了线，或者显卡把它弄丢了，那支笔就用不上了
@@ -288,6 +298,13 @@ function warm() {
 }
 document.addEventListener('visibilitychange', () => {
   if (parked && !idleView()) wake();
+});
+// 平铺的画布全空了：名签、纸上的底子、窗边漏出来的光、插着的票，照样重画。窗外的画有它自己的接法
+blank(() => {
+  tags.repaint();
+  if (hang.up) hang._fleck();
+  if (halo.last) halo.paint(halo.last, halo.fade);
+  card.again();
 });
 
 // 该走哪条：自己选的，或者每天换一国。sick是在这台机器上画不出来的

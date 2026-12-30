@@ -1,6 +1,7 @@
 // 车票：头一回把一个月的补上；到站给一张，留影，插在窗角；点开翻面；回了话剪口收走；重开还是那一张；票夹里翻得着
 import { LINES, today } from '../js/lines/index.js';
 import { desktop } from './mac.mjs';
+import { wipe } from './env.mjs';
 export default async ({ p, st, c, fs, path, assert, TMP, HOME, sleep, log, shot }) => {
   const dir = HOME + '/Library/Application Support/eseat/tickets',
     read = () =>
@@ -226,15 +227,20 @@ export default async ({ p, st, c, fs, path, assert, TMP, HOME, sleep, log, shot 
   await q.keyboard.press('ArrowRight');
   await q.waitForFunction((n) => book.card.t.n !== n && !book.card.go, t.n);
   assert.deepEqual(await sides(q, 'book.card'), [true, false, true], '换一张，从正面看起');
+  // 画布全空了（系统里管画布的那个进程没了）：摆着的、手里的都回得来
+  const full = () => q.waitForFunction(() => { const ok = (c) => c.width > 4 && c.getContext('2d').getImageData(c.width >> 1, c.height >> 1, 1, 1).data[3] > 250; return book.fens.filter((f) => f.near).every((f) => f.classList.contains('on') && ok(f.cv.at(-1))) && (!book.card.big || book.card.cv.every(ok)); }, null, { timeout: 30000 }); // prettier-ignore
+  await full();
+  assert((await q.evaluate(wipe)) > 3);
+  await full();
   // 正看着，又添了一张：手里的不动，原处还空着，前后照样翻得动；没变过的那几份不重画
   await q.evaluate(() => {
     const f = book._paint;
     window.again = 0;
     book._paint = function (...a) {
-      if (had.has(a[0])) again++;
+      if (had.has(a[0]) && had.get(a[0]) === a[0].S[0].shot) again++; // 暗房刚好冲出来的那张不算
       return f.apply(this, a);
     };
-    window.had = new Set(book.fens.filter((f) => f.k));
+    window.had = new Map(book.fens.filter((f) => f.k).map((f) => [f, f.S[0].shot]));
     window.now = book.card.t.n;
     window.was = book.list;
     hear({ fare: 'x' });
@@ -242,7 +248,7 @@ export default async ({ p, st, c, fs, path, assert, TMP, HOME, sleep, log, shot 
   await q.waitForFunction(() => book.list !== was && book.list.length);
   await sleep(700);
   assert.deepEqual(
-    await q.evaluate(() => [had.size > 5, [...had].every((f) => f.isConnected && f.k && f.classList.contains('on')), again, document.querySelectorAll('.qu').length, book.card.t.n === now, book.card.big]), // prettier-ignore
+    await q.evaluate(() => [had.size > 5, [...had.keys()].every((f) => f.isConnected && f.k && f.classList.contains('on')), again, document.querySelectorAll('.qu').length, book.card.t.n === now, book.card.big]), // prettier-ignore
     [true, true, 0, 1, true, true],
   );
   await q.keyboard.press('ArrowLeft');

@@ -2,6 +2,7 @@
 import { LINES, lineAt } from './index.js';
 import { Slips, CELL } from '../slips.js';
 import { TYPE } from '../type.js';
+import { blank } from '../lookout.js';
 import fuji from '../kits/fuji.js';
 import china from '../kits/china.js';
 import swiss from '../kits/swiss.js';
@@ -67,6 +68,7 @@ export function screen(el, { pick, hover, base = '' }) {
     }
   };
   document.fonts?.load(`40px ${TYPE}`, '行').then(paint, paint);
+  blank(paint);
   return (id) => {
     if (id === at) return;
     at = id;

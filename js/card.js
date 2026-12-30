@@ -254,6 +254,17 @@ export class Card {
     clearTimeout(this.rest);
     this.rest = setTimeout(() => this.big || this.over || this._free(), 15e3);
   }
+  // 画布全空了：露着的照样重画
+  again() {
+    const { t, id } = this;
+    if (!t || this.el.hidden) return;
+    this._stale();
+    if (!this.from)
+      draw(t, 'face', 2)
+        .then((c) => this.id === id && this._mini(c))
+        .catch((e) => console.warn(e));
+    if (this.big || this.over) this._fine();
+  }
   _stale() {
     this.made = [0, 0];
     this.doing = [null, null];

@@ -1,6 +1,7 @@
 // 朱笔那一层：几条选项的序号上，圈一笔一笔画出来，笔尖跟着鼠标在几条之间滑。立轴的纸上、车窗的云上都用它
 import { kit } from './kits/index.js';
 import { ring, dab, tip, wash, PEN } from './ring.js';
+import { blank } from './lookout.js';
 const T = () => performance.now();
 export const R = 14.4; // 圈多大
 export class Ink {
@@ -9,6 +10,7 @@ export class Ink {
     this.cv = cv;
     Object.assign(this, o);
     this.rest();
+    blank(() => (wash(), this.go())); // 圈好的照样再圈上
   }
   // 还掉画布，不占着
   rest() {

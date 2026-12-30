@@ -3,6 +3,7 @@ import { draw, felt, W, H } from './ticket.js';
 import { Card } from './card.js';
 import { cn, cq, how, dayCn } from './words.js';
 import { lineAt } from './lines/index.js';
+import { blank } from './lookout.js';
 const DAY = 864e5,
   wait = (ms) => new Promise((r) => setTimeout(r, ms)),
   frame = () => Promise.race([new Promise((r) => requestAnimationFrame(r)), wait(60)]), // 让出一帧；窗被挡住了，系统不发，就自己走
@@ -151,6 +152,7 @@ export class Book {
     // 挪到更细的那块屏上了，也照着重画
     const sharp = () => matchMedia(`(resolution: ${devicePixelRatio}dppx)`).addEventListener('change', () => (this._fit(), sharp()), { once: true }); // prettier-ignore
     sharp();
+    blank(() => this.again());
     this.show();
   }
   // 深浅跟着系统
@@ -321,6 +323,17 @@ export class Book {
     f.classList.remove('on');
     for (const c of f.cv) c.width = c.height = 0;
   }
+  // 画布全空了：摆着的、手里的，照样重画
+  again() {
+    this.era = (this.era || 0) + 1;
+    for (const f of this.fens) {
+      if (!f.k) continue;
+      f.k = 0;
+      f.classList.remove('on');
+      this._line(f);
+    }
+    this.card.again();
+  }
   _k(f) {
     return Math.min(3, ((f.offsetWidth || 280) / W) * (devicePixelRatio || 1) * 1.04);
   }
@@ -353,10 +366,13 @@ export class Book {
     this._darkroom();
   }
   async _paint(f, t = f.S[0]) {
-    const pic = (await this.pic?.(t)) || null,
+    const era = this.era,
+      pic = (await this.pic?.(t)) || null,
       k = this._k(f),
       c = await draw({ ...t, pic }, 'face', k);
-    if (f.want && f.isConnected) {
+    if (era !== this.era)
+      this._line(f); // 画到一半全空了，这张不算
+    else if (f.want && f.isConnected) {
       for (const to of f.cv) {
         to.width = c.width;
         to.height = c.height;
