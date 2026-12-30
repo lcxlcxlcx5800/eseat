@@ -36,8 +36,9 @@ const DAY = 864e5,
 .jia .gui u { position: absolute; top: 3px; height: 7px; border-left: 1px solid var(--hair); }
 .jia .ge { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(var(--fw, 272px), 100%), 1fr)); gap: 25px 24px; margin-top: 13px; }
 /* 一份：最上头是最近那张 */
-.jia .fen { position: relative; aspect-ratio: ${W} / ${H}; rotate: var(--r, 0deg); transition: translate .32s cubic-bezier(.2, .8, .3, 1), rotate .32s; }
+.jia .fen { position: relative; scroll-margin: calc(var(--top, 44px) + 54px) 0 22px; aspect-ratio: ${W} / ${H}; rotate: var(--r, 0deg); transition: translate .32s cubic-bezier(.2, .8, .3, 1), rotate .32s; }
 .jia .fen:hover { translate: 0 -5px; rotate: 0deg; }
+.jia .fen.qu { translate: none; rotate: var(--r, 0deg); } /* 拿走了，空着的地方不跟着手动，放回来才对得准 */
 .jia .fen canvas { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; transition: opacity .35s; }
 .jia .fen i { position: absolute; inset: 3px 2px 1px; border-radius: 4px; box-shadow: 0 4px 9px var(--sh), 0 1px 2px var(--sh); }
 .jia .fen.on canvas { opacity: 1; }
@@ -119,7 +120,8 @@ export class Book {
       host: () => this._host(),
       act: (k, t) => this._act(k, t),
       home: (t) => this._at(t.raw || t),
-      gone: () => this._down(),
+      gone: (t, d) => this._down(d),
+      shade: () => (this.root.classList.contains('liang') ? 0.32 : 0.52),
       turn: (d) => this.step(d),
     });
     this.eyes = new IntersectionObserver((L) => L.forEach((e) => this._see(e.target, e.isIntersecting)), {
@@ -435,13 +437,13 @@ export class Book {
   _at(t) {
     const f = this._fen(t);
     if (!f?.isConnected) return null;
-    f.scrollIntoView({ block: 'nearest' });
     const b = f.getBoundingClientRect(),
       h = this.hand.getBoundingClientRect(),
-      r = parseFloat(f.style.getPropertyValue('--r')) || 0;
+      r = parseFloat(getComputedStyle(f).rotate) || 0;
     return [b.left + b.width / 2 - h.left, b.top + b.height / 2 - h.top, r, f.offsetWidth / W];
   }
   async pick(f, t = f.S[0], way = 0) {
+    if (way) f.scrollIntoView({ block: 'nearest' }); // 用键盘翻到的，也许在窗外头；用手点的就在眼前，别叫票夹跳一下
     const from = this._at(t);
     this._down();
     this.held = f;
@@ -464,9 +466,21 @@ export class Book {
     s.hidden = f.S.length < 2;
     s.textContent = `${cn(f.S.findIndex((x) => x.id === t.id) + 1)}／${cn(f.S.length)}`;
   }
-  _down() {
-    for (const f of this.fens) f.classList.remove('qu');
+  // d：放回来的时候还差多少，横、竖、斜几度、大几成。这一小段由它自己走完
+  _down(d) {
+    const f = this.held;
+    for (const f of this.fens) {
+      if (!f.classList.contains('qu')) continue;
+      f.classList.add('kuai'); // 马上就在，不用慢慢浮上来，不然原处要空一下
+      f.classList.remove('qu');
+    }
     this.held = null;
+    if (!d || !f?.k || this.still) return;
+    for (const e of f.S.length > 1 ? [f.cv.at(-1)] : [f.querySelector('i'), f.cv.at(-1)])
+      e.animate(
+        [{ transform: `translate(${d[0]}px, ${d[1]}px) rotate(${d[2]}deg) scale(${d[3]})` }, { transform: 'none' }],
+        { duration: 260, easing: 'cubic-bezier(.16, .64, .32, 1)' }, // 一开头和飞过来的时候一样快
+      );
   }
   step(d) {
     const i = this.flat.findIndex((t) => t.id === this.want?.id),

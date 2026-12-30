@@ -57,7 +57,8 @@ const pull = (o, K, C, dt) => {
 };
 export class Card {
   // host()：插在谁身上，{ el, w, h, tuck: [x, y, 几度, 几倍], up, big, cut: 插着的时候这条线以下看不见 }
-  // act(做什么, 票)：save存成图、book翻票夹；still不要动画；grown()占的地方变了
+  // act(做什么, 票)：save存成图、book翻票夹；still不要动画；grown()占的地方变了；
+  // home(票)它在票夹里躺在哪儿，gone(票, 还差多少)放回去了，shade()躺着的票影子多浓
   constructor(o) {
     Object.assign(this, { still: false }, o);
     if (!document.getElementById('piao-css'))
@@ -503,13 +504,21 @@ export class Card {
     const { q, O, z } = this;
     if (!O || this.el.hidden) return false;
     let e = 0;
-    const slow = this.at === 'big' || this.el.classList.contains('fore');
+    const slow = this.at === 'big' || this.el.classList.contains('fore'),
+      back = this.at === 'off' && !!this.from; // 正往票夹里放
+    // 票夹这会儿也许正滚着：原处挪到哪儿，票跟到哪儿，飞的路照旧。不跟着的话，别的票都走了，就它还钉在窗上
+    const to = back && this.home?.(this.t);
+    if (to) {
+      q.x.p += to[0] - q.x.t;
+      q.y.p += to[1] - q.y.t;
+      [q.x.t, q.y.t, q.r.t, q.k.t] = this.from = to;
+    }
     for (const [k, K, C, unit] of [
       ['x', slow ? 120 : 170, slow ? 19 : 21, 1],
       ['y', slow ? 120 : 150, slow ? 19 : 19, 1],
       ['r', 130, 15, 6],
       ['k', 120, 19, 260],
-      ['f', 88, 15.5, 1],
+      ['f', back ? 140 : 88, back ? 21 : 15.5, 1],
       ['a', 190, 23, 4],
       ['b', 190, 23, 4],
       ['l', 90, 17, 20],
@@ -532,14 +541,16 @@ export class Card {
     const s = this.el.style;
     s.setProperty('--lo', q.l.p.toFixed(3));
     s.setProperty('--lx', ((q.b.p < 0 ? 20 : 80) - q.b.p * 7).toFixed(1) + '%'); // 平着看没有反光，斜过来才扫过去
-    // 影子：插着的贴着玻璃，拿起来就远了
-    s.setProperty('--sy', ((11 - far * 1 + 6 * (lift - 1) * 20) * z).toFixed(1) + 'px');
+    // 影子：插着的贴着玻璃，拿起来就远了。票夹里的贴得更紧，和躺着的那些一样，交回去的时候影子才不跳
+    const flat = this.from ? 1 - far : 0;
+    s.setProperty('--sy', ((11 - far * 1 - flat * 6.5 + 6 * (lift - 1) * 20) * z).toFixed(1) + 'px');
     // 斜着的时候远的那一头缩得快，影子的框也跟着收，不然框里空着的那一块就从票边上露出来，像一道亮边
     const tilt = ((turn - half * 180) * Math.PI) / 180,
       less = 1 / (1 + (Math.abs(Math.sin(tilt)) * W) / 2 / 1150);
     s.setProperty('--sx', Math.max(0.03, Math.cos(tilt) * less).toFixed(3));
     s.setProperty('--sh', less.toFixed(3));
-    s.setProperty('--sb', ((17 + far * 13) * z).toFixed(1) + 'px');
+    s.setProperty('--sb', ((17 + far * 13 - flat * 7) * z).toFixed(1) + 'px');
+    s.setProperty('--sa', (0.6 - flat * (0.6 - (this.shade?.() ?? 0.6))).toFixed(3));
     this.xiao.style.opacity = this.from ? 0 : this.cv[0].width ? clamp(1.6 - far * 5, 0, 1) : 1;
     // 插着的时候，下半截在沿后面
     if (!this.from && this.el.classList.contains('fore') && this.at !== 'big' && q.y.p < O.cut && far < 0.12)
@@ -548,9 +559,17 @@ export class Card {
       s.clipPath = this.el.classList.contains('fore')
         ? ''
         : `inset(-600px -600px ${(O.h - O.cut).toFixed(1)}px -600px)`;
-    if (e > 0.12) return true;
+    // 快到了就交回给原处那张，剩下的一小段它自己走完：它就在票夹里，滚得再快也不会掉队
+    const d = [q.x.p - q.x.t, q.y.p - q.y.t, q.r.p - q.r.t, q.k.p / q.k.t],
+      near =
+        back &&
+        Math.hypot(d[0], d[1]) < 9 &&
+        Math.abs(d[3] - 1) < 0.07 &&
+        Math.abs(q.f.p - q.f.t) < 3 &&
+        Math.abs(q.a.p) + Math.abs(q.b.p) < 2;
+    if (e > 0.12 && !near) return true;
     if (this.at === 'off') {
-      this.gone?.(this.t);
+      this.gone?.(this.t, d);
       this._clear();
     }
     return false;
