@@ -5,6 +5,7 @@ import { cn, cq, how, dayCn } from './words.js';
 import { lineAt } from './lines/index.js';
 const DAY = 864e5,
   wait = (ms) => new Promise((r) => setTimeout(r, ms)),
+  frame = () => Promise.race([new Promise((r) => requestAnimationFrame(r)), wait(60)]), // 让出一帧；窗被挡住了，系统不发，就自己走
   CSS = `
 .jia { --ink: #efdfb8; --dim: #a29469; --hair: rgba(214, 178, 106, .27); --gold: #d9b56c; --red: #c9402f; --sh: rgba(0, 0, 0, .55); --cloth: #161b26;
   position: relative; color: var(--ink); background: var(--cloth) var(--felt) 0 0 / 64px; font: 400 14px/1.6 Zhuque, STFangsong, 'Songti SC', serif; font-synthesis: none; }
@@ -43,9 +44,9 @@ const DAY = 864e5,
 .jia .fen i::after { content: ''; position: absolute; inset: -3px -2px -1px; border-radius: 3.5px; background: var(--pa); }
 .jia .fen.on i::after { opacity: 0; transition: opacity 0s .4s; }
 .jia .fen.qu i::after { opacity: 0; transition: none; }
-.jia .fen .di { filter: brightness(.86); transition: none; }
+.jia .fen .di, .jia .fen.kuai canvas { transition: none; }
 .jia .fen .di.a { translate: 4px 3.5px; rotate: 1.7deg; }
-.jia .fen .di.b { translate: -4px 5px; rotate: -1.5deg; filter: brightness(.74); }
+.jia .fen .di.b { translate: -4px 5px; rotate: -1.5deg; }
 .jia .fen.qu > .mian, .jia .fen.qu:not(.duo) > i { opacity: 0; transition: none; }
 .jia .fen svg { position: absolute; left: 7%; top: -9px; width: 15px; height: 39px; overflow: visible; rotate: -4deg; opacity: 0; transition: opacity .35s; }
 .jia .fen.on svg { opacity: 1; }
@@ -346,7 +347,7 @@ export class Book {
         console.warn(e);
         if ((f.bad = (f.bad || 0) + 1) < 3) setTimeout(() => f.want && !f.k && this._line(f), 1200 * f.bad);
       });
-      await wait(0);
+      await frame();
     }
     this.busy = false;
     this._darkroom();
@@ -359,10 +360,19 @@ export class Book {
       for (const to of f.cv) {
         to.width = c.width;
         to.height = c.height;
-        to.getContext('2d', { willReadFrequently: true }).drawImage(c, 0, 0); // 不单占图层，也不占显存
+        const g = to.getContext('2d', { willReadFrequently: true }); // 不单占图层，也不占显存
+        g.drawImage(c, 0, 0);
+        // 垫在底下的压暗一点。不用滤镜：那样每一张都要单占一层
+        if (to !== f.cv.at(-1)) {
+          g.globalCompositeOperation = 'source-atop';
+          g.fillStyle = `rgba(0,0,0,${to.classList.contains('a') ? 0.14 : 0.26})`;
+          g.fillRect(0, 0, c.width, c.height);
+        }
       }
+      f.cv.at(-1).getContext('2d').getImageData(0, 0, 1, 1); // 等它真画好了再画下一张，不然全堆到同一帧里，滚着就卡
       f.k = k;
       f.bad = 0;
+      f.classList.toggle('kuai', performance.now() - this.moved < 150); // 正滚着，就不用慢慢浮上来了
       f.classList.add('on');
     }
     c.width = c.height = 0;
