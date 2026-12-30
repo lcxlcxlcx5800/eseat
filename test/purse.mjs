@@ -1,7 +1,7 @@
 // 车票：头一回把一个月的补上；到站给一张，留影，插在窗角；点开翻面；回了话剪口收走；重开还是那一张；票夹里翻得着
 import { LINES, today } from '../js/lines/index.js';
 import { desktop } from './mac.mjs';
-import { wipe, putBack } from './env.mjs';
+import { wipe, putBack, midway } from './env.mjs';
 export default async ({ p, st, c, fs, path, assert, TMP, HOME, sleep, log, shot }) => {
   const dir = HOME + '/Library/Application Support/eseat/tickets',
     read = () =>
@@ -273,6 +273,11 @@ export default async ({ p, st, c, fs, path, assert, TMP, HOME, sleep, log, shot 
   log('放回去的路上就滚', ride);
   assert(ride.rolled > 70 && ride.stray < 26 && ride.land < 10, '票没跟着票夹走');
   assert.deepEqual([ride.seen, ride.left], [1, 0], '放下以后空了一下');
+  const mid = await q.evaluate(midway);
+  log('半路上又点', mid);
+  assert(mid.again < 2 && mid.back < 2, '半路上又点它，跳了一下');
+  assert(mid.away > 20 && mid.other < 4 && !mid.out && mid.home < 0.1, '半路上去点别的，这张没好好放下');
+  assert.deepEqual([mid.same, mid.left], [true, 0]);
   // 点露出半截的那张，票夹不跟着跳
   const cut = await q.evaluate(async () => {
     const f = book.fens.filter((f) => f.near).at(-1),

@@ -58,7 +58,7 @@ const pull = (o, K, C, dt) => {
 export class Card {
   // host()：插在谁身上，{ el, w, h, tuck: [x, y, 几度, 几倍], up, big, cut: 插着的时候这条线以下看不见 }
   // act(做什么, 票)：save存成图、book翻票夹；still不要动画；grown()占的地方变了；
-  // home(票)它在票夹里躺在哪儿，ride(要不要)往回放的路上，叫它跟着票夹一起滚，回话是这一换往上挪了多少，
+  // home(票)它在票夹里躺在哪儿，ride(要不要)往回放的路上，搁到票夹里去跟着一起滚：回话是这一换往上挪了多少，搁不进去就回空的；
   // gone(票, 还差多少)放回去了，shade()躺着的票影子多浓
   constructor(o) {
     Object.assign(this, { still: false }, o);
@@ -360,7 +360,9 @@ export class Card {
     this.onclose?.(this.t);
   }
   _ride(on) {
-    this.q.y.p += this.ride?.(on) || 0;
+    const dy = this.ride?.(on) ?? null;
+    this.rides = on && dy !== null;
+    this.q.y.p += dy || 0;
   }
   // 正往票夹里放着
   get homing() {
@@ -371,6 +373,7 @@ export class Card {
     if (!this.homing) return false;
     this._ride(false);
     this.open();
+    this._step(0); // 罩子换回去了，票在窗上还是那个地方
     return true;
   }
   // 半路上去拿别的了：这张先交回去，剩下的路它自己走完
@@ -537,7 +540,7 @@ export class Card {
     const slow = this.at === 'big' || this.el.classList.contains('fore'),
       back = this.homing;
     // 票夹这会儿也许正滚着：原处挪到哪儿，票跟到哪儿，飞的路照旧。不跟着的话，别的票都走了，就它还钉在窗上。
-    // 应用里它和票夹搁在一处，自己就跟着滚（ride），这一句用不上；网页上搁不进去，才靠这一句一帧帧追
+    // 应用里它和票夹搁在一处，自己就跟着滚（rides），这一句用不上；网页上搁不进去，才靠这一句一帧帧追
     const to = back && this.home?.(this.t);
     if (to) {
       q.x.p += to[0] - q.x.t;
@@ -590,12 +593,14 @@ export class Card {
       s.clipPath = this.el.classList.contains('fore')
         ? ''
         : `inset(-600px -600px ${(O.h - O.cut).toFixed(1)}px -600px)`;
-    // 快到了就交回给原处那张，剩下的一小段它自己走完：它就在票夹里，滚得再快也不会掉队
+    // 快到了就交回给原处那张。跟着一起滚的，差得眼睛看不出来了再交；一帧帧追的，追得再紧也慢半拍，
+    // 还差几点就交，剩下的一小段它自己走完：它就在票夹里，滚得再快也不会掉队
     const d = this._left(),
+      w = this.rides ? 0.4 : 9,
       near =
         back &&
-        Math.hypot(d[0], d[1]) < 9 &&
-        Math.abs(d[3] - 1) < 0.07 &&
+        Math.hypot(d[0], d[1]) < w &&
+        Math.abs(d[3] - 1) < w / 130 &&
         Math.abs(q.f.p - q.f.t) < 3 &&
         Math.abs(q.a.p) + Math.abs(q.b.p) < 2;
     if (e > 0.12 && !near) return true;

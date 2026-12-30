@@ -3,7 +3,7 @@ import fs from 'fs';
 import path from 'path';
 import assert from 'assert';
 import { fileURLToPath } from 'url';
-import { TMP, URL_, browser } from './env.mjs';
+import { TMP, URL_, browser, putBack, midway } from './env.mjs';
 const b = await browser();
 let bad = 0;
 const open = async (o, q = '') => {
@@ -177,6 +177,16 @@ assert.deepEqual(await p.evaluate(() => [...document.querySelectorAll('#purse .j
   'design-kit',
 ]);
 await p.locator('#purse [role=tab] >> nth=0').click();
+// 放回去的路上就往下滚：嵌在网页里，票也跟着票夹走；半路上又点，不跳
+await p.waitForFunction(() => document.querySelectorAll('#purse .fen.on').length > 7);
+const ride = await p.evaluate(putBack, '#purse'),
+  mid = await p.evaluate(midway, '#purse');
+console.log('放回去的路上就滚', ride, mid);
+assert(ride.rolled > 70 && ride.stray < 26 && ride.land < 10, '票没跟着票夹走');
+assert.deepEqual([ride.seen, ride.left], [1, 0], '放下以后空了一下');
+assert(mid.again < 2 && mid.back < 2 && mid.away > 20 && mid.other < 4 && !mid.out && mid.home < 0.1, '半路上跳了一下');
+assert.deepEqual([mid.same, mid.left], [true, 0]);
+await p.evaluate(() => (document.querySelector('#purse').scrollTop = 0));
 // 窗上那张：到站插上，点开，点“票夹”，就夹进去、翻到它。手别停在天上，不然把鹤召来了，票先让着
 await p.mouse.move(4, 850);
 await p.evaluate(() => {

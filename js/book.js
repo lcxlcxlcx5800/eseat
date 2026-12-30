@@ -55,7 +55,8 @@ const DAY = 864e5,
 .jia .kong { padding: 9vh 0 16vh; text-align: center; color: var(--dim); font-size: 16px; letter-spacing: .06em; }
 .jia .kong i { display: block; width: 264px; aspect-ratio: ${W} / ${H}; margin: 0 auto 26px; border: 1.2px dashed var(--hair); border-radius: 4px; rotate: -1.4deg; }
 .shou { position: fixed; z-index: 60; inset: 0; pointer-events: none; }
-.shou.sui { position: absolute; inset: auto 0; } /* 往回放的路上，从钉在窗上换成搁在页面里 */
+/* 往回放的路上，从钉在窗上换成搁在页面里。底下那层暗的退完了，它也就到了，该从页头底下过 */
+.shou.sui { position: absolute; inset: auto 0; z-index: 2; transition: z-index 0s .38s; }
 .shou.sui .mu { position: fixed; }
 .shou .mu { background: rgba(6, 8, 14, .72); }
 .shou .piao:not(.big) .yi { pointer-events: none; } /* 正放回去的那张不挡手，点得着底下的 */
@@ -446,7 +447,7 @@ export class Book {
   }
   // 往回放的路上，票和别的票一起滚，一帧也不差：罩子原地换成搁在页面里的。嵌在别人的页面里时，罩子比票夹还大，搁不进去
   _ride(on) {
-    if (this.room) return 0;
+    if (this.room) return null;
     const top = () => this.hand.getBoundingClientRect().top,
       was = top();
     this.hand.classList.toggle('sui', on);
@@ -479,18 +480,18 @@ export class Book {
     s.hidden = f.S.length < 2;
     s.textContent = `${cn(f.S.findIndex((x) => x.id === t.id) + 1)}／${cn(f.S.length)}`;
   }
-  // d：放回来的时候还差多少，横、竖、斜几度、大几成。这一小段由它自己走完。
+  // d：放回来的时候还差多少，横、竖、斜几度、大几成。差得看得出来，这一段由它自己走完。
   // 一帧帧自己摆，不用现成的动画：那样苹果的引擎要给它现搭图层，放稳的那一下就要停三四十毫秒
   _down(d) {
     const f = this.held;
-    this.fall?.();
     for (const f of this.fens) {
       if (!f.classList.contains('qu')) continue;
       f.classList.add('kuai'); // 马上就在，不用慢慢浮上来，不然原处要空一下
       f.classList.remove('qu');
     }
     this.held = null;
-    if (!d || !f?.k || this.still) return;
+    if (!d || !f?.k || this.still || Math.hypot(d[0], d[1]) < 0.5) return;
+    this.fall?.();
     const L = f.S.length > 1 ? [f.cv.at(-1)] : [f.querySelector('i'), f.cv.at(-1)],
       a = (-parseFloat(f.style.getPropertyValue('--r')) * Math.PI) / 180, // 它自己就斜着，横竖要照它的来
       x = d[0] * Math.cos(a) - d[1] * Math.sin(a),

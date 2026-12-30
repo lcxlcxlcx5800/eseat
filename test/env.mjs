@@ -40,7 +40,7 @@ export const putBack = async (room) => {
       gone: box.scrollTop - y0,
       seen: +getComputedStyle(f.cv.at(-1)).opacity,
     });
-    if (n > 3) box.scrollTop += 24;
+    if (n > 3 && box.scrollTop - y0 < 300) box.scrollTop += 24; // 别滚得太远：看不见了的，画会收掉
   }
   const fly = L.filter((r) => r.up),
     rest = L.filter((r) => !r.up);
@@ -64,3 +64,45 @@ export const browser = () =>
       '--autoplay-policy=no-user-gesture-required',
     ],
   });
+// 半路上又点了它，从那儿接着拿回来；半路上去点别的，这张自己走完剩下的路。都不能一下子跳过去
+export const midway = async (room) => {
+  const book = window.book || window.eseat.purse,
+    box = room ? document.querySelector(room) : document.scrollingElement,
+    at = (e) => {
+      const b = e.getBoundingClientRect();
+      return [b.x + b.width / 2, b.y + b.height / 2];
+    },
+    apart = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]),
+    frame = () => new Promise((r) => requestAnimationFrame(r)),
+    up = async () => {
+      while (!book.card.big || book.card.go) await frame();
+    },
+    [f, g] = book.fens.filter((f) => f.near && f.k),
+    fly = async () => {
+      book.card.close();
+      for (let n = 0; n < 6; n++) (await frame(), (box.scrollTop += 12));
+      await frame();
+    };
+  f.click();
+  await up();
+  const held = at(book.card.yi);
+  await fly();
+  const a = at(book.card.yi);
+  f.click();
+  const again = apart(at(book.card.yi), a);
+  await up();
+  const back = apart(at(book.card.yi), held);
+  await fly();
+  const b = at(book.card.yi),
+    away = apart(b, at(f));
+  g.click();
+  const other = apart(at(f.cv.at(-1)), b),
+    out = f.classList.contains('qu');
+  await up();
+  await new Promise((r) => setTimeout(r, 300));
+  const home = apart(at(f.cv.at(-1)), at(f)),
+    same = book.want.id === g.S[0].id;
+  book.card.close();
+  while (book.card.homing) await frame();
+  return { again, back, away, other, out, home, same, left: document.querySelectorAll('.qu').length };
+};
