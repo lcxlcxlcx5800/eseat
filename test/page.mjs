@@ -177,7 +177,8 @@ assert.deepEqual(await p.evaluate(() => [...document.querySelectorAll('#purse .j
   'design-kit',
 ]);
 await p.locator('#purse [role=tab] >> nth=0').click();
-// 窗上那张：到站插上，点开，点“票夹”，就夹进去、翻到它
+// 窗上那张：到站插上，点开，点“票夹”，就夹进去、翻到它。手别停在天上，不然把鹤召来了，票先让着
+await p.mouse.move(4, 850);
 await p.evaluate(() => {
   scrollTo(0, 0);
   Object.assign(eseat.demo, { auto: false, q: [] });

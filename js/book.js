@@ -383,13 +383,13 @@ export class Book {
     this.dev = true;
     const done = (this.tried ||= new Set()),
       next = () => this.fens.find((f) => f.near && f.k && !f.S[0].shot && !done.has(f.S[0].id))?.S[0],
-      idle = async () => {
-        while (this.busy || this.card.go || performance.now() - this.moved < 300) await wait(80);
+      idle = async (ms) => {
+        while (this.busy || this.card.go || performance.now() - this.moved < ms) await wait(80);
       };
-    for (let t; await idle(), (t = next()); await wait(30)) {
+    for (let t; await idle(1500), (t = next()); await wait(30)) {
       done.add(t.id);
       if (!(await this.develop(t).catch((e) => console.warn(e)))) continue;
-      await idle();
+      await idle(300);
       const f = this._fen(t), // 冲的工夫里，这一页也许重排过
         x = f?.S.find((x) => x.id === t.id);
       if (!x) continue;
