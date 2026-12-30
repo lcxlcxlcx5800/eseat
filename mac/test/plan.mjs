@@ -1313,6 +1313,7 @@ export default async (E) => {
     await js(`book.still = book.card.still = false; return 1`, 'book');
     await soon((v) => `票摆好了，眼前${v}份`, IN, 'book', T);
     const w = (await state()).book;
+    hand('click', w.x + w.width - 60, w.y + 20); // 从菜单里叫出来的，键盘还不归它
     hand('move', w.x + w.width - 40, w.y + w.height - 60);
     await js(`book.fens[0].click(); return 1`, 'book');
     await soon('拿起来，两面都画清楚了', `return book.card.big && !book.card.go && Math.min(...book.card.made) > 2`, 'book', T); // prettier-ignore
