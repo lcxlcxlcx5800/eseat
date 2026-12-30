@@ -45,7 +45,8 @@ const b = await browser(),
 p.on('pageerror', (e) => bad.push(e.message.slice(0, 300)));
 p.on('console', (m) => {
   const t = m.text();
-  if (/error|warning/.test(m.type()) && !/404|GPU stall|swiftshader|CONTEXT_LOST/i.test(t)) bad.push(t.slice(0, 300));
+  if (/error|warning/.test(m.type()) && !/404|GPU stall|swiftshader|CONTEXT_LOST|no webgl2/i.test(t))
+    bad.push(t.slice(0, 300));
 });
 // 数一数：开过几个显卡上下文，每个上面还留着几样东西。撤掉立轴本来要等一分半，这里快一点
 await p.addInitScript(() => {
@@ -67,7 +68,9 @@ await p.addInitScript(() => {
       return drop.call(this, o);
     };
   }
+  window.down = 0; // 显卡还没缓过来：再要几回都要不到
   HTMLCanvasElement.prototype.getContext = function (k, ...a) {
+    if (k === 'webgl2' && window.down > 0) return (window.down--, null);
     const g = get.call(this, k, ...a);
     if (k === 'webgl2' && g && !g.has) {
       g.has = Object.fromEntries(KEEP.map((k) => [k, new Set()]));
@@ -185,6 +188,43 @@ assert.equal(await p.evaluate(() => window.gls.length), n1 + 1);
 await seen('丢了再开');
 console.log('换线换季、弄丢，都醒得过来');
 
+// 正看着的时候断了，头两回都没重起来：接着试，直到画出来。不是这条线的错，线不换
+await p.evaluate(() => window.eseat.act('line', 'norway'));
+await p.waitForFunction(
+  () => window.eseat.here === 'norway' && window.eseat.scene?.ready && !document.querySelector('.bore'),
+  null,
+  { timeout: 60e3 },
+);
+const shot = await p.evaluate(() => {
+  const s = window.eseat.scene,
+    take = () => [!!s.photo(40, 40), !!s.shoot([0.4, 0.3, 0.2, 0.4], 64)];
+  s.render();
+  const before = take();
+  window.down = 4; // 没起来的时候，还要再问一遍是不是断着，所以一回算两次
+  s.gl.getExtension('WEBGL_lose_context').loseContext();
+  return [...before, ...take()];
+});
+assert.deepEqual(shot, [true, true, false, false], '断着的时候照出一张黑的，还当成画');
+await p.waitForFunction(() => !window.eseat.scene);
+await ready();
+assert.deepEqual(await p.evaluate(() => [window.down, window.eseat.here, window.eseat.scene.line?.id]), [
+  0,
+  'norway',
+  'norway',
+]);
+await seen('断了，第三回才起来');
+// 断了又不报信：画送出去，那头一张也不接。看得出来，撤掉重起
+const n3 = await p.evaluate(() => {
+  const g = (window.stuck = window.eseat.scene.gl);
+  g.clientWaitSync = () => g.TIMEOUT_EXPIRED;
+  return window.gls.length;
+});
+await p.waitForFunction((n) => window.gls.length > n && window.eseat.scene?.ready, n3, { timeout: 60e3 });
+assert(await p.evaluate(() => window.stuck.isContextLost()), '不接画的那扇没撤掉');
+await seen('不报信的也重起');
+assert.equal(await p.evaluate(() => document.querySelectorAll('#glass canvas:not(.bi)').length), 1);
+console.log('断了接得回来');
+
 // 桌面形式的立轴自己有一扇：收起来一阵就撤，再点开还是那支笔
 await p.evaluate(() => window.eseat.act('form', 'desk'));
 await p.waitForFunction(() => window.eseat.form === 'desk');
@@ -206,6 +246,23 @@ for (let i = 0; i < 3; i++) {
   await hang(i % 2);
 }
 assert.equal(await p.evaluate(() => window.gls.length), n2, '立轴开一回就多开一个');
+// 正展着，它断了：撤掉重起，画的还是这一趟
+await p.waitForFunction(() => !window.eseat.scene2, null, { timeout: 20e3 });
+await p.evaluate(() => window.eseat.hang.open(window.eseat.con.counts().all[1], 'pin'));
+await p.waitForFunction(() => window.eseat.hang.o > 0.99 && window.eseat.scene2?.ready, null, { timeout: 30e3 });
+await p.evaluate(() => (window.was = window.eseat.scene2).gl.getExtension('WEBGL_lose_context').loseContext());
+await p.waitForFunction(() => window.eseat.scene2?.ready && window.eseat.scene2 !== window.was, null, {
+  timeout: 30e3,
+});
+await seen('立轴断了再起', 'scene2');
+assert.deepEqual(
+  await p.evaluate(() => {
+    const e = window.eseat;
+    return [e.con.also.cur === e.hang.s, document.querySelectorAll('#zhou .hua canvas.view').length];
+  }),
+  [true, 1],
+);
+await p.evaluate(() => window.eseat.hang.close());
 await p.evaluate(() => window.eseat.act('form', 'tags'));
 await p.waitForFunction(() => window.eseat.form === 'tags');
 console.log('立轴撤了再开', n2);

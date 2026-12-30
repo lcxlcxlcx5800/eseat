@@ -189,13 +189,13 @@ function watch() {
     'webglcontextlost',
     (e) => {
       e.preventDefault();
-      if (scene?.cv === cv) cut();
+      if (scene?.cv === cv) sever();
     },
     { once: true },
   );
 }
 // 断了：这一幅不要了，重画
-function cut() {
+function sever() {
   const sc = scene;
   scene = con.scene = null;
   sc.quit();
@@ -520,7 +520,7 @@ function frame(t) {
   const dt = Math.min(0.1, gap / 1000),
     now = Date.now();
   if (!scene) return;
-  if (scene.dead || scene.gl.isContextLost()) return void cut();
+  if (scene.dead || scene.gl.isContextLost()) return void sever();
   if (!con.frozen) {
     con.frame(dt, now);
     pane.frame(now);
@@ -2304,7 +2304,7 @@ async function pressroom() {
   const again = async (e, o) => {
     console.warn(e);
     if (scene?.ready && !scene.gl.isContextLost()) return;
-    if (scene) cut();
+    if (scene) sever();
     await job(o);
   };
   N.hear(
