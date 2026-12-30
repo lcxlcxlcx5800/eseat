@@ -327,6 +327,7 @@ enum Env {
     case "press":
       Press.shared.take(g, a.first)
       r(nil, nil)
+    case "revive": r(g.revive(), nil)
     case "dark": // 旧票没留影的，补画一张
       Press.dark.take(g, a.first)
       r(nil, nil)

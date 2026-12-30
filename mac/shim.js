@@ -236,6 +236,7 @@
       widget: (fresh) => call('widget', !!fresh), // 摆出来几个；fresh是画换了，叫它们重挂
       press: (m) => call('press', m),
       dark: (m) => call('dark', m), // 旧票送去补画
+      revive: () => call('revive'), // 画画的那个系统进程坏了，收掉重起
       info: () => call('os'),
       open: (u) => call('open', u),
       log: (t) => call('log', String(t)),

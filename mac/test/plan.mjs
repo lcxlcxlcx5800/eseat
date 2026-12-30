@@ -1412,6 +1412,38 @@ export default async (E) => {
     await sleep(4000);
   });
 
+  // 系统里画画的那个进程坏了，收掉另起一个（睡醒、显卡重启、被系统收走，也是这样没的）：窗外、票夹里的、手里的、名签，都自己画回来
+  await step('画画的进程没了', async () => {
+    const full = `const ok = (c) => c.width > 4 && c.getContext('2d').getImageData(c.width >> 1, c.height >> 1, 1, 1).data[3] > 250;`,
+      gpu = () => sh('pgrep -x com.apple.WebKit.GPU').stdout.trim(),
+      gone = async (what) => {
+        const was = gpu(),
+          r = await js(`window.__was = eseat.scene; return await (await claude.use('desktop')).native.revive()`);
+        await sleep(400);
+        ok(r === true && gpu() !== was, `${what}：${was}没了`);
+      },
+      papers = `${full} const L = book.fens.filter((f) => f.near); return L.length > 0 && L.every((f) => ok(f.cv.at(-1))) && book.card.big && book.card.cv.every(ok)`,
+      slips = `${full} const L = [...eseat.tags.it.values()].filter((i) => i.at === 'full'); return L.length > 0 && L.every((i) => ok(i.cv))`;
+    await soon('车窗画着', `return !!eseat.scene?.ready`, '', 60000);
+    await bar('会话/票夹');
+    await until('票夹开了', `return window.book?.fens.some((f) => f.near && f.k) ? 1 : 0`, 'book', T);
+    await js(`book.fens.find((f) => f.near).click(); return 1`, 'book');
+    await soon('票夹里的、手里的都画着', papers, 'book', 30000);
+    await gone('开着票夹，手里拿着一张');
+    await soon('票夹里的、手里的都回来了', `if (!book.era) return false; ${papers}`, 'book', 30000);
+    await soon('窗外又画上了', `return !!eseat.scene?.ready && eseat.scene !== window.__was`, '', 60000);
+    await drive('close', '', 'book');
+    await left('book', '票夹合上');
+    await js(`await eseat.choose('tags'); return 1`);
+    await away(4500);
+    await soon('名签写着', slips, '', 20000);
+    await sleep(28000); // 三十秒里只收一回
+    await gone('挂着名签');
+    await soon('名签又写上了', slips, '', 20000);
+    await js(`await eseat.choose('pane'); return 1`);
+    await soon('换回车窗，画着', `return eseat.form === 'pane' && !!eseat.scene?.ready`, '', 60000);
+  });
+
   await step('登录时打开', async () => {
     const v = await js(
       `const D = await claude.use('desktop'); return JSON.stringify([await D.native.login(true), await D.native.login(false)])`,

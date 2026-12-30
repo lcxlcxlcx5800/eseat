@@ -178,6 +178,17 @@ final class Page: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDelegat
     win.contentView = nil
     win.close()
   }
+  // 画画的归系统里另一个进程。显卡挂过一回，它就坏在里头了：还活着，可谁去要都是断的，再也画不出东西。
+  // 收掉它，系统马上另起一个，窗外的画、平铺的画布各自会重画。隔得太近的不理，别来回收
+  private static var revived = Date.distantPast
+  func revive() -> Bool {
+    let k = "_gpuProcessIdentifier"
+    guard Date().timeIntervalSince(Page.revived) > 30, web.responds(to: NSSelectorFromString(k)),
+      let p = (web.value(forKey: k) as? NSNumber)?.int32Value, p > 1
+    else { return false }
+    Page.revived = Date()
+    return Darwin.kill(p, SIGKILL) == 0
+  }
   // 层级和跨桌面的规矩
   func style(spaces: Bool = true, full: Bool = false) {
     guard role == "main" else { return }

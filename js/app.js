@@ -177,10 +177,17 @@ function detour() {
 // 显卡把画弄丢了，过一会儿重画。头一回多半它还没缓过来，就隔得越来越久地再试，直到画出来，别空着一扇窗等人来重开
 let late = 0,
   tries = 0,
-  born = 0; // 眼下这幅是什么时候画起来的
+  born = 0, // 眼下这幅是什么时候画起来的
+  saved = 0;
 function redo() {
   if (born && Date.now() - born > 30e3) tries = 0; // 好好画了一阵才断的，从头数
   born = 0;
+  // 连着两回没成：多半是系统里画画的那个进程坏了，再试多少回都一样。请本机收掉它，另起一个
+  if (tries > 1 && N?.revive && Date.now() - saved > 60e3) {
+    saved = Date.now();
+    tries = 0;
+    N.revive().catch(() => {});
+  }
   clearTimeout(late);
   late = setTimeout(
     () => {
