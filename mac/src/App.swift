@@ -87,7 +87,9 @@ enum Env {
     return (try? q.run()) != nil
   }
   @objc private func turned(_ n: Notification) {
-    if let a = n.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication, a != .current { before = a }
+    guard let a = n.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication, a != .current else { return }
+    before = a
+    main.yield(to: Bar.me.using)
   }
   // 名签、桌面这两种放法，它自己没有窗口要用。从程序坞点出立轴，写完收起来，就回到刚才那个应用
   private func handBack() {

@@ -35,6 +35,8 @@ export default async (E) => {
       await shot(name);
     },
     form = () => js(`return eseat.form`),
+    // 屏幕上的窗从前到后数，a排在b前面
+    atop = (s, a, b) => [a, b].every((r) => s.order.includes(r)) && s.order.indexOf(a) < s.order.indexOf(b),
     // 关掉的窗该真的走掉，不留在内存里
     left = async (role, what) => {
       let v;
@@ -226,6 +228,22 @@ export default async (E) => {
       `return new Promise((r) => Object.assign(new Image(), { onload: () => r(false), onerror: () => r(true) }).src = 'https://github.com/favicon.ico')`,
     );
     await look('01-车窗');
+    // 一回都还没点过它，系统不肯把它切到前面来。这时候打开设置，也得在最前头
+    log('选', await bar('E席/设置'));
+    await until('设置打开', `return !!document.querySelector('[data-f][aria-pressed=true]')`, 'set', T);
+    await sleep(600);
+    const q = await state();
+    ok(
+      atop(q, 'set', 'neighbour') && atop(q, 'set', 'main'),
+      `打开设置就在最前面，左上角是${q.front}：${q.order.join('、')}`,
+    );
+    await look('01b-设置在最前面', 600);
+    hand('click', q.set.x + q.set.width / 2, q.set.y + 14);
+    await sleep(600);
+    hand('key', 13, 'cmd');
+    await sleep(900);
+    ok(!(await state()).set && main(await state()).level === 3, '关掉设置，车窗回到最前');
+    await next.tell('back', 1200);
   });
 
   await step('车窗', async () => {
@@ -304,7 +322,7 @@ export default async (E) => {
     await until('设置打开', `return document.querySelector('[data-f][aria-pressed=true]')?.dataset.f`, 'set', T);
     const s = await state();
     ok(s.set && s.active, `设置窗口开着：${JSON.stringify(s.set)}`);
-    ok(s.order.join() === 'set,main' && main(s).level === 0, `用着设置，车窗让到它后面：${s.order.join('、')}`);
+    ok(atop(s, 'set', 'main') && main(s).level === 0, `用着设置，车窗让到它后面：${s.order.join('、')}`);
     await look('02e-设置', 1500);
     const box = async (q) =>
         JSON.parse(
@@ -331,7 +349,7 @@ export default async (E) => {
     await press('[data-f=pane]');
     await soon('再换回来', `return eseat.form === 'pane'`);
     await sleep(600);
-    ok((await state()).order.join() === 'set,main', '换来换去，车窗也没有挡到设置前面');
+    ok(atop(await state(), 'set', 'main'), '换来换去，车窗也没有挡到设置前面');
     // 最底下：那封给agent的信，点一下抄走；Codex的开关
     await press('#letter');
     await soon('信抄走了，盖上邮戳', `return document.querySelector('#letter').classList.contains('done')`, 'set');
@@ -729,6 +747,18 @@ export default async (E) => {
       await away();
       await soon('收起', SHUT);
     }
+    // 设置就摆在全屏的应用上面，不把人带回桌面
+    log('选', await bar('E席/设置'));
+    await until('全屏时打开设置', `return !!document.querySelector('[data-f][aria-pressed=true]')`, 'set', T);
+    await sleep(1500);
+    const q = await state();
+    ok(atop(q, 'set', 'neighbour'), `设置在全屏的应用上面：${q.order.join('、')}`);
+    await look('11b-全屏里的设置', 600);
+    hand('click', q.set.x + q.set.width / 2, q.set.y + 14);
+    await sleep(600);
+    hand('key', 13, 'cmd');
+    await sleep(1200);
+    ok(!(await state()).set, '关掉设置');
     await next.tell('back', 3600);
     await soon('退出全屏，签又让到菜单栏下面', `return eseat.tags.mb > 10`);
   });
@@ -1186,7 +1216,10 @@ export default async (E) => {
     const front = async (what, who) => {
       let s;
       for (let i = 0; i < 20 && (s = await state()).order[0] !== who; i++) await sleep(150);
-      ok(s.order[0] === who && s.order[2] === 'main' && main(s).level === 0, `${what}：${s.order.join('、')}`);
+      ok(
+        s.order[0] === who && atop(s, 'set', 'main') && atop(s, 'book', 'main') && main(s).level === 0,
+        `${what}：${s.order.join('、')}`,
+      );
     };
     log('选', await bar('E席/设置'));
     await until('设置打开', `return !!document.querySelector('[data-f][aria-pressed=true]')`, 'set', T);

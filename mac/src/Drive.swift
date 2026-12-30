@@ -25,6 +25,16 @@
         try? s.write(to: URL(fileURLWithPath: "\(self.dir)/\(k).out"), options: .atomic)
       }
     }
+    // 眼前这些窗，从前到后：自己的写是哪一扇，别人的写是哪个应用
+    static func order() -> [String] {
+      let mine = Dictionary(
+        uniqueKeysWithValues: [App.me.main, Bar.me.set, Bar.me.book].compactMap { $0 }.map { ($0.win.windowNumber, $0.role) })
+      let all = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
+      return (all as? [[String: Any]] ?? []).compactMap { w in
+        if let r = mine[w[kCGWindowNumber as String] as? Int ?? -1] { return r }
+        return w[kCGWindowLayer as String] as? Int == 0 ? w[kCGWindowOwnerName as String] as? String : nil
+      }
+    }
     func page(_ s: String?) -> Page? {
       if s == "press" { return Press.shared.page }
       if s == "set" { return Bar.me.set }
@@ -76,9 +86,7 @@
             "bar": titles(NSApp.mainMenu), "dock": titles(Bar.me.short()), "badge": NSApp.dockTile.badgeLabel ?? "",
             "regular": NSApp.activationPolicy() == .regular, "set": Bar.me.set.map { Geo.out($0.win.frame) } ?? NSNull(),
             "book": Bar.me.book.map { Geo.out($0.win.frame) } ?? NSNull(),
-            "order": NSApp.orderedWindows.compactMap { w in // 从前到后
-              [App.me.main, Bar.me.set, Bar.me.book].compactMap { $0 }.first { $0.win === w }?.role
-            },
+            "order": Self.order(),
             "alive": Self.seen.allObjects.map(\.role).sorted(),
           ] as [String: Any])
       case "pick", "bar", "dock":

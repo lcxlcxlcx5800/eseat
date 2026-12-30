@@ -10,6 +10,7 @@ import WebKit
   private weak var from: Page?
   var set: Page?, book: Page? // 设置、票夹，开着才有
   var using: NSWindow? { [set, book].compactMap { $0?.win }.first { $0.isKeyWindow } } // 正用着的那一扇
+  var plain: [Int] { [set, book].compactMap { $0?.win.windowNumber } }
 
   // 程序坞里放不放图标。不放，屏幕左上角也就没有它，和从前一样只在菜单栏右边
   var dock: Bool {
@@ -125,8 +126,7 @@ import WebKit
       set = Page(role: "set", frame: NSRect(x: 0, y: 0, width: 800, height: min(886, room)))
       set?.win.center()
     }
-    NSApp.activate(ignoringOtherApps: true)
-    set?.win.makeKeyAndOrderFront(nil)
+    show(set)
   }
   // ── 票夹 ──开过多大、放在哪儿，下回还是那样
   @objc func purse() {
@@ -138,8 +138,15 @@ import WebKit
       g.win.setFrameAutosaveName("purse")
       book = g
     }
+    show(book)
+  }
+  // 先摆到眼前，再叫应用过来：反过来的话，正全屏用着别的应用，会被带回桌面去。系统不肯切应用的时候，窗也还是在最前面
+  private func show(_ g: Page?) {
+    guard let w = g?.win else { return }
+    w.orderFrontRegardless()
     NSApp.activate(ignoringOtherApps: true)
-    book?.win.makeKeyAndOrderFront(nil)
+    w.makeKeyAndOrderFront(nil)
+    App.me.main.yield(to: w)
   }
   func closed(_ g: Page) {
     if g === set {

@@ -184,7 +184,7 @@ final class Page: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDelegat
     hung = full
     win.canHide = !full
     web.greedy = !full
-    win.level = full ? NSWindow.Level(rawValue: 21) : top && !meek ? .floating : .normal // 名签：高过程序坞和全屏应用，低于菜单栏
+    win.level = full ? NSWindow.Level(rawValue: 21) : top && ahead == nil ? .floating : .normal // 名签：高过程序坞和全屏应用，低于菜单栏
     var b: NSWindow.CollectionBehavior = [.ignoresCycle, full ? .fullScreenAuxiliary : .fullScreenNone]
     if spaces { b.insert(.canJoinAllSpaces) } else { b.insert(.managed) }
     if full { b.insert(.stationary) }
@@ -193,17 +193,23 @@ final class Page: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDelegat
   }
   // 设置、票夹是两扇平常的窗，排在一层，点到谁谁在前。用着它们的时候，车窗让到后面；关了、去了别处，再回到最前
   var plain: Bool { role == "set" || role == "book" }
-  private var meek = false
+  private weak var ahead: NSWindow? // 让着哪一扇
   func yield(to w: NSWindow?) {
-    guard role == "main", meek || w != nil else { return }
-    meek = w != nil
+    guard role == "main", ahead != nil || w != nil else { return }
+    ahead = w
     guard !hung, top else { return }
-    win.level = meek ? .normal : .floating
+    win.level = w != nil ? .normal : .floating
     under()
   }
-  // 一换层级，系统就把它放到那一层的最前头，所以还得再排一回
+  // 一换层级，系统就把它摆到那一层的最前头，所以得再排一回。另一扇紧挨在后面的话，也让到它后面去，别夹在当中
   func under() {
-    if meek, !hung, win.isVisible, let w = Bar.me.using { win.order(.below, relativeTo: w.windowNumber) }
+    guard !hung, win.isVisible, let w = ahead else { return }
+    var low = w.windowNumber
+    for n in (NSWindow.windowNumbers(options: .allApplications) ?? []).map(\.intValue).drop(while: { $0 != low }) where n != win.windowNumber {
+      guard Bar.me.plain.contains(n) else { break }
+      low = n
+    }
+    win.order(.below, relativeTo: low)
   }
   func windowDidBecomeKey(_ n: Notification) { if plain { App.me.main.yield(to: win) } }
   func windowDidResignKey(_ n: Notification) { // 从设置点到票夹，当中有一下谁都不是，等这一下过去再看
