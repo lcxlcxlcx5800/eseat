@@ -156,7 +156,9 @@ import WebKit
     } else {
       return
     }
-    App.me.main.yield(to: using)
-    DispatchQueue.main.async { g.quit() } // 等它关完了再拆
+    DispatchQueue.main.async { // 等它关完了再拆；关掉这扇，另一扇可能正好接着用
+      g.quit()
+      App.me.main.yield(to: self.using)
+    }
   }
 }

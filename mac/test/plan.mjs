@@ -228,8 +228,16 @@ export default async (E) => {
       `return new Promise((r) => Object.assign(new Image(), { onload: () => r(false), onerror: () => r(true) }).src = 'https://github.com/favicon.ico')`,
     );
     await look('01-车窗');
-    // 一回都还没点过它，系统不肯把它切到前面来。这时候打开设置，也得在最前头
-    log('选', await bar('E席/设置'));
+    // 用鼠标点小玻璃，从菜单里打开设置。一回都还没用过它，系统不一定肯把它切到前面来，设置也得在最前头
+    const rows = s.menu.filter(Boolean),
+      up = rows.length - rows.findIndex((t) => t.startsWith('设置'));
+    hand('click', s.tray.x + s.tray.width / 2, s.tray.y + s.tray.height / 2);
+    await sleep(1000);
+    for (let i = 0; i < up; i++) {
+      hand('key', 126);
+      await sleep(150);
+    }
+    hand('key', 36);
     await until('设置打开', `return !!document.querySelector('[data-f][aria-pressed=true]')`, 'set', T);
     await sleep(600);
     const q = await state();
