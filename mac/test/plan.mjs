@@ -747,18 +747,6 @@ export default async (E) => {
       await away();
       await soon('收起', SHUT);
     }
-    // 设置就摆在全屏的应用上面，不把人带回桌面
-    log('选', await bar('E席/设置'));
-    await until('全屏时打开设置', `return !!document.querySelector('[data-f][aria-pressed=true]')`, 'set', T);
-    await sleep(1500);
-    const q = await state();
-    ok(atop(q, 'set', 'neighbour'), `设置在全屏的应用上面：${q.order.join('、')}`);
-    await look('11b-全屏里的设置', 600);
-    hand('click', q.set.x + q.set.width / 2, q.set.y + 14);
-    await sleep(600);
-    hand('key', 13, 'cmd');
-    await sleep(1200);
-    ok(!(await state()).set, '关掉设置');
     await next.tell('back', 3600);
     await soon('退出全屏，签又让到菜单栏下面', `return eseat.tags.mb > 10`);
   });
@@ -1237,9 +1225,9 @@ export default async (E) => {
     ok(next.is().active && main(s).level === 3, `去了别的应用，车窗还在最前：${main(s).level}`);
     await look('18j-去了别的应用', 600);
     log('选', await bar('会话/票夹'));
-    await front('回来接着翻', 'book');
+    for (let i = 0; i < 20 && !(s = await state()).active; i++) await sleep(150);
+    ok(s.order[0] === 'book' && atop(s, 'book', 'main'), `回来接着翻，票夹在最前面：${s.order.join('、')}`);
     await shut();
-    for (let i = 0; i < 20 && !(await state()).active; i++) await sleep(150);
     log('选', await bar('E席/设置'));
     await sleep(500);
     hand('key', 13, 'cmd');

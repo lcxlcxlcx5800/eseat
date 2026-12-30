@@ -140,12 +140,12 @@ import WebKit
     }
     show(book)
   }
-  // 先摆到眼前，再叫应用过来：反过来的话，正全屏用着别的应用，会被带回桌面去。系统不肯切应用的时候，窗也还是在最前面
+  // 系统有时不肯把应用切到前面来，那样窗也要摆到最前头，别压在别的应用下面
   private func show(_ g: Page?) {
     guard let w = g?.win else { return }
-    w.orderFrontRegardless()
     NSApp.activate(ignoringOtherApps: true)
     w.makeKeyAndOrderFront(nil)
+    w.orderFrontRegardless()
     App.me.main.yield(to: w)
   }
   func closed(_ g: Page) {
