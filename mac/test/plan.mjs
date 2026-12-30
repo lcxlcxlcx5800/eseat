@@ -304,6 +304,7 @@ export default async (E) => {
     await until('设置打开', `return document.querySelector('[data-f][aria-pressed=true]')?.dataset.f`, 'set', T);
     const s = await state();
     ok(s.set && s.active, `设置窗口开着：${JSON.stringify(s.set)}`);
+    ok(s.order.join() === 'set,main' && main(s).level === 0, `用着设置，车窗让到它后面：${s.order.join('、')}`);
     await look('02e-设置', 1500);
     const box = async (q) =>
         JSON.parse(
@@ -329,6 +330,8 @@ export default async (E) => {
     await look('02f-设置，换成名签', 1200);
     await press('[data-f=pane]');
     await soon('再换回来', `return eseat.form === 'pane'`);
+    await sleep(600);
+    ok((await state()).order.join() === 'set,main', '换来换去，车窗也没有挡到设置前面');
     // 最底下：那封给agent的信，点一下抄走；Codex的开关
     await press('#letter');
     await soon('信抄走了，盖上邮戳', `return document.querySelector('#letter').classList.contains('done')`, 'set');
@@ -346,6 +349,7 @@ export default async (E) => {
     hand('key', 13, 'cmd');
     await sleep(900);
     ok(!(await state()).set && main(await state()).shown, '⌘W关掉设置，车窗还在');
+    ok(main(await state()).level === 3, '车窗又回到最前');
     await left('set', '设置关掉，它那一页也走了');
     // 不要程序坞图标，和从前一样
     await js(`const D = await claude.use('desktop'); return await D.native.dock(false)`);
@@ -1178,6 +1182,37 @@ export default async (E) => {
     await until('从链接也能打开', `return window.book?.fens.length`, 'book', T);
     await sleep(600);
     ok(!(await shut()).book, '又合上了');
+    // 设置开着，票夹也要能到最前面来；两扇窗点到谁谁在前
+    const front = async (what, who) => {
+      let s;
+      for (let i = 0; i < 20 && (s = await state()).order[0] !== who; i++) await sleep(150);
+      ok(s.order[0] === who && s.order[2] === 'main' && main(s).level === 0, `${what}：${s.order.join('、')}`);
+    };
+    log('选', await bar('E席/设置'));
+    await until('设置打开', `return !!document.querySelector('[data-f][aria-pressed=true]')`, 'set', T);
+    log('选', await bar('会话/票夹'));
+    await until('设置没关，再开票夹', `return window.book?.fens.length`, 'book', T);
+    await front('票夹在最前面', 'book');
+    await look('18h-设置开着，票夹在前', 900);
+    log('选', await bar('E席/设置'));
+    await front('再叫设置，设置又到前面', 'set');
+    await look('18i-又换设置在前', 600);
+    log('选', await bar('会话/票夹'));
+    await front('再叫票夹', 'book');
+    await next.tell('back', 900);
+    s = await state();
+    ok(next.is().active && main(s).level === 3, `去了别的应用，车窗还在最前：${main(s).level}`);
+    await look('18j-去了别的应用', 600);
+    log('选', await bar('会话/票夹'));
+    await front('回来接着翻', 'book');
+    await shut();
+    for (let i = 0; i < 20 && !(await state()).active; i++) await sleep(150);
+    log('选', await bar('E席/设置'));
+    await sleep(500);
+    hand('key', 13, 'cmd');
+    await sleep(900);
+    s = await state();
+    ok(!s.set && !s.book && main(s).level === 3, '都关了，车窗回到最前');
     ok(it().shot && !it().nip && fs.statSync(`${dir}/${id}.jpg`).size > 9000, `票存好了，画也在：${id}`);
     await over();
     if (!(await soon('票还插着', TUCK, '', T)))

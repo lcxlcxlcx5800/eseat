@@ -203,7 +203,7 @@ enum Env {
       r(nil, nil)
     case "win.show":
       g.win.orderFrontRegardless()
-      if a.first as? Bool == true { g.win.makeKey(); g.web.window?.makeFirstResponder(g.web) }
+      if a.first as? Bool == true { g.win.makeKey(); g.web.window?.makeFirstResponder(g.web) } else { g.under() }
       r(nil, nil)
     case "win.hide":
       g.win.orderOut(nil)

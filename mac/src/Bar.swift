@@ -9,6 +9,7 @@ import WebKit
   private var said: [[String: Any]] = [], late = false, open = false
   private weak var from: Page?
   var set: Page?, book: Page? // 设置、票夹，开着才有
+  var using: NSWindow? { [set, book].compactMap { $0?.win }.first { $0.isKeyWindow } } // 正用着的那一扇
 
   // 程序坞里放不放图标。不放，屏幕左上角也就没有它，和从前一样只在菜单栏右边
   var dock: Bool {
@@ -145,10 +146,10 @@ import WebKit
       set = nil
     } else if g === book {
       book = nil
-      App.me.main.yield(to: nil)
     } else {
       return
     }
+    App.me.main.yield(to: using)
     DispatchQueue.main.async { g.quit() } // 等它关完了再拆
   }
 }

@@ -103,7 +103,6 @@ final class Page: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDelegat
       win.title = "E席"
       win.titleVisibility = .hidden
       win.titlebarAppearsTransparent = true
-      win.level = NSWindow.Level(rawValue: NSWindow.Level.floating.rawValue + 1) // 车窗总在最前，设置得在它前面
       win.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary]
     } else if role == "book" { // 票夹：和别的应用的窗口一样，能拉大，会被别的窗盖住
       win = NSWindow(
@@ -121,7 +120,6 @@ final class Page: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDelegat
     }
     super.init()
     win.isReleasedWhenClosed = false
-    let plain = role == "set" || role == "book"
     win.isOpaque = plain
     win.backgroundColor = !plain ? .clear : NSColor(name: nil) { [role] in
       let dark = $0.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
@@ -191,18 +189,26 @@ final class Page: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDelegat
     if spaces { b.insert(.canJoinAllSpaces) } else { b.insert(.managed) }
     if full { b.insert(.stationary) }
     win.collectionBehavior = b
+    under()
   }
-  // 票夹翻着的时候，车窗让到它后面，别挡着票；合上了、去了别处，再回到最前
+  // 设置、票夹是两扇平常的窗，排在一层，点到谁谁在前。用着它们的时候，车窗让到后面；关了、去了别处，再回到最前
+  var plain: Bool { role == "set" || role == "book" }
   private var meek = false
   func yield(to w: NSWindow?) {
-    guard role == "main", meek != (w != nil) else { return }
+    guard role == "main", meek || w != nil else { return }
     meek = w != nil
     guard !hung, top else { return }
     win.level = meek ? .normal : .floating
-    if let w, win.isVisible { win.order(.below, relativeTo: w.windowNumber) }
+    under()
   }
-  func windowDidBecomeKey(_ n: Notification) { if role == "book" { App.me.main.yield(to: win) } }
-  func windowDidResignKey(_ n: Notification) { if role == "book" { App.me.main.yield(to: nil) } }
+  // 一换层级，系统就把它放到那一层的最前头，所以还得再排一回
+  func under() {
+    if meek, !hung, win.isVisible, let w = Bar.me.using { win.order(.below, relativeTo: w.windowNumber) }
+  }
+  func windowDidBecomeKey(_ n: Notification) { if plain { App.me.main.yield(to: win) } }
+  func windowDidResignKey(_ n: Notification) { // 从设置点到票夹，当中有一下谁都不是，等这一下过去再看
+    if plain { DispatchQueue.main.async { App.me.main.yield(to: Bar.me.using) } }
+  }
   // ── 往页面里送消息 ──
   func send(_ fn: String, _ a: [Any?]) {
     let go = { [weak self] in

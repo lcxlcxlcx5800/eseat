@@ -76,6 +76,9 @@
             "bar": titles(NSApp.mainMenu), "dock": titles(Bar.me.short()), "badge": NSApp.dockTile.badgeLabel ?? "",
             "regular": NSApp.activationPolicy() == .regular, "set": Bar.me.set.map { Geo.out($0.win.frame) } ?? NSNull(),
             "book": Bar.me.book.map { Geo.out($0.win.frame) } ?? NSNull(),
+            "order": NSApp.orderedWindows.compactMap { w in // 从前到后
+              [App.me.main, Bar.me.set, Bar.me.book].compactMap { $0 }.first { $0.win === w }?.role
+            },
             "alive": Self.seen.allObjects.map(\.role).sorted(),
           ] as [String: Any])
       case "pick", "bar", "dock":
