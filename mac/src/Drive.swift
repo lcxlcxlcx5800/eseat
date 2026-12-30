@@ -111,6 +111,9 @@
         }
         p.win.setFrame(Geo.into(v[0], v[1], v[2], v[3]), display: true)
         r(p.win.backingScaleFactor)
+      case "close":
+        p?.win.performClose(nil)
+        r(true)
       case "url":
         App.me.application(NSApp, open: [URL(string: s)!])
         r(true)

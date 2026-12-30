@@ -1313,11 +1313,11 @@ export default async (E) => {
     await js(`book.still = book.card.still = false; return 1`, 'book');
     await soon((v) => `票摆好了，眼前${v}份`, IN, 'book', T);
     const w = (await state()).book;
-    hand('click', w.x + w.width - 60, w.y + 20); // 从菜单里叫出来的，键盘还不归它
     hand('move', w.x + w.width - 40, w.y + w.height - 60);
     await js(`book.fens[0].click(); return 1`, 'book');
     await soon('拿起来，两面都画清楚了', `return book.card.big && !book.card.go && Math.min(...book.card.made) > 2`, 'book', T); // prettier-ignore
-    hand('key', 49);
+    // 从后台叫出来的，系统多半不把键盘给它，这一段就不靠键盘；键盘上的那几下，“车票”里试过了
+    await js(`book.card.flip(); return 1`, 'book');
     await soon('翻过去，停稳了', `return book.card.q.f.p === 180 && !book.card.go`, 'book', T);
     await sleep(900);
     const v = JSON.parse(
@@ -1337,7 +1337,7 @@ export default async (E) => {
       far = v.like.map((L) => Math.round((L.reduce((a, x, i) => a + Math.abs(x - see[i]), 0) / L.length) * 10) / 10);
     ok(far[0] < 12 && far[0] < Math.min(far[1], far[2]) / 2, `屏幕上看见的是背面：和背面差${far[0]}，和正面差${far[1]}，和正面的反字差${far[2]}`); // prettier-ignore
     sh(`screencapture -x -D 2 "${out}/21-高清屏上，票的背面.png"`);
-    hand('key', 53);
+    await js(`book.card.close(); return 1`, 'book');
     await soon('放回去', `return !book.card.on && !book.card.go && !document.querySelector('.qu')`, 'book');
     hand('move', w.x + w.width / 2, w.y + w.height / 2);
     for (let i = 0; i < 90; i++) (hand('wheel', 0, i % 45 < 30 ? -420 : 420), await sleep(16));
@@ -1345,7 +1345,7 @@ export default async (E) => {
     sh(`screencapture -x -D 2 "${out}/22-高清屏上，猛翻过.png"`);
     await soon('没留影的都补画好了', `return !book.dev && book.fens.filter((f) => f.near).every((f) => f.S[0].shot)`, 'book', 2 * T); // prettier-ignore
     await left('dark', '补画旧票的那扇看不见的窗，没活就走');
-    hand('key', 13, 'cmd');
+    await drive('close', '', 'book');
     await left('book', '票夹合上');
   };
   await step('两块屏幕', async () => {
