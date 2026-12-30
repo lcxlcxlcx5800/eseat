@@ -1170,9 +1170,11 @@ export default async (E) => {
       },
       held = (say, not = 0) =>
         soon(say, `return book.card.big && !book.card.go && book.card.t.n !== ${not} && book.card.t.title`, 'book', T);
-    // 到站久了的那一趟，手挪开窗就回去看正在问你的；人在窗边翻看的时候，鼠标都在窗上
+    // 到站久了的那一趟，手挪开窗、停上三秒多，车就回去看正在问你的；人在窗边翻看的时候，鼠标都在窗上动着
+    let to = 24;
     const over = async () => {
-      hand('move', ...(await at(['#glass'])));
+      const [x, y] = await at(['#glass']);
+      hand('move', x + (to = -to), y); // 每回换个地方，停在原处不算动
       await sleep(300);
       await js(`eseat.con.look(${S}); return 1`);
       await soon('换到这一趟', `return eseat.con.cur === ${S} && !eseat.con.busy`);
