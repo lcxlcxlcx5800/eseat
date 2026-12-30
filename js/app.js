@@ -178,26 +178,29 @@ function detour() {
 let late = 0,
   tries = 0,
   born = 0, // 眼下这幅是什么时候画起来的
-  saved = 0;
+  saved = 0; // 上一回请本机收掉那个进程是什么时候
 function redo() {
   if (born && Date.now() - born > 30e3) tries = 0; // 好好画了一阵才断的，从头数
   born = 0;
-  // 连着两回没成：多半是系统里画画的那个进程坏了，再试多少回都一样。请本机收掉它，另起一个
-  if (tries > 1 && N?.revive && Date.now() - saved > 60e3) {
-    saved = Date.now();
-    tries = 0;
-    N.revive().catch(() => {});
+  let ms = Math.min(60e3, 900 * 1.7 ** tries++);
+  // 连着两回没成：多半是系统里画画的那个进程坏了，再试多少回都一样。请本机收掉它，另起一个；半分钟里只收一回
+  if (tries > 2 && N?.revive) {
+    const left = 31e3 - (Date.now() - saved);
+    if (left > 0) ms = Math.min(ms, left);
+    else {
+      saved = Date.now();
+      tries = 1;
+      ms = 900;
+      N.revive().catch(() => {});
+    }
   }
   clearTimeout(late);
-  late = setTimeout(
-    () => {
-      if (scene || parked) return;
-      if (idleView() && !PRESS)
-        parked = { pic: null }; // 眼下没人在看，等有人看了再画
-      else rebuild();
-    },
-    Math.min(60e3, 900 * 1.7 ** tries++),
-  );
+  late = setTimeout(() => {
+    if (scene || parked) return;
+    if (idleView() && !PRESS)
+      parked = { pic: null }; // 眼下没人在看，等有人看了再画
+    else rebuild();
+  }, ms);
 }
 function watch() {
   const cv = view;

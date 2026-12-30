@@ -95,6 +95,7 @@ curl -fsSL https://raw.githubusercontent.com/lcxlcxlcx5800/eseat/main/install.sh
 | `js/cloud.js`、`js/type.js` | 云和云上的题字：怎么伸进来、怎么聚成字、怎么散、怎么寄走；全部的字用哪一套 |
 | `js/pane.js`、`js/glass.js` | 窗上的全部手势，和玻璃上的雨珠、隧道里的倒影 |
 | `js/halo.js` | 窗里漏到桌面上的那圈光 |
+| `js/lookout.js` | 放哨：显卡断过一回，平铺的画布会全空，它看见了就叫各处重画 |
 | `js/conductor.js` | 列车长：会话里发生什么，窗外就发生什么 |
 | `js/slips.js`、`js/tags.js` | 名签：纸、红绳、竖写的名字、朱印，和挂在屏幕顶上的那一排 |
 | `js/hang.js`、`js/prose.js`、`js/scroll.js`、`js/poem.js` | 点开签的立轴，往下拉开的全文，一趟一幅的横卷，停下来题在天上的诗 |
@@ -120,6 +121,7 @@ curl -fsSL https://raw.githubusercontent.com/lcxlcxlcx5800/eseat/main/install.sh
 - 等着的人是另一套：身子、头、胳膊、腿各画一片，绕着关节转，像纸偶。`js/act.js`是台子（转头、够东西、走路、藏进车里），`js/acts/<线>.js`是一出戏，`brush/acts/<线>.py`画那几片，`python3 brush/acts/pack.py <线>`拼成`art/<线>/act.webp`和`js/acts/<线>.map.js`。单位都是米，从两脚中间量起。一出戏写这几样：`near`离窗多近（照这个定留多细），`wide`半边身子多宽，`long`最多演几秒，`after`车开了还跟着演几秒，`walk(g, c)`动身`g`秒走出去几米，`pose(c)`照着`c.k`（看着你几成）和`c.g`（动身几秒，还没动身是-1）一片片往上放。`scene.near`是你凑近了没有；回了话先叫`scene.board()`，他上了车，车才开。`scene.plain`、`scene.flat`是横卷和小组件，那里还用图集里原来站着的那一张，所以两张要画得一样。画只在停站时取来，车开远了就还；改完跑`node test/act.mjs`。
 - 素材不直接进显卡：`js/plates.js`照画布的大小和这一季要什么，印成一副紧凑的版。留多细看`js/near.js`，所以加了东西、挪了远近，要跑一遍`node brush/near.mjs`重量，不然近处会糊。着色器里凡是拿图集坐标当尺子的，要换算成米或者像素，因为版的大小会变。
 - 没人看的时候，`park()`把画全还给显卡，只留着编好的着色器，醒来的那扇接过去用。所以在`Scene`里新开了贴图、帧缓冲，`quit()`里也要还掉，`test/rest.mjs`会数。不在屏幕上的网页，没有人等它，系统会让它干到一半睡过去：要它做事，就像`Press.swift`那样等它回话。
+- 显卡会断：睡醒、显卡重启、系统把WebKit的GPU进程收走，都会。一断，三样东西一起没：窗外那幅的WebGL上下文，这一页里所有平铺画布上的画，正在读回来的像素。窗外由`js/app.js`的`redo()`重起，没成就隔久一点再试，连着两回不成，就请本机把那个坏掉的进程收掉（`Page.revive()`），系统会另起一个；断了又不报信的，`js/scene.js`的`_pulse()`看得出来。平铺的画布空了没人通知，`js/lookout.js`隔两秒看一眼：**新加一块长期摆着的画布，要在那儿登记怎么重画**。断着的时候`photo()`、`shoot()`给的是空，别当画存下来。试车里“画画的进程没了”就是真的把它杀掉。GitHub的Mac是虚拟机，显卡时不时自己挂，画面空了先看系统日志里有没有`GPU hang`
 - 车票：账是`js/sessions.js`里一程一程记的（`fare()`），`js/till.js`到站时开票、存盘、补从前的，`js/ticket.js`管排字和材质，拿在手里的那张是`js/card.js`，票夹是`js/book.js`，应用里外都用它。留影走`scene.shoot([x, y, w, h], n)`：另开一块帧缓冲按票上要的大小重画那一方，不从屏幕上裁，所以车窗多小，画都是清楚的。票上备用的三张画，是没有WebGL、或者还没轮到暗房（`js/darkroom.js`）时顶着用的。用完的画布一律当场`width = 0`，别等回收。改完跑`npm test`。
 - 票夹翻得顺，靠这几样，改的时候别破：图挂上就走，不等`img.decode()`，等的时候图要是收走了，苹果的网页引擎永远不回话，后面的票就全堵着；滚得飞快的不画，先露一张空白的纸，慢下来再印；没留影的旧票送到`mac/set/dark.html`那扇看不见的窗里补画，`Press.swift`管它开和关，没活八秒就走；又到了一站，没变过的那几份接着用，不重画。翻面不用`backface-visibility`：高清屏上停稳以后，它会把正面的反字压到背面上，所以转到侧面的那一下自己换一面露出来。试车的机器是一倍屏，又开着“减弱动态效果”，这些毛病都看不出来，`mac/test/plan.mjs`里另接一块高清屏、开着动画翻一遍。
 - 立轴上的全文：日志里的长话只留头尾，拉开的时候由`js/helper.js`的`last`去日志里取回整段（Perl、Python两份要一起改），`js/prose.js`把Markdown排成节点，全走文本节点，不碰`innerHTML`。
