@@ -17,6 +17,7 @@ import WebKit
       ready = true
       busy = false
     } else { // 别的窗送来的是活。手上那张还没印完，就先放着，只留最新的一张
+      guard m is [String: Any] else { return } // 刚关掉的那扇迟来的一句，不算
       job = m
       again = false
       if page == nil {

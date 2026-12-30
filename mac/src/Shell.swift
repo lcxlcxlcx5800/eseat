@@ -37,6 +37,8 @@ import AppKit
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { if self.jobs[id] != nil { j.open = 0; self.done(id) } } // 孙进程还捏着管道也不等了
       }
     }
+    // 那头已经退了、这头还在写，系统默认是把写的一方也收走，整个应用就没了。说好不要，写不进去就算了
+    _ = fcntl(j.i.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1)
     try j.p.run()
     jobs[id] = j
     return Int(j.p.processIdentifier)
