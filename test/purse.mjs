@@ -227,11 +227,23 @@ export default async ({ p, st, c, fs, path, assert, TMP, HOME, sleep, log, shot 
   await q.waitForFunction((n) => book.card.t.n !== n && !book.card.go, t.n);
   assert.deepEqual(await sides(q, 'book.card'), [true, false, true], '换一张，从正面看起');
   // 正看着，又添了一张：手里的不动，原处还空着，前后照样翻得动；没变过的那几份不重画
-  await q.evaluate(() => { window.had = new Map(book.fens.filter((f) => f.url).map((f) => [f, f.url])); window.now = book.card.t.n; hear({ fare: 'x' }); }); // prettier-ignore
-  await q.waitForFunction((l) => book.list !== l && book.list.length, await q.evaluateHandle(() => book.list));
+  await q.evaluate(() => {
+    const f = book._paint;
+    window.again = 0;
+    book._paint = function (...a) {
+      if (had.has(a[0])) again++;
+      return f.apply(this, a);
+    };
+    window.had = new Set(book.fens.filter((f) => f.k));
+    window.now = book.card.t.n;
+    window.was = book.list;
+    hear({ fare: 'x' });
+  });
+  await q.waitForFunction(() => book.list !== was && book.list.length);
+  await sleep(700);
   assert.deepEqual(
-    await q.evaluate(() => [[...had].every(([f, u]) => f.isConnected && f.url === u && f.classList.contains('on')), document.querySelectorAll('.qu').length, book.card.t.n === now, book.card.big]), // prettier-ignore
-    [true, 1, true, true],
+    await q.evaluate(() => [had.size > 5, [...had].every((f) => f.isConnected && f.k && f.classList.contains('on')), again, document.querySelectorAll('.qu').length, book.card.t.n === now, book.card.big]), // prettier-ignore
+    [true, true, 0, 1, true, true],
   );
   await q.keyboard.press('ArrowLeft');
   await q.waitForFunction((n) => book.card.t.n === n && document.querySelectorAll('.qu').length === 1, t.n);

@@ -1199,7 +1199,7 @@ export default async (E) => {
     await soon('放回去', `return !book.card.on`, 'book');
     await soon(
       (v) => `没留影的，暗房里照当时的样子冲了出来，眼前${v}份`,
-      `const L = book.fens.filter((f) => f.near && f.url); return !book.dev && !book.busy && L.length > 1 && L.every((f) => f.S[0].shot) && L.length`,
+      `const L = book.fens.filter((f) => f.near && f.k); return !book.dev && !book.busy && L.length > 1 && L.every((f) => f.S[0].shot) && L.length`,
       'book',
       3 * T,
     );

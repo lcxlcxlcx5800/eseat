@@ -36,9 +36,9 @@ const DAY = 864e5,
 /* 一份：最上头是最近那张 */
 .jia .fen { position: relative; aspect-ratio: ${W} / ${H}; rotate: var(--r, 0deg); transition: translate .32s cubic-bezier(.2, .8, .3, 1), rotate .32s; }
 .jia .fen:hover { translate: 0 -5px; rotate: 0deg; }
-.jia .fen img { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; transition: opacity .35s; }
+.jia .fen canvas { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; transition: opacity .35s; }
 .jia .fen i { position: absolute; inset: 3px 2px 1px; border-radius: 4px; box-shadow: 0 4px 9px var(--sh), 0 1px 2px var(--sh); }
-.jia .fen.on img { opacity: 1; }
+.jia .fen.on canvas { opacity: 1; }
 /* 还没印上画的，先是一张空白的纸；画浮上来了再收走，不然剪过的口子里也是纸 */
 .jia .fen i::after { content: ''; position: absolute; inset: -3px -2px -1px; border-radius: 3.5px; background: var(--pa); }
 .jia .fen.on i::after { opacity: 0; transition: opacity 0s .4s; }
@@ -146,7 +146,10 @@ export class Book {
     );
     this.dye();
     addEventListener('keydown', (e) => this.card.big && this.card.key(e) && e.preventDefault());
-    addEventListener('resize', () => this.card.lay());
+    addEventListener('resize', () => this._fit());
+    // 挪到更细的那块屏上了，也照着重画
+    const sharp = () => matchMedia(`(resolution: ${devicePixelRatio}dppx)`).addEventListener('change', () => (this._fit(), sharp()), { once: true }); // prettier-ignore
+    sharp();
     this.show();
   }
   // 深浅跟着系统
@@ -279,7 +282,7 @@ export class Book {
     }
     const f = el('button', 'fen' + (S.length > 1 ? ' duo' : ''));
     f.type = 'button';
-    Object.assign(f, { key, S, bars, url: '', past: [] });
+    Object.assign(f, { key, S, bars, k: 0 }); // k：画了几倍大，0是还没画
     f.setAttribute('aria-label', `${t.title}，${t.project}${S.length > 1 ? `，一摞${cq(S.length)}张` : ''}`);
     f.style.setProperty(
       '--r',
@@ -289,9 +292,10 @@ export class Book {
       ).toFixed(2) + 'deg',
     );
     f.style.setProperty('--pa', lineAt(t.line).paper[t.mood]);
-    if (S.length > 2) f.append(Object.assign(el('img', 'di b'), { alt: '' }));
-    if (S.length > 1) f.append(Object.assign(el('img', 'di a'), { alt: '' }));
-    f.append(el('i'), Object.assign(el('img', 'mian'), { alt: '' }));
+    if (S.length > 2) f.append(el('canvas', 'di b'));
+    if (S.length > 1) f.append(el('canvas', 'di a'));
+    f.append(el('i'), el('canvas', 'mian'));
+    f.cv = [...f.querySelectorAll('canvas')];
     if (S.length > 1) f.insertAdjacentHTML('beforeend', CLIP);
     f.onclick = () => this.pick(f);
     const lit = (on) => f.S.forEach((t) => f.bars.get(t)?.classList.toggle('on', on));
@@ -300,25 +304,32 @@ export class Book {
     this.fens.push(f);
     return f;
   }
-  // ── 画 ──快翻到了才画，翻远了就放掉
+  // ── 画 ──快翻到了才画，翻远了就放掉。画好的画布直接摆上去，不压成图再解开：压好的、解开的都要等回收，翻一阵就攒出几百兆
   _see(f, on) {
     f.want = on;
     if (!on) this._free(f);
-    else if (!f.url) this._line(f);
+    else if (!f.k) this._line(f);
   }
   _line(f) {
     if (!this.jobs.includes(f)) this.jobs.push(f);
     this._work();
   }
   _free(f) {
-    const I = f.querySelectorAll('img');
-    I[I.length - 1].onload = I[I.length - 1].onerror = null;
-    for (const u of f.past.splice(0)) URL.revokeObjectURL(u);
-    if (!f.url) return;
-    URL.revokeObjectURL(f.url);
-    f.url = '';
+    if (!f.k) return;
+    f.k = 0;
     f.classList.remove('on');
-    for (const i of I) i.removeAttribute('src');
+    for (const c of f.cv) c.width = c.height = 0;
+  }
+  _k(f) {
+    return Math.min(3, ((f.offsetWidth || 280) / W) * (devicePixelRatio || 1) * 1.04);
+  }
+  // 窗拉大了，或者挪到更细的屏上：摆着的那几张重画一遍，不然是糊的
+  _fit() {
+    this.card.lay();
+    clearTimeout(this.ft);
+    this.ft = setTimeout(() => {
+      for (const f of this.fens) if (f.want && f.k && this._k(f) > f.k * 1.05) this._line(f);
+    }, 260);
   }
   async _work() {
     if (this.busy) return;
@@ -326,14 +337,14 @@ export class Book {
     for (;;) {
       // 滚得飞快，一闪就过去的不画：看不清，还白白占着内存。慢下来，眼前的先画
       while (this.pace > 3 && performance.now() - this.moved < 100) await wait(40);
-      this.jobs = this.jobs.filter((f) => f.want && !f.url && f.isConnected);
+      this.jobs = this.jobs.filter((f) => f.want && f.isConnected && !(f.k > this._k(f) / 1.05));
       const f = this.jobs.find((f) => f.near) || this.jobs[0];
       if (!f) break;
       this.jobs.splice(this.jobs.indexOf(f), 1);
       // 哪一张出了岔子，过一会儿再画一回；都不许把后面的堵住
       await Promise.race([this._paint(f), wait(8000).then(() => Promise.reject(new Error('画得太久')))]).catch((e) => {
         console.warn(e);
-        if ((f.bad = (f.bad || 0) + 1) < 3) setTimeout(() => f.want && !f.url && this._line(f), 1200 * f.bad);
+        if ((f.bad = (f.bad || 0) + 1) < 3) setTimeout(() => f.want && !f.k && this._line(f), 1200 * f.bad);
       });
       await wait(0);
     }
@@ -342,34 +353,26 @@ export class Book {
   }
   async _paint(f, t = f.S[0]) {
     const pic = (await this.pic?.(t)) || null,
-      w = f.offsetWidth || 280,
-      c = await draw({ ...t, pic }, 'face', Math.min(3, (w / W) * (devicePixelRatio || 1) * 1.04)),
-      b = await new Promise((r) => c.toBlob(r));
-    c.width = c.height = 0;
-    if (!f.want || !f.isConnected) return;
-    if (!b) throw new Error('没画出来');
-    if (f.url) f.past.push(f.url);
-    const url = (f.url = URL.createObjectURL(b)),
-      I = [...f.querySelectorAll('img')],
-      top = I.at(-1);
-    // 挂上就走，不站着等它解码：等的时候要是翻远了、图收走了，苹果的网页引擎就永远不回话，后面排着的票全堵在这儿
-    top.onload = () => {
+      k = this._k(f),
+      c = await draw({ ...t, pic }, 'face', k);
+    if (f.want && f.isConnected) {
+      for (const to of f.cv) {
+        to.width = c.width;
+        to.height = c.height;
+        to.getContext('2d', { willReadFrequently: true }).drawImage(c, 0, 0); // 不单占图层，也不占显存
+      }
+      f.k = k;
       f.bad = 0;
       f.classList.add('on');
-      for (const u of f.past.splice(0)) URL.revokeObjectURL(u);
-    };
-    top.onerror = () => {
-      this._free(f);
-      if ((f.bad = (f.bad || 0) + 1) < 3 && f.want) this._line(f);
-    };
-    for (const i of I) i.src = url;
+    }
+    c.width = c.height = 0;
   }
   // 暗房：没留影的，趁闲着一张张冲出来，换上去。正翻着、手里的票正动着，都先不换，免得卡一下
   async _darkroom() {
     if (this.dev || !this.develop) return;
     this.dev = true;
     const done = (this.tried ||= new Set()),
-      next = () => this.fens.find((f) => f.near && f.url && !f.S[0].shot && !done.has(f.S[0].id))?.S[0],
+      next = () => this.fens.find((f) => f.near && f.k && !f.S[0].shot && !done.has(f.S[0].id))?.S[0],
       idle = async () => {
         while (this.busy || this.card.go || performance.now() - this.moved < 300) await wait(80);
       };

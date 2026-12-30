@@ -158,8 +158,8 @@ export class Card {
     this._go('tuck');
   }
   // 从票夹里拿起一张：from是它躺着的地方[x, y, 几度, 几倍]，看完放回那儿。手里已经有一张，就换成这一张，way往哪边翻。
-  // img是它在票夹里的那张小图：先拿它起身，一点就动；落定了再换成清楚的
-  async lift(t, from, way = 0, img = null) {
+  // pic是它在票夹里的那张小的：先拿它起身，一点就动；落定了再换成清楚的
+  async lift(t, from, way = 0, pic = null) {
     const id = (this.id = Symbol()),
       was = this.big,
       q = this.q;
@@ -171,7 +171,7 @@ export class Card {
     this.from = from;
     const O = this._host();
     if (this.el.parentNode !== O.el) O.el.append(this.el);
-    if (img?.naturalWidth) this._lay(0, img, img.naturalWidth, img.naturalHeight);
+    if (pic?.width) this._lay(0, pic, pic.width, pic.height);
     else await this._side(0, ROUGH);
     if (this.id !== id) return;
     this.yi.setAttribute('aria-label', `车票：${t.title}`);

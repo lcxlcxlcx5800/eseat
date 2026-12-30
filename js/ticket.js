@@ -5,22 +5,24 @@ export { W, H };
 const got = new Map(),
   pics = new Map();
 let rest = 0;
-const load = (u) => {
-  // 纸样、花样用过一会儿就放掉，不占着
-  clearTimeout(rest);
-  rest = setTimeout(() => pics.clear(), 12e3);
-  if (!pics.has(u))
-    pics.set(
-      u,
-      new Promise((ok, no) => {
-        const i = new Image();
-        i.onload = () => ok(i);
-        i.onerror = () => no(new Error(u));
-        i.src = u;
-      }),
-    );
-  return pics.get(u);
-};
+const open = (u) =>
+    new Promise((ok, no) => {
+      const i = new Image();
+      i.onload = () => ok(i);
+      i.onerror = () => no(new Error(u));
+      i.src = u;
+    }),
+  drop = (i) => i?.removeAttribute('src'), // 摘掉它，解开来的那一大块当场就还，不等回收
+  load = (u) => {
+    // 纸样、花样用过一会儿就放掉，不占着
+    clearTimeout(rest);
+    rest = setTimeout(() => {
+      for (const p of pics.values()) p.then(drop, () => {});
+      pics.clear();
+    }, 12e3);
+    if (!pics.has(u)) pics.set(u, open(u));
+    return pics.get(u);
+  };
 // 没留下影的，先用这条线这个时辰的一张
 export const stock = (t) => `art/tickets/${t.line}-${t.mood}.webp`;
 // t一张票，side正面face反面back，k几倍大
@@ -28,22 +30,24 @@ export async function draw(t, side = 'face', k = 2) {
   if (!got.has(t.line)) got.set(t.line, import(`./tickets/${t.line}.js`));
   const L = (await got.get(t.line)).default,
     A = { k },
-    need = { ...L.art?.(t), ...(side === 'face' ? { pic: t.pic || stock(t) } : {}) };
+    need = L.art?.(t) || {},
+    face = side === 'face',
+    own = face && t.pic ? await open(t.pic).catch(() => null) : null; // 一张票一幅，画完就用不着了
   for (const n in need) if (need[n]) A[n] = await load(need[n]).catch(() => null);
-  if (side === 'face' && !A.pic && t.pic) A.pic = await load(stock(t)).catch(() => null);
-  if (t.pic) pics.delete(t.pic); // 一张票一幅，画完就用不着了
+  if (face) A.pic = own || (await load(stock(t)).catch(() => null));
   const [c, g] = sheet(W, H, k);
   // 票边：背面是翻过来的，缺口也跟着换边
   g.save();
-  if (side !== 'face') g.transform(-1, 0, 0, 1, W, 0);
+  if (!face) g.transform(-1, 0, 0, 1, W, 0);
   L.edge ? L.edge(g, t) : (g.beginPath(), g.roundRect(0, 0, W, H, 3));
   g.restore();
   g.clip('evenodd');
   L[side](g, t, A);
   if (t.nip) {
     const [x, y, r] = L.nip;
-    punch(g, t.kind, side === 'face' ? x : W - x, y, r);
+    punch(g, t.kind, face ? x : W - x, y, r);
   }
+  drop(own);
   return c;
 }
 // 缩小：一回只缩一半，字和细线才不毛
