@@ -55,6 +55,8 @@ const DAY = 864e5,
 .jia .kong { padding: 9vh 0 16vh; text-align: center; color: var(--dim); font-size: 16px; letter-spacing: .06em; }
 .jia .kong i { display: block; width: 264px; aspect-ratio: ${W} / ${H}; margin: 0 auto 26px; border: 1.2px dashed var(--hair); border-radius: 4px; rotate: -1.4deg; }
 .shou { position: fixed; z-index: 60; inset: 0; pointer-events: none; }
+.shou.sui { position: absolute; inset: auto 0; } /* 往回放的路上，从钉在窗上换成搁在页面里 */
+.shou.sui .mu { position: fixed; }
 .shou .mu { background: rgba(6, 8, 14, .72); }
 .shou .piao:not(.big) .yi { pointer-events: none; } /* 正放回去的那张不挡手，点得着底下的 */
 @media (max-width: 720px) {
@@ -120,6 +122,7 @@ export class Book {
       host: () => this._host(),
       act: (k, t) => this._act(k, t),
       home: (t) => this._at(t.raw || t),
+      ride: (on) => this._ride(on),
       gone: (t, d) => this._down(d),
       shade: () => (this.root.classList.contains('liang') ? 0.32 : 0.52),
       turn: (d) => this.step(d),
@@ -351,8 +354,8 @@ export class Book {
     if (this.busy) return;
     this.busy = true;
     for (;;) {
-      // 滚得飞快，一闪就过去的不画：看不清，还白白占着内存。慢下来，眼前的先画
-      while (this.pace > 3 && performance.now() - this.moved < 100) await wait(40);
+      // 滚得飞快，一闪就过去的不画：看不清，还白白占着内存。慢下来，眼前的先画。手里那张正飞着，也先等等，不然它会卡在半空
+      while ((this.pace > 3 && performance.now() - this.moved < 100) || !this.card.calm || this.fall) await wait(40);
       this.jobs = this.jobs.filter((f) => f.want && f.isConnected && !(f.k > this._k(f) / 1.05));
       const f = this.jobs.find((f) => f.near) || this.jobs[0];
       if (!f) break;
@@ -419,8 +422,7 @@ export class Book {
   }
   // ── 拿起来看 ──
   _host() {
-    const w = this.hand.clientWidth,
-      h = this.hand.clientHeight,
+    const { clientWidth: w, clientHeight: h } = this.room ? this.hand : document.documentElement, // 往回放的路上，罩子没有高矮
       k = Math.min((0.82 * w) / W, (0.72 * h) / H, 2.3);
     return {
       el: this.hand,
@@ -442,7 +444,18 @@ export class Book {
       r = parseFloat(getComputedStyle(f).rotate) || 0;
     return [b.left + b.width / 2 - h.left, b.top + b.height / 2 - h.top, r, f.offsetWidth / W];
   }
+  // 往回放的路上，票和别的票一起滚，一帧也不差：罩子原地换成搁在页面里的。嵌在别人的页面里时，罩子比票夹还大，搁不进去
+  _ride(on) {
+    if (this.room) return 0;
+    const top = () => this.hand.getBoundingClientRect().top,
+      was = top();
+    this.hand.classList.toggle('sui', on);
+    this.hand.style.top = on ? -this.root.getBoundingClientRect().top + 'px' : '';
+    return was - top();
+  }
   async pick(f, t = f.S[0], way = 0) {
+    if (this.held === f && this.want.id === t.id && this.card.retake()) return;
+    this.card.land();
     if (way) f.scrollIntoView({ block: 'nearest' }); // 用键盘翻到的，也许在窗外头；用手点的就在眼前，别叫票夹跳一下
     const from = this._at(t);
     this._down();
@@ -466,9 +479,11 @@ export class Book {
     s.hidden = f.S.length < 2;
     s.textContent = `${cn(f.S.findIndex((x) => x.id === t.id) + 1)}／${cn(f.S.length)}`;
   }
-  // d：放回来的时候还差多少，横、竖、斜几度、大几成。这一小段由它自己走完
+  // d：放回来的时候还差多少，横、竖、斜几度、大几成。这一小段由它自己走完。
+  // 一帧帧自己摆，不用现成的动画：那样苹果的引擎要给它现搭图层，放稳的那一下就要停三四十毫秒
   _down(d) {
     const f = this.held;
+    this.fall?.();
     for (const f of this.fens) {
       if (!f.classList.contains('qu')) continue;
       f.classList.add('kuai'); // 马上就在，不用慢慢浮上来，不然原处要空一下
@@ -476,11 +491,30 @@ export class Book {
     }
     this.held = null;
     if (!d || !f?.k || this.still) return;
-    for (const e of f.S.length > 1 ? [f.cv.at(-1)] : [f.querySelector('i'), f.cv.at(-1)])
-      e.animate(
-        [{ transform: `translate(${d[0]}px, ${d[1]}px) rotate(${d[2]}deg) scale(${d[3]})` }, { transform: 'none' }],
-        { duration: 260, easing: 'cubic-bezier(.16, .64, .32, 1)' }, // 一开头和飞过来的时候一样快
-      );
+    const L = f.S.length > 1 ? [f.cv.at(-1)] : [f.querySelector('i'), f.cv.at(-1)],
+      a = (-parseFloat(f.style.getPropertyValue('--r')) * Math.PI) / 180, // 它自己就斜着，横竖要照它的来
+      x = d[0] * Math.cos(a) - d[1] * Math.sin(a),
+      y = d[0] * Math.sin(a) + d[1] * Math.cos(a),
+      put = (k) => {
+        for (const e of L)
+          e.style.transform = k
+            ? `translate(${x * k}px, ${y * k}px) rotate(${d[2] * k}deg) scale(${1 + (d[3] - 1) * k})`
+            : '';
+        f.style.zIndex = k ? 2 : '';
+      },
+      t0 = performance.now(),
+      end = (this.fall = () => {
+        put(0);
+        if (this.fall === end) this.fall = null;
+      }),
+      go = () => {
+        if (this.fall !== end) return;
+        const u = (performance.now() - t0) / 260;
+        if (u >= 1) return end();
+        put(Math.exp(-2.86 * u) * (1 - u)); // 一开头和飞过来的时候一样快
+        frame().then(go);
+      };
+    go();
   }
   step(d) {
     const i = this.flat.findIndex((t) => t.id === this.want?.id),

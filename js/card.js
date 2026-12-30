@@ -58,7 +58,8 @@ const pull = (o, K, C, dt) => {
 export class Card {
   // host()：插在谁身上，{ el, w, h, tuck: [x, y, 几度, 几倍], up, big, cut: 插着的时候这条线以下看不见 }
   // act(做什么, 票)：save存成图、book翻票夹；still不要动画；grown()占的地方变了；
-  // home(票)它在票夹里躺在哪儿，gone(票, 还差多少)放回去了，shade()躺着的票影子多浓
+  // home(票)它在票夹里躺在哪儿，ride(要不要)往回放的路上，叫它跟着票夹一起滚，回话是这一换往上挪了多少，
+  // gone(票, 还差多少)放回去了，shade()躺着的票影子多浓
   constructor(o) {
     Object.assign(this, { still: false }, o);
     if (!document.getElementById('piao-css'))
@@ -233,7 +234,7 @@ export class Card {
     if (!i && !this.masked) this._mask(c, w, h);
   }
   // 差不多停稳了：剩下的那点动静，眼睛看不出来
-  _calm() {
+  get calm() {
     const { x, y, k, f } = this.q,
       ok = (o, d, v) => Math.abs(o.t - o.p) < d && Math.abs(o.v) < v;
     return !this.go || (ok(x, 2, 40) && ok(y, 2, 40) && ok(k, 0.02, 0.2) && ok(f, 3, 40));
@@ -243,7 +244,7 @@ export class Card {
     clearTimeout(this.rest);
     const id = this.id;
     for (const i of this.fan ? [1, 0] : [0, 1]) {
-      for (let n = 0; !this._calm() && n < 30; n++) await wait(30);
+      for (let n = 0; !this.calm && n < 30; n++) await wait(30);
       if (this.id !== id) return;
       await this._side(i);
       if (this.id !== id) return;
@@ -353,9 +354,37 @@ export class Card {
   }
   _back() {
     this.id = Symbol(); // 下一张还没画好就放下了：不再拿起来
+    this._ride(true);
     this.from = this.home?.(this.t) || this.from; // 看的工夫里翻过页，它躺的地方也挪了
     this._go('off');
     this.onclose?.(this.t);
+  }
+  _ride(on) {
+    this.q.y.p += this.ride?.(on) || 0;
+  }
+  // 正往票夹里放着
+  get homing() {
+    return this.at === 'off' && !!this.from && !this.el.hidden;
+  }
+  // 半路上又点了它：不等放好，就从那儿接着拿回眼前
+  retake() {
+    if (!this.homing) return false;
+    this._ride(false);
+    this.open();
+    return true;
+  }
+  // 半路上去拿别的了：这张先交回去，剩下的路它自己走完
+  land() {
+    if (this.homing) this._home();
+  }
+  // 离原处还差多少：横、竖、斜几度、大几成
+  _left() {
+    const { x, y, r, k } = this.q;
+    return [x.p - x.t, y.p - y.t, r.p - r.t, k.p / k.t];
+  }
+  _home() {
+    this.gone?.(this.t, this._left());
+    this._clear();
   }
   _free() {
     this._stale();
@@ -459,6 +488,7 @@ export class Card {
   _clear() {
     clearTimeout(this.rest);
     clearTimeout(this.ct);
+    if (this.from) this._ride(false);
     this.at = 'off';
     this.t = this.from = null;
     this.done = false;
@@ -505,8 +535,9 @@ export class Card {
     if (!O || this.el.hidden) return false;
     let e = 0;
     const slow = this.at === 'big' || this.el.classList.contains('fore'),
-      back = this.at === 'off' && !!this.from; // 正往票夹里放
-    // 票夹这会儿也许正滚着：原处挪到哪儿，票跟到哪儿，飞的路照旧。不跟着的话，别的票都走了，就它还钉在窗上
+      back = this.homing;
+    // 票夹这会儿也许正滚着：原处挪到哪儿，票跟到哪儿，飞的路照旧。不跟着的话，别的票都走了，就它还钉在窗上。
+    // 应用里它和票夹搁在一处，自己就跟着滚（ride），这一句用不上；网页上搁不进去，才靠这一句一帧帧追
     const to = back && this.home?.(this.t);
     if (to) {
       q.x.p += to[0] - q.x.t;
@@ -560,7 +591,7 @@ export class Card {
         ? ''
         : `inset(-600px -600px ${(O.h - O.cut).toFixed(1)}px -600px)`;
     // 快到了就交回给原处那张，剩下的一小段它自己走完：它就在票夹里，滚得再快也不会掉队
-    const d = [q.x.p - q.x.t, q.y.p - q.y.t, q.r.p - q.r.t, q.k.p / q.k.t],
+    const d = this._left(),
       near =
         back &&
         Math.hypot(d[0], d[1]) < 9 &&
@@ -568,10 +599,7 @@ export class Card {
         Math.abs(q.f.p - q.f.t) < 3 &&
         Math.abs(q.a.p) + Math.abs(q.b.p) < 2;
     if (e > 0.12 && !near) return true;
-    if (this.at === 'off') {
-      this.gone?.(this.t, d);
-      this._clear();
-    }
+    if (this.at === 'off') this._home();
     return false;
   }
 }
