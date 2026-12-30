@@ -11,7 +11,7 @@ const CSS = `
 .piao button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
 .piao .yi { position: absolute; left: 0; top: 0; width: calc(${W}px * var(--z, 1)); height: calc(${H}px * var(--z, 1)); margin: calc(${-H / 2}px * var(--z, 1)) 0 0 calc(${-W / 2}px * var(--z, 1)); pointer-events: auto; will-change: transform;
   outline: none; -webkit-tap-highlight-color: transparent; }
-.piao .yi::before { content: ''; position: absolute; inset: calc(5px * var(--z, 1)) calc(4px * var(--z, 1)) calc(1px * var(--z, 1)); border-radius: calc(5px * var(--z, 1)); transform: scaleX(var(--sx, 1)); box-shadow: 0 var(--sy, 10px) var(--sb, 22px) rgba(2, 4, 12, var(--sa, .6)); }
+.piao .yi::before { content: ''; position: absolute; inset: calc(5px * var(--z, 1)) calc(4px * var(--z, 1)) calc(1px * var(--z, 1)); border-radius: calc(5px * var(--z, 1)); transform: scale(var(--sx, 1), var(--sh, 1)); box-shadow: 0 var(--sy, 10px) var(--sb, 22px) rgba(2, 4, 12, var(--sa, .6)); }
 .piao.big.jian .yi:focus-visible .ye { outline: 1px solid rgba(243, 220, 164, .5); outline-offset: 5px; border-radius: 4px; }
 .piao .ye, .piao .ye > b { display: block; position: absolute; inset: 0; }
 /* 转到侧面的那一下，换另一面露出来，再接着转平：哪一面都不用反着摆。
@@ -523,7 +523,11 @@ export class Card {
     s.setProperty('--lx', ((q.b.p < 0 ? 20 : 80) - q.b.p * 7).toFixed(1) + '%'); // 平着看没有反光，斜过来才扫过去
     // 影子：插着的贴着玻璃，拿起来就远了
     s.setProperty('--sy', ((11 - far * 1 + 6 * (lift - 1) * 20) * z).toFixed(1) + 'px');
-    s.setProperty('--sx', Math.max(0.03, Math.abs(Math.cos((q.f.p * Math.PI) / 180))).toFixed(3));
+    // 斜着的时候远的那一头缩得快，影子的框也跟着收，不然框里空着的那一块就从票边上露出来，像一道亮边
+    const tilt = ((turn - half * 180) * Math.PI) / 180,
+      less = 1 / (1 + (Math.abs(Math.sin(tilt)) * W) / 2 / 1150);
+    s.setProperty('--sx', Math.max(0.03, Math.cos(tilt) * less).toFixed(3));
+    s.setProperty('--sh', less.toFixed(3));
     s.setProperty('--sb', ((17 + far * 13) * z).toFixed(1) + 'px');
     this.xiao.style.opacity = this.from ? 0 : this.cv[0].width ? clamp(1.6 - far * 5, 0, 1) : 1;
     // 插着的时候，下半截在沿后面

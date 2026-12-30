@@ -26,12 +26,32 @@
         -webkit-user-select: none;
         cursor: default;
       }
+      html {
+        background: #ded5c4;
+      }
       body {
         overscroll-behavior: none;
       }
       #jia {
         min-height: 100vh;
         --top: 46px;
+      }
+      /* 插着鼠标的时候，系统会在窗边留一条白底的滚动条。换成细细一道 */
+      .gun::-webkit-scrollbar {
+        width: 11px;
+      }
+      .gun::-webkit-scrollbar-thumb {
+        border: 3.5px solid transparent;
+        border-radius: 6px;
+        background: rgb(148 112 44 / 0.5) content-box;
+      }
+      @media (prefers-color-scheme: dark) {
+        html {
+          background: #161b26;
+        }
+        .gun::-webkit-scrollbar-thumb {
+          background-color: rgb(217 181 108 / 0.42);
+        }
       }
     </style>
   </head>
@@ -105,6 +125,17 @@
         book = window.book = new Book(root, { ...o, list: /[?&]empty/.test(location.search) ? [] : fares() });
       }
       dark.addEventListener('change', () => book.dye());
+      // 滚动条占不占地方：触控板的不占，浮在上头，就不去动它
+      const rod = () => {
+        const d = Object.assign(document.createElement('div'), {
+          style: 'position: absolute; visibility: hidden; width: 60px; height: 60px; overflow: scroll',
+        });
+        document.body.append(d);
+        document.documentElement.classList.toggle('gun', d.offsetWidth > d.clientWidth);
+        d.remove();
+      };
+      rod();
+      addEventListener('focus', rod);
       addEventListener('contextmenu', (e) => e.preventDefault());
     </script>
   </body>

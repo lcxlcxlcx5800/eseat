@@ -18,7 +18,7 @@ const DAY = 864e5,
 .jia .qie [aria-selected='true'] { color: var(--ink); }
 .jia .qie [aria-selected='true']::after { content: ''; position: absolute; left: 0; right: .08em; bottom: -2px; height: 1.6px; border-radius: 1px; background: var(--red); }
 .jia .zong { margin: 0 0 0 auto; font-size: 13.5px; color: var(--dim); letter-spacing: .04em; }
-.jia :is(button, .fen):focus-visible { outline: 1px solid var(--gold); outline-offset: 4px; border-radius: 2px; }
+.jia :is(.qie button, .fen):focus-visible { outline: 1px solid var(--gold); outline-offset: 4px; border-radius: 2px; }
 /* 一天、一个项目，占一页：左边一条书脊，竖着写 */
 .jia .ye1 { display: grid; grid-template-columns: 44px minmax(0, 1fr); column-gap: 30px; padding: 0 38px 34px 34px; }
 .jia .ji { position: sticky; top: calc(var(--top, 44px) + 54px); align-self: start; margin: 1px 0 0; writing-mode: vertical-rl; display: flex; align-items: center; gap: 13px; font-size: 21px; line-height: 44px; font-weight: 400; letter-spacing: .13em; white-space: nowrap; max-height: 330px; }
