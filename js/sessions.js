@@ -141,6 +141,9 @@ export const WHO = {
   x: ['Codex', '典'],
   g: ['Antigravity', '浮'],
 };
+// 一长串里匀着挑n样，头一样总在
+export const even = (A, n) =>
+  A.length > n ? A.filter((_, i) => Math.floor((i * n) / A.length) !== Math.floor(((i - 1) * n) / A.length)) : A;
 export class Session {
   constructor(id, kind, path, mt = 0) {
     this.tl = [];
@@ -662,10 +665,11 @@ export class Session {
     };
     const F = new Set(),
       B = this.base,
+      K = [], // 算数的那几轮
       SUM = ['edits', 'cmds', 'errs', 'webs', 'agents', 'commits', 'steps'];
     if (B) {
       for (const k of [...SUM, 'turns', 'run', 'long', 'files', 't0', 't1', 'prompt', 'final']) o[k] = B[k];
-      o.stops = [...B.stops];
+      o.stops = B.stops.map(([a, d]) => [a, d]);
     }
     const was = new Set((B?.tl || []).filter((e) => e[1] === 'edit').map((e) => e[2]));
     for (const t of this.turns) {
@@ -682,7 +686,8 @@ export class Session {
       }
       o.t1 = Math.max(o.t1, t.t1);
       if (t.final) o.final = t.final;
-      o.stops.push([t.t0, d, t.edits, one(t.prompt, 60)]);
+      o.stops.push([t.t0, d]);
+      K.push(t);
     }
     o.files += F.size;
     const seen = new Set(was);
@@ -703,9 +708,51 @@ export class Session {
         Math.round((e.d || 0) / 1000),
       ]);
     if (B) o.tl = [...B.tl, ...o.tl].slice(-90);
-    o.left = +this.left.toFixed(2);
     if (o.stops.length > 40) o.stops = o.stops.slice(-40);
+    if (o.stops.length > 1) o.tl = this._rounds(o, K);
+    o.left = +this.left.toFixed(2);
     return o.turns ? o : null;
+  }
+  // 走了好几轮的，存根上记这些：改过的每个文件是横卷上亮着灯的一户，改过几回的算在最近那一轮，每轮最多十五户；
+  // 近的八轮全留，再早的匀着挑，一共一百二十来户。别的事留最近的六十件。一步步的动作早先的记不全了，文件每一轮都有数
+  _rounds(o, K) {
+    const B = this.base?.tl || [],
+      sec = (t) => Math.round((t - o.t0) / 1000),
+      at = new Map(), // 第几轮改了哪个文件 → 头一回是哪一刻
+      lamp = new Map(), // 哪个文件 → 它那一户。存根上只剩文件名，同名的几个分开放
+      was = new Map();
+    let i = 0;
+    for (const e of this.tl) {
+      while (i < K.length - 1 && e.t >= K[i + 1].t0) i++;
+      if (e.k === 'edit' && !at.has(i + '/' + e.l)) at.set(i + '/' + e.l, e.t);
+    }
+    B.forEach((e, i) => {
+      if (e[1] !== 'edit') return;
+      lamp.set(i, [...e.slice(0, 3), 0]);
+      was.set(e[2], [...(was.get(e[2]) || []), i]);
+    });
+    K.forEach((t, i) =>
+      [...t.files].forEach((f, j, F) => {
+        const l = base(f).slice(0, 30);
+        lamp.delete(lamp.has(f) ? f : was.get(l)?.shift());
+        lamp.set(f, [sec(at.get(i + '/' + l) ?? t.t0 + ((t.t1 - t.t0) * (j + 0.5)) / F.length), 'edit', l, 0]);
+      }),
+    );
+    const G = o.stops.map(() => []),
+      far = [];
+    for (const e of lamp.values()) {
+      let i = G.length - 1;
+      while (i >= 0 && o.t0 + e[0] * 1000 < o.stops[i][0] - 999) i--;
+      (G[i] || far).push(e);
+    }
+    const H = G.filter((g) => g.length).map((g) => even(g, 15)),
+      near = H.slice(-8).flat(),
+      rest = [
+        ...B,
+        ...this.tl.map((e) => [sec(e.t), e.k, String(e.l || '').slice(0, 30), Math.round((e.d || 0) / 1000)]),
+      ].filter(([, k, , d]) => (k === 'bash' ? d > 20 : /^(err|web|agent|commit)$/.test(k)));
+    far.push(...H.slice(0, -8).flat());
+    return [...even(far, Math.max(30, 120 - near.length)), ...near, ...rest.slice(-60)].sort((a, b) => a[0] - b[0]);
   }
 }
 

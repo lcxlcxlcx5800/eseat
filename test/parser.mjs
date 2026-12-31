@@ -301,3 +301,43 @@ console.log('全部通过');
   assert.deepEqual(all.since(d0), { k: want.length, run: want.reduce((a, b) => a + b, 0) });
   console.log('存根', n, '个会话收起来又接着跑，对得上');
 }
+
+// 来回说了好几轮的：改过的每个文件一盏灯，改过几回的算在最近那一轮；说上一百轮，存根也不会没完没了地长
+{
+  const T0 = new Date(2026, 11, 1, 9).getTime(),
+    trip = (legs) => {
+      const s = new Session('1', 'c', '/x/a.jsonl', 0);
+      legs.forEach((files, i) => {
+        const t = T0 + i * 6e5;
+        s.apply('P', t, `第${i + 1}件`, '');
+        files.forEach((f, j) => {
+          const k = `${i}-${j}`,
+            at = t + (j + 1) * 5e3;
+          s.apply('T', at, 'Edit', '/x/' + f, k);
+          s.apply('R', at + 900, '', k);
+        });
+        s.apply('A', t + 3e5, 'end_turn', '好了');
+      });
+      return s.ticket();
+    },
+    lamps = (t) =>
+      t.tl.filter((e) => e[1] === 'edit').map((e) => [e[2], Math.floor((t.t0 + e[0] * 1e3 - T0) / 6e5) + 1].join('@'));
+  assert.deepEqual(lamps(trip([['a.ts', 'b.ts', 'a.ts']])), ['a.ts@1', 'b.ts@1'], '只走一轮的，算头一回');
+  assert.deepEqual(lamps(trip([['a.ts', 'b.ts'], ['b.ts', 'c.ts'], [], ['a.ts']])), ['b.ts@2', 'c.ts@2', 'a.ts@4']);
+  assert.deepEqual(lamps(trip([['x/i.ts', 'y/i.ts'], ['x/i.ts']])), ['i.ts@1', 'i.ts@2'], '同名的两个文件是两户');
+  const many = trip(Array.from({ length: 100 }, (_, i) => [0, 1, 2, 3].map((j) => `f${i}-${j}.ts`))),
+    L = lamps(many);
+  assert.equal(many.turns, 100);
+  assert.equal(many.stops.length, 40);
+  assert.equal(L.length, 120);
+  for (let i = 93; i <= 100; i++) assert.equal(L.filter((l) => l.endsWith('@' + i)).length, 4, `近的几轮一盏不少 ${i}`);
+  assert(new Set(L.map((l) => l.split('@')[1])).size > 60, '早先的匀着挑');
+  assert.equal(lamps(trip([['a.ts'], Array.from({ length: 60 }, (_, i) => `g${i}.ts`)])).length, 16, '一轮最多十五户');
+  // 一步步的动作记不下那么多了，灯还是全的
+  const long = trip(
+    Array.from({ length: 30 }, (_, i) => Array.from({ length: 40 }, (_, j) => (j ? 'same.ts' : `h${i}.ts`))),
+  );
+  assert.equal(lamps(long).length, 31);
+  assert(JSON.stringify(many).length < 9e3, `存根太大 ${JSON.stringify(many).length}`);
+  console.log('存根', '一百轮', JSON.stringify(many).length, '字节，灯', L.length);
+}

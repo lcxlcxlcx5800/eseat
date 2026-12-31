@@ -57,7 +57,7 @@ export class Stubs {
   text() {
     const L = [...this.m].filter(([, q]) => q.b).sort((a, b) => b[1].t1 - a[1].t1);
     return [
-      `{"v":1,"stubs":[${L.map(([, q]) => dec.decode(q.b)).join(',')}]}`,
+      `{"v":2,"stubs":[${L.map(([, q]) => dec.decode(q.b)).join(',')}]}`,
       L.filter(([, q]) => q.size)
         .map(([p, q]) => p + '\t' + q.size)
         .join('\n') + '\n',

@@ -306,7 +306,23 @@ export class Desk {
     try {
       const j = JSON.parse(await this.D.fs.readFile(DIR + '/stubs.json', 'utf8'));
       for (const t of j.stubs || []) this.stubs.put(own(t.path), t);
+      if (!(j.v > 1)) await this._again((j.stubs || []).filter((t) => t.stops?.length > 1).map((t) => t.path));
     } catch {}
+  }
+  // 1.9.3以前记的，走了好几轮的那些车，灯都算在头一回改它的那一轮。日志还在的，忘掉读过，好好重记一张
+  async _again(paths) {
+    const P = new Set(paths),
+      f = DIR + '/skip.tsv',
+      s = await this.D.fs.readFile(f, 'utf8');
+    if (P.size)
+      await this.D.fs.writeFile(
+        f,
+        s
+          .split('\n')
+          .filter((l) => !P.has(l.split('\t')[0]))
+          .join('\n'),
+        'utf8',
+      );
   }
   // 从头再读一遍这一个月的：忘掉哪些读过
   afresh() {
