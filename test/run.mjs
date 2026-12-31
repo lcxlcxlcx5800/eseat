@@ -1,4 +1,4 @@
-// npm test：造一批假日志，依次跑解析、车轨声、安装脚本、装好后的完整流程、换会话、换放法、看全文、车票、七条线、网页、歇着再醒、长跑
+// npm test：造一批假日志，依次跑解析、车轨声、安装脚本、装好后的完整流程、换会话、换放法、看全文、车票、七条线、走了好几轮的横卷、网页、歇着再醒、长跑
 import fs from 'fs';
 import path from 'path';
 import { spawn, execFileSync } from 'child_process';
@@ -46,6 +46,7 @@ try {
   fresh();
   await run('到站给一张车票，票夹', 'app.mjs', './purse.mjs');
   await run('七条线', 'lines.mjs');
+  await run('走了好几轮的横卷', 'lake.mjs');
   await run('等着的人', 'act.mjs');
   await run('云上的字', 'cloud.mjs');
   await run('网页上当场试', 'page.mjs');

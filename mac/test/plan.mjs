@@ -1,6 +1,7 @@
 // 试车的路线：像人一样用一遍，每一步看它该有的反应有没有来
 import { spawn } from 'child_process';
 import { Fake } from '../../test/codex-fake.mjs';
+import { rounds } from './rounds.mjs';
 export default async (E) => {
   const {
       sh,
@@ -1478,6 +1479,43 @@ export default async (E) => {
     await soon('名签又写上了', slips, '', 20000);
     await js(`await eseat.choose('pane'); return 1`);
     await soon('换回车窗，画着', `return eseat.form === 'pane' && !!eseat.scene?.ready`, '', 60000);
+  });
+
+  // 走了九轮的：站高了看一片湖。指着哪户人家，旁边就挂出一张小纸条；卷起来，眼睛坐回车里
+  await step('走了九轮的横卷', async () => {
+    const id = rounds(home),
+      roll = `eseat.rolls().find((t) => t.id === '${id}')`,
+      eye = `[eseat.scene.hc, eseat.scene.hz, eseat.scene.my]`, // 眼睛多高、地平线在哪儿、月亮多高
+      busy = `eseat.scroll.busy`;
+    await until('读到九轮的那一趟', `return ${roll}?.stops.length === 9`, '', T);
+    const was = await js(`return eseat.scene ? JSON.stringify(${eye}) : ''`);
+    await js(`eseat.unroll('${id}'); return 1`);
+    await soon('走了九轮的也展开', `return eseat.scroll.on && !${busy}`, '', T);
+    ok(await js(`return !!eseat.scene.lake && eseat.scene.hc > 20`), '站高了，看见一片湖');
+    const pts = JSON.parse(
+        await js(
+          `const b = eseat.scroll.heart.getBoundingClientRect(); return JSON.stringify(eseat.scroll.pts.filter((p) => p.k === 'edit').map((p) => [b.x + p.px * b.width, b.y + (1 - p.y) * b.height, p.l]))`,
+        ),
+      ),
+      g = main(await state()).frame;
+    ok(pts.length === 21, `改过的文件都有一户：${pts.length}`);
+    for (const [x, y, l] of [pts[0], pts.at(-1)]) {
+      hand('move', g.x + x, g.y + y);
+      await soon(
+        `指着${l}，纸条看得见`,
+        `const s = document.querySelector('#slip'); return s.classList.contains('on') && s.textContent.includes('${l}') && +getComputedStyle(s).opacity > 0.9`,
+      );
+    }
+    await look('24-走了九轮的横卷', 1200);
+    await away();
+    await js(`eseat.scroll.close(); return 1`);
+    await soon('卷起来', `return !eseat.scroll.on && !${busy}`);
+    await sleep(1500);
+    if (was)
+      await soon(
+        `眼睛坐回车里：${was}`,
+        `return !eseat.scene.lake && ${eye}.every((x, i) => Math.abs(x - ${was}[i]) < 0.01)`,
+      );
   });
 
   await step('登录时打开', async () => {
