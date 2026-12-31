@@ -2676,13 +2676,14 @@ async function ride() {
   }, 9000);
 }
 // 头一回要把一个月的日志读一遍，读过的字都成了垃圾，网页却要等攒够了才收，能在内存里躺上半个小时，有时上百兆；换掉一条线也会留下一摊。
-// 要一大块空地，歇一会儿再还掉（只是要了，一下也没碰，不真占内存），它就知道该收拾了
+// 要一大块空地，歇一会儿再还掉（只是要了，一下也没碰，不真占内存），它就知道该收拾了。
+// 空地的起头偶尔不齐，网页会把整块擦一遍，那就真占上了，所以用完当场还，不等它下回来收
 async function sweep() {
   if (!N) return;
   try {
     const a = new ArrayBuffer(160 << 20);
     await wait(200);
-    return a.byteLength;
+    a.transfer?.(0);
   } catch {}
 }
 let rolling = false;

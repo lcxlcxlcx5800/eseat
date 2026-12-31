@@ -508,8 +508,11 @@ export default async (E) => {
     await woke();
     ok((await at('portugal')) === 'portugal', '关掉再开，还在葡萄牙');
     await look('02n-葡萄牙', 2500);
-    // 坐一圈回来，内存不该越攒越多
+    // 坐一圈回来，内存不该越攒越多。每换一条线，过一会儿要一大块空地催网页收拾，用完得当场还：把要过的都记下来
     log('CPU 葡萄牙', cpu());
+    await js(
+      `window.__big = []; window.ArrayBuffer = new Proxy(ArrayBuffer, { construct(A, a) { const b = new A(...a); if (a[0] > 99e6) __big.push(b); return b; } }); return 1`,
+    );
     for (const id of ['usa', 'france', 'norway', 'china', 'swiss', 'portugal']) {
       sh('open -g eseat://line/' + id);
       await at(id);
@@ -521,6 +524,12 @@ export default async (E) => {
     await until('回到日本', `return eseat.here === 'fuji' && !document.documentElement.dataset.line`, '', T);
     await mirror();
     ok(true, '回到日本');
+    await soon(
+      '催收拾时要的那一大块，用完就还',
+      `return __big.length > 2 && __big.every((b) => !b.byteLength)`,
+      '',
+      15000,
+    );
     await next.tell('back', 1200);
   });
 
