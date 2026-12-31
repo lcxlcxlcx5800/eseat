@@ -3,7 +3,7 @@ import assert from 'assert';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
-import { spawnSync } from 'child_process';
+import { spawn, spawnSync } from 'child_process';
 import { HOOK, LINE, hook, hooked } from '../js/ask.js';
 
 const root = path.join(path.dirname(new URL(import.meta.url).pathname), '..'),
@@ -183,6 +183,47 @@ try {
   assert.equal(r.status, 0);
   assert.match(run(['--check']).stdout, /✓ 装好了：1\.10\.0/);
   assert.equal(run(['--帮我']).status, 1);
+  // 网一晃一晃的：每样东西头两回都断在半路，自己再试，照样装上；一直断，就说清楚，不动装着的那一份
+  put(
+    T + '/shaky.mjs',
+    `import fs from 'fs'; import http from 'http';
+const seen = {}, [dir, bad] = process.argv.slice(2);
+const s = http.createServer((q, r) => {
+  const f = q.url.split('/').pop(), b = fs.readFileSync(dir + '/' + f), k = f + (q.headers.range || '');
+  seen[k] = (seen[k] || 0) + 1;
+  fs.appendFileSync(dir + '/asked', k + '\\n');
+  r.writeHead(200, { 'content-length': b.length });
+  if (seen[k] > 2 && f !== bad) return r.end(b);
+  r.write(b.subarray(0, b.length >> 1), () => r.destroy());
+});
+s.listen(0, '127.0.0.1', () => fs.writeFileSync(dir + '/port', String(s.address().port)));`,
+  );
+  for (const [v, bad] of [
+    ['1.11.0', ''],
+    ['1.12.0', 'SHA256SUMS'],
+  ]) {
+    pack(v);
+    const s = spawn(process.execPath, [T + '/shaky.mjs', T + '/dist', bad], { stdio: 'inherit' });
+    try {
+      while (!fs.existsSync(T + '/dist/port')) await new Promise((r) => setTimeout(r, 50));
+      r = run([], { ESEAT_FROM: `http://127.0.0.1:${fs.readFileSync(T + '/dist/port', 'utf8')}` }, false);
+    } finally {
+      s.kill();
+    }
+    const asked = fs.readFileSync(T + '/dist/asked', 'utf8').split('\n');
+    if (bad) {
+      assert.equal(r.status, 1);
+      assert.match(r.stderr, /校验值取了四回都没取到，先不装/);
+      assert.equal(asked.filter((k) => k === bad).length, 4);
+    } else {
+      assert.equal(r.status, 0, r.all);
+      assert.deepEqual(
+        ['eseat.zip', 'SHA256SUMS'].map((f) => asked.filter((k) => k === f).length),
+        [3, 3],
+      );
+    }
+    assert.match(run(['--check']).stdout, /✓ 装好了：1\.11\.0/);
+  }
 
   // 六、卸：钩子一起撤走，别人的一条不少
   r = run(['--remove']);

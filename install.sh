@@ -81,11 +81,13 @@ remove() {
   say "画卷还留在 ~/Library/Application Support/eseat，不想要了就把那个文件夹也删掉。"
 }
 
+# 网一晃就断的，隔一秒再试，一共四回
+get() { curl -L --retry 3 --retry-delay 1 --retry-all-errors "$@"; }
 # 取安装包，对校验值
 fetch() {
   say "正在取安装包……"
-  curl -fL --progress-bar "$FROM/eseat.zip" -o "$T/eseat.zip" || die "取到一半断了，再跑一遍就好。"
-  curl -fsSL "$FROM/SHA256SUMS" -o "$T/SHA256SUMS" || die "没取到校验值，先不装。"
+  get -f --progress-bar "$FROM/eseat.zip" -o "$T/eseat.zip" || die "取了四回，每回都断在半路。看看网络，再跑一遍就好。"
+  get -fsS "$FROM/SHA256SUMS" -o "$T/SHA256SUMS" || die "校验值取了四回都没取到，先不装。看看网络，再跑一遍就好。"
   (cd "$T" && grep ' eseat.zip$' SHA256SUMS | shasum -a 256 -c - >/dev/null) || die "安装包和校验值对不上，先不装。"
   ditto -x -k "$T/eseat.zip" "$T"
 }
@@ -94,7 +96,7 @@ fetch() {
 build() {
   xcode-select -p >/dev/null 2>&1 || die "Releases里还没有安装包。先装苹果的命令行工具（xcode-select --install），再跑一遍，会当场编一份。"
   say "Releases里还没有安装包，就在这台Mac上编一份，要一两分钟……"
-  curl -fsSL "$REPO/archive/refs/heads/main.tar.gz" -o "$T/src.tgz" && tar -xzf "$T/src.tgz" -C "$T" || die "没取到源码，看看网络。"
+  get -fsS "$REPO/archive/refs/heads/main.tar.gz" -o "$T/src.tgz" && tar -xzf "$T/src.tgz" -C "$T" || die "没取到源码，看看网络。"
   sh "$T/eseat-main/mac/build.sh" >"$T/log" 2>&1 || { tail -n 20 "$T/log" >&2; die "没编成，上面是它最后说的话。"; }
   mv "$T/eseat-main/build/$NAME" "$T/$NAME"
 }
@@ -107,7 +109,7 @@ put() {
   trap 'rm -rf "$T"' EXIT INT TERM
   case "$FROM" in
     file:*) has=200 ;;
-    *) has="$(curl -sL -r 0-0 -o /dev/null -w '%{http_code}' "$FROM/eseat.zip")" || true ;; # 只取一个字节，看它在不在
+    *) has="$(get -s -r 0-0 -o "$T/eseat.zip" -w '%{http_code}' "$FROM/eseat.zip")" || true ;; # 只取一个字节，看它在不在；重试要能清空，不能写到/dev/null
   esac
   case "$has" in
     20?) fetch ;;
