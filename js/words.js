@@ -118,8 +118,9 @@ export function sign(s) {
     next: '下一站 由你定',
   };
 }
-export function note(m) {
-  const t = clockCn(m.t);
+export function note(m, end) {
+  // end：这一趟哪天收的车；不是同一天的事，前头写上日子
+  const t = (end && new Date(m.t).toDateString() !== new Date(end).toDateString() ? dayCn(m.t) : '') + clockCn(m.t);
   return [
     t,
     {
@@ -272,11 +273,12 @@ export const dayCn = (t) => {
     q = d.getDate();
   return `${cn(d.getMonth() + 1)}月${q > 20 && q < 30 ? '廿' + D[q - 20] : cn(q)}`;
 };
-// 题跋：一趟车的统计，写成画后面的几行字
-export function colophon(t, w) {
+// 题跋：一趟车的统计，写成画后面的几行字。lit：画上天黑了没有，黑了说灯和花火，没黑说炊烟和鹤，字和画对得上
+export function colophon(t, w, lit) {
   const d = new Date(t.t0),
-    m = d.getMonth(),
-    night = d.getHours() >= 18 || d.getHours() < 6,
+    many = t.stops?.length > 1, // 走了好几轮的，一幅画只有一个光，照到站那一刻说
+    e = many ? new Date(t.t1) : d,
+    m = e.getMonth(),
     // 走的是哪条线，沿途看见的就不一样
     {
       peak,
@@ -291,19 +293,23 @@ export function colophon(t, w) {
       night: ['放花火', '束'],
       stop: ['雪中', '花下', '蝉声里的', '红叶深处的'],
     },
-    [act, unit] = night ? dark : day,
+    [act, unit] = lit ? dark : day,
     c = (k) => (t.tl || []).filter((e) => e[1] === k).length,
     A = [],
     tun = c('bash');
-  if (t.files) A.push(night ? `添灯${cn(t.files)}盏` : `起炊烟${cn(t.files)}缕`);
+  if (t.files) A.push(lit ? `添灯${cn(t.files)}盏` : `起炊烟${cn(t.files)}缕`);
   if (tun) A.push(`过隧${cn(tun)}处`);
   if (t.errs) A.push(`遇雨${cn(t.errs)}回`);
   if (t.webs) A.push(`${sea}${cn(t.webs)}次`);
   if (t.commits) A.push(`${act}${cn(t.commits)}${unit}`);
   if (t.agents) A.push(`对岸过车${cn(t.agents)}列`);
-  const L = [`${dayCn(t.t0)}${HOUR(d.getHours())}，自${t.project}启程，行${how(t.run)}。`];
+  const rest = many ? `，歇脚${cn(Math.max(t.turns || 0, t.stops.length) - 1)}站` : '',
+    L = [`${dayCn(t.t0)}${HOUR(d.getHours())}，自${t.project}启程，行${how(t.run)}${rest}。`],
+    a = dayCn(t.t1) === dayCn(t.t0) ? '' : dayCn(t.t1),
+    b = HOUR(e.getHours()),
+    when = many && (a || b !== HOUR(d.getHours())) ? a + b : '';
   if (A.length) L.push(A.join('，') + '。');
   if (t.long >= 40 * 60e3) L.push(`途中望见${peak}。`);
-  L.push(`止于${stop[m < 2 || m === 11 ? 0 : m < 5 ? 1 : m < 8 ? 2 : 3]}小站。`);
+  L.push(`${when}止于${stop[m < 2 || m === 11 ? 0 : m < 5 ? 1 : m < 8 ? 2 : 3]}小站。`);
   return L;
 }

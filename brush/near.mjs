@@ -9,8 +9,9 @@ const root = new URL('..', import.meta.url).pathname,
   port = 8792,
   s = await serve(root, port),
   b = await browser(),
+  LINES = ['fuji', 'china', 'swiss', 'norway', 'france', 'portugal', 'usa'],
   out = {};
-for (const line of ['fuji', 'china', 'swiss', 'norway', 'france', 'portugal', 'usa']) {
+async function measure(line) {
   const p = await b.newPage({ viewport: { width: 620, height: 520 } });
   p.on('pageerror', (e) => console.log('[err]', e.message.slice(0, 300)));
   await p.goto(`http://127.0.0.1:${port}/index.html?line=${line}`);
@@ -125,29 +126,79 @@ for (const line of ['fuji', 'china', 'swiss', 'norway', 'france', 'portugal', 'u
         m = Math.max(...L.map((n) => R[n]));
       if (L.length) for (const M of all) for (const n in M) if (n.startsWith(g)) R[n] = m;
     }
-    return Object.fromEntries(
-      [...new Set(all.flatMap((M) => Object.keys(M)))].map((k) => [k, Math.ceil((R[k] || 0) * 1.04e6) / 100]),
-    );
+    const list = () =>
+        Object.fromEntries(
+          [...new Set(all.flatMap((M) => Object.keys(M)))].map((k) => [k, Math.ceil((R[k] || 0) * 1.04e6) / 100]),
+        ),
+      near = list(),
+      lake = {};
+    // 走了好几轮的横卷，近岸的人家比车窗外头的大，单记一份
+    for (const k in R) R[k] = 0;
+    e.scroll.scene = () => S;
+    for (const [w, h] of [
+      [970, 247],
+      [654, 247],
+      [942, 273],
+    ]) {
+      S.resize(w, h, 2);
+      for (const mon of [0, 3, 6, 9])
+        for (const n of [2, 3, 4, 5, 6, 8, 12, 40])
+          for (let k = 0; k < 6; k++) {
+            let q = n * 977 + k * 131 + mon * 7 + w;
+            const dice = () => (q = (q * 48271) % 2147483647) / 2147483647,
+              t0 = +new Date(2027, mon, 14, k % 2 ? 8 : 16),
+              stops = [],
+              tl = [];
+            let t = 0;
+            for (let i = 0; i < n; i++) {
+              const d = 120 + dice() * 900;
+              stops.push([t0 + t * 1e3, d * 1e3]);
+              for (const [a, c] of [
+                ['edit', 3.6],
+                ['bash', 1.4],
+                ['web', 1.3],
+                ['commit', 1.4],
+                ['agent', 1.2],
+              ])
+                for (let j = Math.floor(dice() * c); j > 0; j--) tl.push([t + dice() * d, a, a + i + j, 60]);
+              t += d + 300;
+            }
+            tl.sort((a, b) => a[0] - b[0]);
+            e.scroll.paint({ id: 'near' + q, t0, t1: t0 + t * 1e3, turns: n, stops, tl, left: 0.6 });
+            S.ready = true;
+            S.render();
+          }
+    }
+    for (const [k, v] of Object.entries(list())) if (v > near[k]) lake[k] = v;
+    return [near, lake];
   });
-  const never = Object.keys(out[line]).filter((k) => !out[line][k]);
-  console.log(line, never.join(' ') || '都见过');
+  const never = Object.keys(out[line][0]).filter((k) => !out[line][0][k]);
+  console.log(line, never.join(' ') || '都见过', '｜湖边更近的', JSON.stringify(out[line][1]));
   await p.close();
 }
+for (const l of LINES) out[l] = null;
+await Promise.all(LINES.map(measure));
 await b.close();
 s.close();
+const table = (i) =>
+  Object.entries(out)
+    .map(
+      ([k, o]) =>
+        `  ${k}: {\n${Object.entries(o[i])
+          .filter(([, v]) => v)
+          .map(([n, v]) => `    ${n}: ${v},`)
+          .join('\n')}\n  },`,
+    )
+    .join('\n');
 fs.writeFileSync(
   root + 'js/near.js',
   `// 每样东西离窗最近的时候有多大：它的一个纹素最多占画面高一个单位的万分之几。制版的时候照它决定留多细。由brush/near.mjs量出来的
 export default {
-${Object.entries(out)
-  .map(
-    ([k, o]) =>
-      `  ${k}: {\n${Object.entries(o)
-        .filter(([, v]) => v)
-        .map(([n, v]) => `    ${n}: ${v},`)
-        .join('\n')}\n  },`,
-  )
-  .join('\n')}
+${table(0)}
+};
+// 走了好几轮的横卷是站高了看一片湖，近岸的这几样比上面记的还大
+export const LAKE = {
+${table(1)}
 };
 `,
 );

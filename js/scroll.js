@@ -4,7 +4,14 @@ import { hash } from './audio.js';
 import { lay } from './slips.js';
 import { kit } from './kits/index.js';
 import { TYPE } from './type.js';
-const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
+import { lake } from './lake.js';
+import { nightAt, LIT } from './scene.js';
+const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x)),
+  // 一幅画只有一个光，照哪一刻的：只走一轮的是走到一半多一点，走了好几轮的是收车那一刻
+  moment = (t) => {
+    const t1 = Math.max(t.t1, t.t0 + 60e3);
+    return new Date(t.stops?.length > 1 ? t1 : t.t0 + (t1 - t.t0) * 0.55);
+  };
 export class Scroll {
   constructor(o) {
     Object.assign(this, o);
@@ -36,9 +43,11 @@ export class Scroll {
   paint(t) {
     const sc = this.scene();
     if (!sc) return;
+    this.xr = sc.XR;
+    if (t.stops?.length > 1) return void (this.pts = lake(sc, t, this.sky)); // 走了好几轮的，站高了看
     const t0 = t.t0,
       t1 = Math.max(t.t1, t0 + 60e3),
-      mid = new Date(t0 + (t1 - t0) * 0.55),
+      mid = moment(t),
       wx = (T) => 0.925 - 0.74 * clamp((T - t0) / (t1 - t0));
     sc.world(hash(t.id), 4000 + (hash(t.id) % 9000));
     sc.plain = true;
@@ -50,8 +59,8 @@ export class Scroll {
     sc.moon = 0.5 + (1 - clamp(t.left ?? 0.7)) * 0.475;
     const A = (t.tl || []).map(([s, k, l, d]) => ({ t: t0 + s * 1000, k, l, d: d * 1000 })),
       P = (this.pts = []);
-    const put = (e, px, z) => {
-      P.push({ ...e, px });
+    const put = (e, px, z, o = {}) => {
+      P.push({ ...e, px, y: (sc.yh - ((sc.hc - 3) * 0.8) / z) / 0.52, ...o }); // 说的那一处在画上哪儿，指着看用
       return sc.at(px, z);
     };
     // 灯火：同一段时间里的几户错开前后
@@ -107,12 +116,15 @@ export class Scroll {
           z = 215;
         put(e, px, z);
         for (let i = 0; i < 2; i++) sc.trains.push(sc._it('car', sc.at(px, z) + i * 19.2, z, { y: 1.6, nf: 0.2 }));
-      } else if (e.k === 'commit' || e.k === 'err' || e.k === 'stop') put(e, clamp(wx(e.t), 0.06, 0.95), 90);
+      } else if (e.k === 'commit')
+        put(e, clamp(wx(e.t), 0.2, 0.92), 90, { y: (sc.night > LIT ? 0.215 : 0.24) / 0.52 + 0.36, r: 0.03 });
+      else if (e.k === 'err') put(e, clamp(wx(e.t), 0.12, 0.95), 90, { y: 0.72, r: 0.02, tall: 0.09 });
+      else if (e.k === 'stop') put(e, 0.075, 90, { y: 0.3, r: 0.02, tall: 0.05 });
     }
     const web = A.filter((e) => e.k === 'web');
     if (web.length) {
       const px = clamp(wx(web[0].t), 0.34, 0.82);
-      P.push({ ...web[0], px });
+      P.push({ ...web[0], px: px + 0.012, y: (sc.yh - (sc.hc - 5) * (0.8 / 150)) / 0.52, r: 0.02 });
       sc.bay = { px, w: 0.17 };
       const S = (n, q, z, p) => {
         const i = sc._it(n, sc.at(q, z), z, { sea: 1, ...p });
@@ -126,7 +138,7 @@ export class Scroll {
     const er = A.filter((e) => e.k === 'err');
     sc.showers = er.slice(0, 4).map((e) => clamp(wx(e.t), 0.12, 0.95));
     const cm = A.filter((e) => e.k === 'commit').slice(0, 5);
-    const lit = sc.night > 0.35,
+    const lit = sc.night > LIT,
       hold = lit && sc.line?.hold; // 有的线路夜里不放花火，放别的
     sc.fw = hold ? cm.slice(0, 4).flatMap((e, i) => hold(clamp(wx(e.t), 0.2, 0.92), hash(e.l + i) % 1000)) : [];
     sc.fly = lit
@@ -185,12 +197,20 @@ export class Scroll {
     const sc = this.scene();
     if (!sc) return;
     this.paint(this.cur);
-    await sc.loading;
+    const a = sc.loading;
+    sc._refit(true);
+    await Promise.all([a, sc.loading]);
     sc.fade = 0;
   }
   async repaint() {
     await this._show();
     await this.con._fade(1, 500);
+  }
+  // 窗拉宽拉窄了：湖岸是照画面宽窄画的，人家得重新摆到岸上
+  sized() {
+    if (!this.scene()?.lake || Math.abs(this.scene().XR - this.xr) < 0.004) return;
+    clearTimeout(this.rt);
+    this.rt = setTimeout(() => this.on && !this.busy && this.scene()?.lake && this.paint(this.cur), 180);
   }
   frame(dt) {
     const sc = this.scene();
@@ -210,10 +230,12 @@ export class Scroll {
       sc.fly = [];
       sc.fw = [];
       sc.fade = 0;
+      sc.keen = false; // 近岸的人家多留的那点细不要了。赶在窗缩回去之前说，免得照着细的白印一副
     }
     await this.after();
     if (sc) this.con.build(this.con.cur && this.con.cur.live ? this.con.cur : null);
     this.fit();
+    if (sc && !sc.due) sc._refit(); // 真多留了的，还回去
     await sc?.loading;
     this.con.frozen = false;
     this.busy = false;
@@ -283,7 +305,8 @@ export class Scroll {
       p.normalize();
       return p;
     };
-    s.replaceChildren(...colophon(t, kit().words).map((l) => line(l)));
+    const said = colophon(t, kit().words, nightAt(moment(t)) > LIT);
+    s.replaceChildren(...said.map((l) => line(l)));
     if (t.final) {
       const f = String(t.final)
         .replace(/[*_`#]+/g, '')
@@ -295,7 +318,7 @@ export class Scroll {
     for (const b of this.el.querySelectorAll('#hem [data-k]'))
       if (b.dataset.k !== 'save' && b.dataset.k !== 'roll')
         b.disabled = b.dataset.k === 'older' ? this.i >= this.list.length - 1 : this.i <= 0;
-    this.el.setAttribute('aria-label', `${t.title}。${colophon(t, kit().words).join('')}`);
+    this.el.setAttribute('aria-label', `${t.title}。${said.join('')}`);
   }
   // 题跋太长就先缩短临别留言，还放不下就不写
   _trim() {
@@ -349,11 +372,17 @@ export class Scroll {
   _slip(e) {
     const b = this.heart.getBoundingClientRect(),
       u = (e.clientX - b.left) / b.width,
+      v = 1 - (e.clientY - b.top) / b.height,
       P = this.pts || [];
     let m = null,
       d = 0.03;
     for (const p of P) {
-      const q = Math.abs(p.px - u);
+      // 前后两户能在同一条竖线上，得连高低一起看。花火大，雨从天上一直落下来，r、tall是它占多大
+      const { r = 0, tall = r } = p,
+        q = Math.hypot(
+          Math.max(0, Math.abs(p.px - u) - r),
+          Math.max(0, (Math.abs(p.y - v) * b.height) / b.width - tall),
+        );
       if (q < d) {
         d = q;
         m = p;
@@ -364,12 +393,22 @@ export class Scroll {
       s.classList.remove('on');
       return;
     }
-    const [a, w] = note(m);
+    const [a, w] = note(m, this.cur?.t1);
     s.replaceChildren(
       Object.assign(document.createElement('small'), { textContent: a }),
       w.length > 22 ? w.slice(0, 21) + '…' : w,
     );
-    s.style.left = clamp(m.px * 100, 3, 95) + '%';
+    // 挂在旁边，别挡着它
+    const w0 = s.offsetWidth,
+      h0 = s.offsetHeight,
+      x = m.px * b.width,
+      y = (1 - m.y) * b.height,
+      l = x > b.width * 0.42 ? x - w0 - 22 : x + 22,
+      t = clamp(y - h0 * 0.62, 6, b.height - h0 - 6);
+    s.style.left = l + 'px';
+    s.style.top = t + 'px';
+    s.style.setProperty('--dx', x - l + 'px');
+    s.style.setProperty('--dy', y - t + 'px');
     s.classList.add('on');
   }
   // 整卷存成一张图：纸、界栏、画、字、印、轴，和屏幕上看到的一样

@@ -794,16 +794,14 @@
       .side > * {
         transition: opacity 0.5s;
       }
-      #slip.on {
-        opacity: 1;
-        translate: -50% 0;
-      }
+      /* 指着画上哪一处，旁边挂出一张小纸条；红点落在说的那一处 */
       .open #slip {
         display: block;
         position: absolute;
         z-index: 8;
         top: 0;
-        translate: -50% -10px;
+        left: 0;
+        translate: 0 -8px;
         writing-mode: vertical-rl;
         background: rgba(9, 16, 34, 0.9);
         color: #f0dcae;
@@ -811,18 +809,35 @@
           0 0 0 1px rgba(222, 186, 116, 0.62),
           0 5px 14px rgba(5, 9, 24, 0.38);
         font: 400 15.5px/1.4 var(--zi);
-        padding: 12px 5px;
+        padding: 10px 6px;
         max-height: 90%;
+        white-space: nowrap;
         opacity: 0;
         transition:
           opacity 0.22s,
-          translate 0.22s,
-          left 0.22s;
+          translate 0.22s;
         pointer-events: none;
       }
+      .open #slip.on {
+        opacity: 1;
+        translate: 0 0;
+      }
+      #slip::after {
+        content: '';
+        position: absolute;
+        left: var(--dx, 0);
+        top: var(--dy, 0);
+        width: 7px;
+        height: 7px;
+        margin: -3.5px 0 0 -3.5px;
+        border-radius: 50%;
+        background: #c8402e;
+        box-shadow: 0 0 0 1.5px rgba(255, 240, 214, 0.92);
+      }
       #slip small {
+        display: block;
         font-size: 12px;
-        line-height: 1.4;
+        line-height: 1.5;
         color: #c9a765;
         letter-spacing: 0.06em;
       }

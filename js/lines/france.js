@@ -1,5 +1,6 @@
 // 法国 · 普罗旺斯 · 厚油彩。这条线永远是夏天：天在慢慢地转，薰衣草一垄一垄扫过去，每一笔都有厚薄。
-import { FS_WX_, FS_ROW_, FS_POST, inks, stamp, over, dip } from './print.js';
+import { LAKE } from '../shaders.js';
+import { PALL, FS_WX_, FS_ROW_, FS_POST, inks, stamp, over, dip } from './print.js';
 import { OIL, FS_SPR, FS_STA, FS_FX, FS_XIA } from './oil.js';
 import map from './france.map.js';
 const summer = {
@@ -31,7 +32,10 @@ const winter = over(summer, {
 const palette = inks({ winter, spring, summer, autumn });
 const BG =
   OIL +
+  LAKE +
   `
+uniform vec4 uFw[8]; // 湖里映着的花火：xy在哪儿 z多大 w多亮
+uniform vec3 uFc[8];
 in vec2 v;
 out vec4 o;
 uniform float uCam, uCl, uStar, uWet, uEl, uLf, uMt;
@@ -42,6 +46,7 @@ uniform sampler2D uBio;
 uniform sampler2DArray uFarT, uHillT, uFujiT;
 uniform vec3 uSy; // 三张各自的画占了几成高
 vec2 PX, PY;
+${PALL}
 vec4 tx(sampler2DArray t, float y, float u, float q, float su, float sq) {
   if (q <= .002 || q >= .998) return vec4(0.);
   vec4 s = pair(t, vec2(u, (1. - q) * y), 0., PX * vec2(su, sq * y), PY * vec2(su, sq * y));
@@ -78,6 +83,8 @@ vec3 air(vec2 c, float r) { // 天在这一点该蘸什么颜色
   float cl = sn(vec2(c.x * .40 + uScr.z * 2.2, h * 1.15 + .3)).r * .62 + sn(vec2(c.x * 1.05 + uScr.z * 3., h * 2.7)).g * .38, m = smoothstep(.555 - .12 * uCl, .64, cl + (r - .5) * .04) * smoothstep(.02, .16, h);
   float lo = sn(vec2((c.x - .02) * .40 + uScr.z * 2.2, (h - .085) * 1.15 + .3)).r * .62 + sn(vec2((c.x - .02) * 1.05 + uScr.z * 3., (h - .085) * 2.7)).g * .38;
   k = mix(k, mix(kN0, kN1, clamp((lo - cl) * 7. + .30 + (r - .5) * .35, 0., 1.)), m * mix(.94, .55, uNight));
+  float ra = pall(c); // 雨云：这几笔蘸的是深的
+  if (ra > 0.) k = mix(k, mix(mix(kZ3, kK0, .30), mix(kZ3, kN1, .42), step(.60, r) * (.4 + r * .6)), smoothstep(.22, .50, ra + (r - .5) * .36) * .94);
   vec2 l = uMo.w * uNight > uSu.w ? uMo.xy : uSu.xy; // 日月把周围照亮
   float g = exp(-length(c - l) * 6.5) * max(uMo.w * uNight * .75, uSu.w);
   return mix(k, mix(kO, kZ0, .35), g * .62);
@@ -276,42 +283,54 @@ vec3 water(vec2 c, float Z, float r) {
   vec3 k = mix(mix(kZ1, kT, .30 + r * .5), air(q, r), .30);
   k = mix(k, kZ3, step(r, .2) * .5);
   // 水上漂着的花瓣、黄叶，一溜一溜的；冬天是一层薄冰的白
-  float fl = sn(vec2(c.x * 1.9 + uCam / 420., Z / 90. + .3)).r + sn(vec2(c.x * 7. + uCam / 110., Z / 26.)).g * .3, r3 = fract(r * 19.7);
-  if (uSn.y + uSn.z > .5) k = mix(k, uSn.y > .5 ? mix(kR0, kR1, r3) : r3 < .5 ? kR1 : r3 < .8 ? kR0 : kS1, step(fract(r * 43.3), .62 * smoothstep(.60, .78, fl)) * smoothstep(200., 90., Z));
-  k = mix(k, mix(kS0, kS1, r3), uDong * step(fract(r * 43.3), .5 * smoothstep(.60, .80, fl)) * .8);
+  float few = uLq.x > .5 ? .45 : 1., fl = sn(vec2(c.x * 1.9 + uCam / 420., Z / 90. + .3)).r + sn(vec2(c.x * 7. + uCam / 110., Z / 26.)).g * .3, r3 = fract(r * 19.7);
+  if (uSn.y + uSn.z > .5) k = mix(k, uSn.y > .5 ? mix(kR0, kR1, r3) : r3 < .5 ? kR1 : r3 < .8 ? kR0 : kS1, step(fract(r * 43.3), .62 * few * smoothstep(.60, .78, fl)) * smoothstep(200., 90., Z));
+  k = mix(k, mix(kS0, kS1, r3), uDong * step(fract(r * 43.3), .5 * few * smoothstep(.60, .80, fl)) * .8);
   float lx = uMo.w * uNight > uSu.w ? uMo.x : uSu.x, li = max(uMo.w * uNight, uSu.w);
-  return mix(k, r > .4 ? kO : kZ0, li * step(abs(c.x - lx), (.02 + .25 * (uYh - c.y)) * (.3 + r)) * step(.35, fract(r * 9.)));
+  k = mix(k, r > .4 ? kO : kZ0, li * step(abs(c.x - lx), (.02 + .25 * (uYh - c.y)) * (.3 + r)) * step(.35, fract(r * 9.)));
+  if (uLq.x > .5)
+    for (int i = 0; i < 8 && uFw[i].z > 0.; i++) { // 花火映下来，也是一笔一笔的
+      vec2 e = vec2(c.x - uFw[i].x, uYh - c.y - uFw[i].y) / uFw[i].z;
+      k = mix(k, uFc[i], uNight * step(.36 + .95 * fract(r * 57.3), exp(-e.x * e.x * 1.5 - e.y * e.y * .40)) * .55 * uFw[i].w);
+    }
+  return k;
 }
 #define RK 58.
 #define RE .58
+vec3 land(float X, float Z, float r, float y) { // 岸上：近水的一边露着土，再过去是田
+  if (y < -.5) return crop(X, Z, r);
+  return mix(crop(X * 1.5, Z * 1.5, r), mx(kQ0, kQ1, kQ2, r * .8), step(-.035 - .03 * fract(r * 7.7), y));
+}
 vec3 ground(vec2 p, out vec2 g) {
-  float d = max(uYh - p.y, 1e-4), rw = pow(d, RE) * RK, top = -1e3;
+  float d = max(uYh - p.y, 1e-4), rw = pow(d, RE) * RK, top = -1e3, HF = uHc * uF / uLq.w; // 站得再高，一笔还是一样大
   int r0 = int(floor(rw));
-  float Z0 = uHc * uF / d, X0 = uCam + (XC - p.x) * Z0 / uF, Zb = 0., Xb = 0.;
-  vec4 b = texture(uBio, vec2((X0 - uBx.x) * uBx.y, .5));
+  bool lk = uLq.x > .5;
+  float Z0 = HF / d, X0 = uCam + (XC - p.x) * Z0 / uF, Zb = 0., Xb = 0.;
+  vec4 b = lk ? vec4(0.) : texture(uBio, vec2((X0 - uBx.x) * uBx.y, .5));
   if (uBay.y > 0.) b.r = max(b.r, .575 * smoothstep(uBay.y, uBay.y * .50, abs(p.x - uBay.x)));
   float shore = b.r > .02 ? 40. + 900. * smoothstep(.55, .12, b.r) + 14. * (sn(vec2(X0 / 90., .6)).g - .5) : 1e6;
   St s = St(p, vec2(1., 0.), vec2(1.), 0., .5, -1.);
   for (int j = -1; j <= 2; j++) {
     int rr = r0 + j;
     if (rr < 1) continue;
-    float a = pow(float(rr) / RK, 1. / RE), e = pow(float(rr + 1) / RK, 1. / RE), hr = e - a, dc = (a + e) * .5, Zr = uHc * uF / dc, cw = hr * 1.7 * Zr / uF, X = uCam + (XC - p.x) * Zr / uF;
+    float a = pow(float(rr) / RK, 1. / RE), e = pow(float(rr + 1) / RK, 1. / RE), hr = e - a, dc = (a + e) * .5, Zr = HF / dc, cw = hr * 1.7 * Zr / uF, X = uCam + (XC - p.x) * Zr / uF;
     int k0 = int(floor(X / cw));
     for (int i = -1; i <= 1; i++) {
       int k = k0 + i;
       float r = h2(ivec2(k, rr * 7)), pr = float(j) + r * .9;
       if (pr < top) continue;
-      float r2 = h2(ivec2(k + 401, rr * 7)), dj = dc + (r2 - .5) * hr * .7, Xc = (float(k) + .5 + (r - .5) * .7) * cw, Zc = uHc * uF / dj;
+      float r2 = h2(ivec2(k + 401, rr * 7)), dj = dc + (r2 - .5) * hr * .7, Xc = (float(k) + .5 + (r - .5) * .7) * cw, Zc = HF / dj;
       vec2 cs = vec2(XC - (Xc - uCam) * uF / Zr, uYh - dj);
-      float an = Zc > shore ? (r - .5) * .3 : lean(Xc, Zc, cs, r);
+      float an = (lk ? lake(cs.x, dj) > 0. : Zc > shore) ? (r - .5) * .3 : lk ? lean(Xc * 1.5, Zc * 1.5, cs, r) : lean(Xc, Zc, cs, r);
       St t = St(cs, vec2(cos(an), sin(an)), hr * vec2(1.55 * (.8 + .4 * r2), .62 * (.8 + .4 * r)), (r2 - .5) * .6, fract(r * 91. + r2), 1.);
       if (sat(t, p) > 0.) top = pr, s = t, Zb = Zc, Xb = Xc;
     }
   }
   vec3 c;
   g = vec2(0.);
-  if (s.on < 0.) c = Z0 > shore ? water(p, Z0, .5) : crop(X0, Z0, .5);
-  else c = Zb > shore ? water(s.c, Zb, s.id) : crop(Xb, Zb, s.id), g = slope_(s, p);
+  float y0 = lk ? lake(p.x, d) : -1., yb = lk ? lake(s.c.x, uYh - s.c.y) : -1.; // 这一点、这一笔离湖岸多远；整笔要么在水里，要么在岸上
+  if (s.on < 0.) c = (lk ? y0 > 0. : Z0 > shore) ? water(p, Z0, .5) : land(X0, Z0, .5, y0);
+  else c = (lk ? yb > 0. : Zb > shore) ? water(s.c, Zb, s.id) : land(Xb, Zb, s.id, yb), g = slope_(s, p);
   return mix(c, cF, clamp((Z0 - 60.) / 700., 0., 1.) * .55);
 }
 void main() {
@@ -532,13 +551,26 @@ export default {
   },
   trees: ['cyp1', 'cyp2', 'cyp3', 'oli1', 'oli2', 'oli3'],
   beak: [-0.505, 0.03],
+  lake: {
+    houses: ['ga', 'gb', 'gc'],
+    house: 1.15,
+    firs: ['cyp1', 'cyp2', 'cyp3'],
+    woods: ['oli1', 'oli2', 'oli3', 'cyp1', 'cyp2', 'pin1'],
+    trees: (S, r, q) => ['oli' + (1 + Math.floor(q * 3))],
+    isle: [
+      { n: 'isle1', sc: 1.4 },
+      { n: 'isle2', sc: 1 },
+    ],
+    sight: { n: 'torii', sc: 1.9, y: -0.9 },
+    sail: { n: 'sail', sc: 1.9 },
+  },
   shaders: {
     FS_BG: BG,
     FS_SPR: FS_SPR('return 0.;', ['kU0', 'mix(kD2, kA1, .3)', 'kA0', 'kD0', 'kE1']),
     FS_STA,
     FS_FX,
     FS_XIA,
-    FS_WX: FS_WX_('mix(kP0, kZ1, .3)'),
+    FS_WX: FS_WX_('mix(kP0, kZ1, .3)', 0.8, undefined, true),
     FS_ROW: FS_ROW_('h2(ivec2(gl_FragCoord.xy) / 2)'),
     FS_POST: FS_POST(),
   },

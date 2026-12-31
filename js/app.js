@@ -478,6 +478,7 @@ function fit() {
   scene.vista = form === 'desk' && !scroll.on;
   if (form === 'tags' && !scroll.on) scene.resize(ART.W * hang.k, ART.H * hang.k, dpr, crop(scene.hz));
   else if (W0 > 10) scene.resize(W0, H0, form === 'desk' ? Math.min(dpr, 2200 / W0) : dpr);
+  if (scroll.on) scroll.sized();
   scene2?.resize(ART.W * hang.k, ART.H * hang.k, Math.min(devicePixelRatio || 1, 2), crop(scene2.hz));
 }
 const cabin = new Cabin(),

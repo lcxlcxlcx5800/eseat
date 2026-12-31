@@ -396,7 +396,7 @@ export function fares() {
     };
   }); // prettier-ignore
 }
-// 横卷的样品：三趟编出来的车
+// 横卷的样品：四趟编出来的车，头一趟来回说了九轮
 export function samples() {
   const D = new Date(),
     at = (d, h, m) => {
@@ -405,12 +405,14 @@ export function samples() {
       x.setHours(h, m, 0, 0);
       return +x;
     },
-    mk = (o) => {
-      const run = o.t1 - o.t0,
+    // legs：走了好几轮的，每一轮从第几分钟开动、走了几分钟
+    mk = ({ legs, ...o }) => {
+      const L = legs || [[0, (o.t1 - o.t0) / 6e4]],
+        D = L.map((l) => l[1] * 6e4),
         c = (k) => o.tl.filter((e) => e[1] === k).length,
         tl = o.tl.map(([m, k, l, d]) => [m * 60, k, l, d || 0]);
       return {
-        turns: 1,
+        turns: L.length,
         steps: 60,
         edits: c('edit') * 3,
         files: c('edit'),
@@ -423,14 +425,63 @@ export function samples() {
         cwd: '/Users/me/' + o.project,
         model: '',
         entry: '',
-        long: run,
-        run,
-        stops: [[o.t0, run, 9, '']],
+        long: Math.max(...D),
+        run: D.reduce((a, b) => a + b, 0),
+        stops: L.map(([m], i) => [o.t0 + m * 6e4, D[i]]),
         ...o,
         tl,
       };
     };
   return [
+    mk({
+      id: 'demo-s0',
+      kind: 'c',
+      title: '重做结账页',
+      project: 'shop-web',
+      t0: at(1, 17, 10),
+      t1: at(1, 22, 24),
+      left: 0.46,
+      final: '结账改成三步走完，旧地址能一键带出来，退款那条路也补了测试。',
+      legs: [
+        [0, 14],
+        [31, 8],
+        [52, 18],
+        [105, 7],
+        [130, 21],
+        [176, 9],
+        [210, 25],
+        [260, 9],
+        [292, 22],
+      ],
+      tl: [
+        [3, 'edit', 'Cart.tsx'],
+        [8, 'edit', 'Checkout.tsx'],
+        [12, 'bash', '跑一遍测试', 62],
+        [34, 'web', '各家支付的文档'],
+        [38, 'edit', 'pay.ts'],
+        [55, 'edit', 'Address.tsx'],
+        [60, 'edit', 'Coupon.tsx'],
+        [64, 'err', '跑一遍测试'],
+        [68, 'edit', 'address.css'],
+        [107, 'bash', '构建生产包', 190],
+        [111, 'commit', '提交改动'],
+        [133, 'agent', '检查类型错误'],
+        [139, 'edit', 'Summary.tsx'],
+        [146, 'edit', 'money.ts'],
+        [178, 'edit', 'i18n.ts'],
+        [183, 'edit', 'zh.json'],
+        [214, 'edit', 'refund.ts'],
+        [220, 'edit', 'webhook.ts'],
+        [226, 'bash', '全部测试', 420],
+        [233, 'commit', '提交改动'],
+        [262, 'web', '退款要几天到账'],
+        [267, 'edit', 'Receipt.tsx'],
+        [296, 'edit', 'Steps.tsx'],
+        [302, 'edit', 'steps.css'],
+        [308, 'edit', 'checkout.test.ts'],
+        [313, 'commit', '提交改动'],
+      ],
+    }),
     mk({
       id: 'demo-s1',
       kind: 'c',

@@ -1,5 +1,6 @@
 // 葡萄牙 · 杜罗河线 · 蓝瓷砖。整幅画烧在一墙瓷砖上：白釉底，钴蓝勾染，太阳和灯是黄的；砖和砖差一点点，釉面会反光。
 import { PRINT, CAPS, FS_BG, FS_SPR, FS_WX_, FS_ROW_, FS_POST, inks, LITTER, over, dip } from './print.js';
+import { QUAY } from '../shaders.js';
 import map from './portugal.map.js';
 // 四季是四种釉：冬天只有钴蓝和白，春天添锰紫（杏花），夏天添铜绿，秋天添锑黄和铁红（十七世纪的彩砖就是这几色）
 const winter = {
@@ -54,9 +55,10 @@ vec3 sky(vec2 p, float hid) {
   vec3 c = mix(mix(kH, kM, smoothstep(.04, .40, t)), kT, smoothstep(.42, .96, t));
   c = glz(c, FC + vec2(floor(uScr.z * 800.), 0.));
   // 云：白釉留出来的，底下排几道线
-  float q = sn(vec2(p.x * .72 + uScr.z * 2.4, h * .95 + .3)).r * .62 + sn(vec2(p.x * 2.1 + uScr.z * 3.2, h * 2.5)).g * .38, th = .56 - .11 * uCl, m = smoothstep(th, th + .012, q) * smoothstep(.03, .16, h);
+  float q = sn(vec2(p.x * .72 + uScr.z * 2.4, h * .95 + .3)).r * .62 + sn(vec2(p.x * 2.1 + uScr.z * 3.2, h * 2.5)).g * .38, ra = pall(p), th = .56 - .11 * uCl - .24 * ra, st = ra + (q - .52) * 1.7 - .42, m = smoothstep(th, th + .012, q) * smoothstep(.03, .16, h);
   float lo = sn(vec2(p.x * .72 + uScr.z * 2.4, (h - .10) * .95 + .3)).r * .62 + sn(vec2(p.x * 2.1 + uScr.z * 3.2, (h - .10) * 2.5)).g * .38, sh = clamp((q - lo) * 9., 0., 1.);
-  c = mix(c, mix(kN0, kN1, .75 * (1. - smoothstep(.0, .55, clamp((lo - th) * 14., 0., 1.)))), m);
+  c = mix(c, mix(mix(kN0, kN1, .75 * (1. - smoothstep(.0, .55, clamp((lo - th) * 14., 0., 1.)))), mix(mix(kN1, kK0, .46), mix(kN0, kT, .62), smoothstep(.2, .8, uNight)), smoothstep(.0, .015, st) * step(.02, ra)), m); // 雨云是深的一块，也描一道边
+  if (ra > .02) c = mix(c, kK0, smoothstep(.022, .006, abs(st)) * m * mix(.7, .45, uNight));
   c = mix(c, kK0, (smoothstep(.010, .003, abs(q - th)) * .75 + m * hat(p, .12, .0075, .16) * (1. - smoothstep(.0, .5, clamp((lo - th) * 14., 0., 1.))) * .55) * smoothstep(.03, .16, h) * mix(.8, .55, uNight));
   if (uStar > .01) { // 星：八瓣小花，砖上常见的那种
     vec2 g = vec2(p.x + uScr.z * .8, p.y) / .082;
@@ -107,19 +109,22 @@ vec3 slope(vec3 c, vec4 s, vec2 p, float q, vec2 g) { return mix(c, mix(dye(tile
 const ground = `
 float bank(float X) { return 74. + 46. * (sn(vec2(X / 900., .29)).r - .5) * 2. + 10. * (sn(vec2(X / 240., .63)).g - .5) * 2.; }
 vec3 ground(vec2 p) {
-  float d = max(uYh - p.y, 1e-4), Z = uHc * uF / d, X = uCam + (XC - p.x) * Z / uF, lZ = log(Z);
+  float d = max(uYh - p.y, 1e-4), Z = uHc * uF / d / uLq.w, X = uCam + (XC - p.x) * Z / uF, lZ = log(Z), ly = 0., lw = 1.;
   vec4 b = texture(uBio, vec2((X - uBx.x) * uBx.y, .5));
+  bool lk = uLq.x > .5;
+  if (lk) b = vec4(0.), ly = shoal(p.x, d), lw = max(fwidth(ly), 1e-4);
   float sea = smoothstep(.10, .60, max(b.r, uBay.y > 0. ? .575 * smoothstep(uBay.y, uBay.y * .50, abs(p.x - uBay.x)) : 0.)), z0 = mix(bank(X), 46., sea), z1 = mix(z0 + 150. + 60. * sn(vec2(X / 700., .13)).g, 5000., sea), px = fwidth(Z);
   vec2 g = FC + vec2(floor(uCam * 7.), 0.);
-  if (Z > z0 && Z < z1) { // 河：倒影里一排排弯弯的水纹
+  if (lk ? ly > 0. : Z > z0 && Z < z1) { // 河：倒影里一排排弯弯的水纹
     float row = floor(lZ * 19.), Zw = exp((row + .5) / 19.), f = fract(lZ * 19.), sf = (h1(int(row) * 13 + 7) - .5) * .008 + .0018 * sin(uT * .5 + row * 1.7), e = fwidth(lZ * 19.);
     vec3 c = mix(back(vec2(p.x + sf, uYh + d * .98)), kQ1, .40);
     float u = X / (Zw * .085) + h1(int(row) * 31) * 7. + uT * .03, w = .5 + .26 * sin(u * 6.2832), r = h2(ivec2(int(floor(u)), int(row)));
     c = mix(c, kK0, smoothstep(.10 + e, .10 - e * .3, abs(f - w)) * step(r, .46) * smoothstep(.7, .25, e) * .8);
     c = mix(c, kQ0, smoothstep(.12 + e, .12 - e * .3, abs(f - w + .24)) * step(r, .34) * smoothstep(.7, .25, e) * .9);
     float lx = uMo.w * uNight > uSu.w ? uMo.x : uSu.x, li = max(uMo.w * uNight, uSu.w);
-    c = mix(c, uNight > .5 ? kO : kZ0, li * step(abs(p.x - lx) / (.018 + .13 * d / uYh), .3 + .7 * h1(int(row) * 31)) * step(abs(f - .5), .30));
-    float bk = min(Z - z0, z1 - Z) / (Z * .02 + .6);
+    c = mix(c, uNight > .5 ? kO : kZ0, li * path(p.x, abs(p.x - lx) / (.018 + .13 * d / uYh), int(row)) * step(abs(f - .5), .30));
+    float bk = lk ? ly / .018 : min(Z - z0, z1 - Z) / (Z * .02 + .6);
+    if (lk) c = glint(c, p, d);
     c = mix(c, kK0, smoothstep(1.2, .6, bk) * .8);
     return drift(glz(c, g), p, Z, .50);
   }
@@ -130,7 +135,7 @@ vec3 ground(vec2 p) {
   vec3 c = m3(kE0, kE1, kE2, t3(smoothstep(.9, .2, f) * .62 + .10 * r, n), .5, .5);
   c = glz(c, g);
   // 石坎：一道白边，底下砌石头
-  float st = step(.80, f);
+  float st = step(.80, f) * (lk ? smoothstep(.035, .075, d) : 1.);
   vec2 q = vec2(X / (Zr * .055), (f - .80) / .20 * 2.);
   q.x += .5 * floor(q.y);
   vec2 qf = abs(fract(q) - .5);
@@ -149,6 +154,11 @@ vec3 ground(vec2 p) {
   float sd = step(.0, bf.x * .8 - bf.y + .05);
   c = mix(c, uDong > .5 ? kB1 : mix(mix(kR0, kR1, sd), mix(kS0, kS1, sd), step(uSn.y > .5 ? .30 : .62, h1(L * 91 + int(floor(u * .12))))), smoothstep(-.02, -.10, bd) * on);
   c = mix(c, mix(kE1, kE0, .4), smoothstep(.20, .42, w));
+  if (lk) { // 对岸远，石坎和葡萄都看不清了，只剩一块块染过的地
+    vec3 q = dye(m3(kE0, kE1, kE2, .22 + .5 * step(.52, fract(lZ * 4. + sn(vec2(X / 420., .4)).r * 2.)), .5, .5), .30, .9, vec2(X / 520., lZ * .9));
+    c = mix(c, glz(q, g), smoothstep(.062, .040, d));
+    c = mix(c, kP0, step(abs(ly + .012) / lw, 1.1) * .8);
+  }
   return c;
 }
 `;
@@ -257,6 +267,7 @@ vec3 azul(vec2 q, float w, vec3 bg, vec3 bl, vec3 lt, vec3 yl) {
 // 站台：葡式石子路，白石蓝石拼出一道道波浪；远处一排贴花砖的矮墙
 const STA =
   PRINT +
+  QUAY +
   `
 ${LITTER}
 ${WASH}
@@ -285,8 +296,8 @@ void main() {
     c = mix(c, kK0, max(ed(abs(h - .97) - .008, px), ed(abs(h - 1.13) - .010, px)) * .9);
     c = glz(c, gl_FragCoord.xy);
   } else {
-    float Z = uF * HF / dy, X = (XC - v.x) * Z / uF;
-    if (X < uSt.x || X > uSt.y) discard;
+    float Z = uF * HF / dy, X = (XC - v.x) * Z / uF, Xe = X * max(1., 8.30 / Z); // 台沿底下是立着的一面，尽头也得是直的
+    if (Xe < uSt.x || Xe > uSt.y) discard;
     float w = X - uSt.x, s = Z * .56 + .44 * sin(w * 1.28), f = abs(fract(s) - .5) * 2., pw = fwidth(s) * 1.2, k = smoothstep(.9, .3, pw);
     float bd = smoothstep(.47 + pw, .47 - pw, f + .10 * sin(w * 1.28 * 2.) * .0);
     vec3 wh = kU0, bu = mix(kB1, kB2, .35);
@@ -309,6 +320,7 @@ void main() {
     vec2 q = vec2((X - uSt.z) / 2.6, (Z - 11.2) / 2.7);
     float L = clamp(1.12 - length(q), 0., 1.) * uSt.w * uNight;
     c = mix(c, mix(c, kZ0, .62), L);
+    a = quay(dy, 8.30, Xe - uSt.x);
   }
   o = vec4(c * a, a);
 }
@@ -460,6 +472,17 @@ export default {
   houses: ['ga', 'gb', 'gc'],
   trees: ['oli1', 'oli2', 'cyp1', 'cyp2'],
   beak: [-0.345, 0.015],
+  lake: {
+    houses: ['ga', 'gb', 'gc'],
+    house: 1.2,
+    firs: ['cyp1', 'cyp2'],
+    woods: ['oli1', 'oli2', 'cyp1', 'cyp2'],
+    trees: (S, r, q) => [['oli1', 'oli2', 'lar1'][Math.floor(q * 3)]],
+    isle: [{ n: 'isle1', sc: 1.5 }],
+    sight: { n: 'torii', sc: 1.4, y: -1 },
+    sail: { n: 'sail', sc: 1.6 },
+    glow: (f) => [{ px: f.px, y: 0.19, r: 0.07, al: 0.8, c: [1, 0.76, 0.36] }],
+  },
   meet: { z: 40, y: 0.3, n: 4 },
   // 圣若昂节：一盏盏纸灯升到天上去；白天惊起一群燕子
   bloom(S) {
@@ -506,7 +529,7 @@ export default {
     ),
     FS_STA: STA,
     FS_FX: FXP,
-    FS_WX: FS_WX_('mix(kP0, kP1, .35)'),
+    FS_WX: FS_WX_('mix(kP0, kP1, .35)', 0.8, undefined, true),
     FS_XIA: XIAP,
     FS_ROW: FS_ROW_('h2(ivec2(gl_FragCoord.xy) / 2)', 'kP0'),
     FS_POST: FS_POST(TILES),

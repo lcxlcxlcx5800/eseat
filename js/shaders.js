@@ -34,6 +34,10 @@ vec4 sn(vec2 uv) {
   f = f * f * f * (f * (f * 6. - 15.) + 10.);
   return textureLod(uN, (i + f - .5) / 64., 2.);
 }
+vec4 s3(vec2 p) { // 站高了看，一格一格的起伏会成台阶：左右各借半格，匀开
+  vec2 e = vec2(.5 / 64., 0.);
+  return sn(p) * .5 + (sn(p - e) + sn(p + e)) * .25;
+}
 vec4 pair(sampler2DArray t, vec2 p, float l, vec2 dx, vec2 dy) { // 四个通道两两一组，分在相邻的两层里
   return vec4(textureGrad(t, vec3(p, l), dx, dy).rg, textureGrad(t, vec3(p, l + 1.), dx, dy).rg);
 }
@@ -86,6 +90,27 @@ float dust(vec2 p, float dens) { // 洒金：疏密随云走，每一片朝向�
   return min(a, 1.4);
 }
 `;
+// 湖：走了好几轮的横卷，地上是一片湖（js/lake.js排的）。图上记着每一处离岸多远：水里为正，岸上为负。
+// uLq：x有没有湖 y图顶上那一行离地平线多远（取对数） z整张图管多远 w眼睛抬高了几倍
+export const LAKE = `
+uniform sampler2D uLk;
+uniform vec4 uLq;
+float lake(float x, float d) { return texture(uLk, vec2(x / uXR, (log(d) - uLq.y) * uLq.z)).r - .5; }
+float shoal(float x, float d) { // 岸边再弯几个小弯。弯子按画面上的大小来，线才是顺的
+  float y = lake(x, d), l = log(d);
+  return y + ((sn(vec2(x * .9, l * .35)).g - .5) * .034 + (sn(vec2(x * 2.4 + .4, l * .8)).r - .5) * .014) * smoothstep(.10, .0, abs(y));
+}
+`;
+// 湖上那张画，台子立在水边：台沿底下只露矮矮一截壁，再往下是它落在水里的影子。
+// dy离地平线多远，z台沿离眼睛多少米，w离台子尽头多少米
+export const QUAY = `
+uniform vec4 uLq;
+float quay(float dy, float z, float w) {
+  float h = dy * z / uF - 1.72;
+  if (uLq.x < .5 || h < .09) return 1.;
+  return .50 * smoothstep(.55, .09, h) * smoothstep(.0, .30, w + (sn(vec2(.3, h * .9 + uT * .02)).r - .5) * .22);
+}
+`;
 export const VS_FULL = `#version 300 es
 layout(location = 0) in vec2 q;
 uniform float uA, uXR;
@@ -99,7 +124,10 @@ void main() {
 // ── 纸、金屑、日月、远山、富士、丘、地、水 ──
 export const FS_BG =
   HEAD +
+  LAKE +
   `
+uniform vec4 uFw[8]; // 湖里映着的花火：xy在哪儿 z多大 w多亮
+uniform vec3 uFc[8];
 in vec2 v;
 out vec4 o;
 uniform float uCam, uCl, uStar, uWet, uEl, uLf, uMt; // uMt：山放大多少
@@ -242,7 +270,7 @@ float waves(float X, float Z, out float al) {
   return smoothstep(w * 1.15 + .02, w * .15, f);
 }
 vec3 water(vec2 p, float X, float Z, float calm) {
-  float d = uYh - p.y;
+  float d = uYh - p.y, hi = uLq.x > .5 ? uLq.w : 1.; // 站得高，水面上一样大小的波光合到地上就更大
   float r1 = texture(uN, vec2(X / 26., Z / 9. - uT * .030)).r - .5;
   vec2 q = vec2(p.x + r1 * .022 * clamp(26. / Z, .1, 1.),
                 uYh + d * .97 + r1 * .030 * clamp(26. / Z, .1, 1.) + .0015);
@@ -252,10 +280,16 @@ vec3 water(vec2 p, float X, float Z, float calm) {
   c = mix(c, lc, l * al * mix(.50, .62, uGd) * mix(.7, 1., calm));
   float lx = uMo.w > uSu.w ? uMo.x : uSu.x,
         li = max(uMo.w * (.35 + .65 * (.5 - .5 * cos(uMo.z * 6.2832))) * uNight, uSu.w * .8);
-  float g = exp(-pow((p.x - lx) / (.018 + .12 * d / uYh), 2.));
-  float sp = smoothstep(.54, .66, texture(uN, vec2(X / 9., Z / 1.7 + uT * .06)).g);
+  float g = exp(-pow((p.x - lx) / (uLq.x > .5 ? .030 + .17 * d / uYh : .018 + .12 * d / uYh), 2.));
+  float sp = smoothstep(.54, .66, texture(uN, vec2(X / (9. * hi), Z / (1.7 * hi) + uT * .06)).g);
   c = mix(c, uMo.w > uSu.w ? mix(K[14], cO, uGd) : cO,
           li * g * sp * mix(.55, .80, uGd) * smoothstep(.0, .015, d));
+  if (uLq.x > .5)
+    for (int i = 0; i < 8 && uFw[i].z > 0.; i++) { // 花火落在湖里，给水纹打碎
+      vec2 e = vec2(p.x - uFw[i].x, d - uFw[i].y) / uFw[i].z;
+      float s2 = smoothstep(.50, .64, texture(uN, vec2(X / (8. * hi), Z / (1.5 * hi) + uT * .05 + float(i))).g);
+      c += uFc[i] * uNight * exp(-e.x * e.x * 1.3 - e.y * e.y * .30) * (.10 + .75 * s2) * uFw[i].w;
+    }
   return c;
 }
 vec3 ground(vec2 p) {
@@ -269,9 +303,11 @@ vec3 ground(vec2 p) {
   float br = texture(uN, vec2(X / 900., Z / 520.)).g, dr = texture(uN, vec2(X / 42., Z / 20.)).r;
   vec3 c = foil(p, paper(vec2(X * .004, Z * .006), mix(K[9], K[10], clamp(far + (br - .5) * .55, 0., 1.))),
                 uLf * .6);
+  bool lk = uLq.x > .5;
   // 田埂、雪垄：几道长长的线
   float lZ = log(Z),
-        H = lZ * 2.55 + sn(vec2(X / 1050., lZ * .034)).r * 2.7 + sn(vec2(X / 380., lZ * .052 + .4)).g * .62;
+        H = lZ * 2.55 + (lk ? s3(vec2(X / 1050., lZ * .034)) : sn(vec2(X / 1050., lZ * .034))).r * 2.7 +
+            (lk ? s3(vec2(X / 380., lZ * .052 + .4)) : sn(vec2(X / 380., lZ * .052 + .4))).g * .62;
   float f = fract(H), w = fwidth(H), bd = min(f, 1. - f);
   int L = int(floor(H)), L1 = int(floor(H + .5));
   float br0 = sn(vec2(X / (120. + Z * 3.), float(L1) * .37)).g, brk = smoothstep(.36, .60, br0 + .08);
@@ -290,7 +326,9 @@ vec3 ground(vec2 p) {
              smoothstep(.36, .30, abs(fract(cx) - .5) * (1.1 + hr * 3.)) *
              smoothstep(.13, .03, abs(fz - (hr * 3. - .4) * .12)) * smoothstep(160., 60., Z);
   float riv = river(X, Z) * (1. - smoothstep(.05, .25, b.r));
-  float wt = uWet * step(h1(L * 31 + 7), .62) * smoothstep(.02, .06 + w, f) * smoothstep(.02, .06 + w, 1. - f) *
+  float ly = 0., lw = 1.; // 离湖岸多远，一个像素管多远
+  if (lk) ly = shoal(p.x, d), lw = max(fwidth(ly), 1e-4), riv = smoothstep(-lw, lw, ly);
+  float wt = (lk ? 0. : 1.) * uWet * step(h1(L * 31 + 7), .62) * smoothstep(.02, .06 + w, f) * smoothstep(.02, .06 + w, 1. - f) *
              (1. - smoothstep(.3, .7, b.b));
   float shore = mix(5200., 58., smoothstep(.10, .60, b.r)) + 34. * (sn(vec2(X / 1500., .3)).r - .5) +
                 7. * (sn(vec2(X / 420., .6)).g - .5),
@@ -299,11 +337,17 @@ vec3 ground(vec2 p) {
   float wa = max(max(riv, wt), sea);
   vec3 lc = pen(p);
   c = mix(c, lc, max(ln * mix(.50, .64, uGd), da * mix(.26, .60, uGd)) * (1. - wa));
+  if (lk) // 岸上的雪映着月，近水的一边暗下去
+    c = mix(c, mix(K[8], K[14], .45), uSn.x * .5 * (.62 + .38 * smoothstep(.36, .62, br + (dr - .5) * .6)) *
+                                          mix(.45, 1., smoothstep(.0, .06, -ly)) * (1. - wa));
   if (wa > .004) {
     vec3 q = water(p, X, Z, mix(.4, 1., sea));
     c = mix(c, q, wa);
-    float e0 = abs(riv - .5) / max(fwidth(riv), 2e-3);
-    c = mix(c, lc, smoothstep(1.9, .5, e0) * step(.02, riv) * .82 * (1. - sea));
+    float e0 = lk ? abs(ly) / lw / mix(.7, 1.4, smoothstep(.32, .68, sn(vec2(p.x * .8, .37)).g)) : abs(riv - .5) / max(fwidth(riv), 2e-3); // 岸线是一笔，有粗有细
+    c = mix(c, lc, smoothstep(1.9, .5, e0) * (lk ? 1. : step(.02, riv)) * .82 * (1. - sea));
+    if (lk) // 岸线外头淡淡的一道水痕，断断续续
+      c = mix(c, lc, smoothstep(1.3, .3, abs(ly - .030 - .016 * (sn(vec2(X / 60., .2)).r - .5)) / lw) * .40 *
+                         smoothstep(.40, .62, sn(vec2(X / 46., Z / 90.)).g));
     if (b.r > .10) {
       float zp = fwidth(Z) + .02, vis = smoothstep(900., 200., shore);
       float k = abs(Z - shore - 1.4 * sin(uT * .5 + X * .05)) / zp;
@@ -313,6 +357,7 @@ vec3 ground(vec2 p) {
     }
   }
   float D = mix(560., 900., 1. - uNight) * mix(1., 2.2, sea);
+  if (lk) D *= uLq.w;
   c = mix(c, cF, (1. - exp(-max(Z - 60., 0.) / D * 1.6)) * .97);
   return c;
 }
@@ -365,6 +410,7 @@ void main() {
 `;
 export const FS_SPR =
   HEAD +
+  LAKE +
   `
 in vec2 t, uv0, P0;
 in float wy;
@@ -446,6 +492,17 @@ void main() {
     return;
   }
   if (k > 4.5 && k < 5.5) {
+    if (vK.w > .5) { // 岸上的灯落在湖里，拉成长长一道，给水纹打碎
+      vec2 fp = gl_FragCoord.xy / uRz;
+      float d = max(uYh - fp.y * uA, 1e-4), Z = uHc * uF / d, X = uCam + (.5 - fp.x) * uXR * Z / uF, q = uLq.w;
+      float r = texture(uN, vec2(X / (10. * q), Z / (1.9 * q) + uT * .06)).g,
+            x = (uv0.x - .5) * 2. + (texture(uN, vec2(X / (31. * q), Z / (6. * q) - uT * .03)).r - .5) * 1.1,
+            y = 1. - uv0.y;
+      float a = exp(-x * x * 4.5) * smoothstep(1., .35, y) * smoothstep(-.02, .06, y) *
+                (.22 + 1.05 * smoothstep(.44, .60, r)) * smoothstep(-.002, .010, lake(fp.x * uXR, d));
+      o = vec4(vC.rgb * a * vC.a * vK.y, 0.);
+      return;
+    }
     float y = uv0.y, x = abs(uv0.x - .5) * 2.;
     float hw = mix(1., .16, y);
     float a = smoothstep(hw, hw * .10, x) * pow(y, 1.3) * smoothstep(0., .10, y);
@@ -502,7 +559,9 @@ void main() {
   if (k > 5.5) {
     vec2 fp = gl_FragCoord.xy / uRz;
     float d = max(uYh - fp.y * uA, 1e-4), Zg = uHc * uF / d;
-    float w = vK.z > 8.5 ? 1. : river(uCam + (.5 - fp.x) * uXR * Zg / uF, Zg);
+    float w = uLq.x > .5   ? smoothstep(-.004, .008, lake(fp.x * uXR, d)) * 1.35
+              : vK.z > 8.5 ? 1.
+                           : river(uCam + (.5 - fp.x) * uXR * Zg / uF, Zg);
     a *= w * .30 * smoothstep(1., .25, uv0.y);
     if (a < .004) discard;
     c = mix(c, K[11], .35);
@@ -646,7 +705,7 @@ out vec4 o;
 uniform vec4 uOx, uOy, uLm;
 uniform float uSnowing, uRain, uStr, uPetal;
 uniform vec3 uPc;
-uniform vec4 uSh;
+uniform vec4 uSh, uShY; // 哪几处在下雨，雨脚落到多高；uShY没给就是负的，一直落到底
 void main() {
   float a = 0.;
   float lit = 0.;
@@ -690,14 +749,15 @@ void main() {
       }
     }
   }
-  float rn = 0., sh = 1.;
+  float rn = 0., sh = 1., gy = -1.;
   if (uSh.x > -8.) {
-    vec4 q = (vec4(v.x + (v.y - uYh) * .22) - uSh) / .085;
-    sh = clamp(dot(exp(-q * q), vec4(1.)), 0., 1.);
+    vec4 q = (vec4(v.x + (v.y - uYh) * .22) - uSh) / .085, h = exp(-q * q);
+    sh = clamp(dot(h, vec4(1.)), 0., 1.);
+    if (uShY.x > 0.) gy = dot(h, uShY) / max(dot(h, vec4(1.)), 1e-3), sh = smoothstep(.14, .86, sh); // 湖上的一阵雨只在那处村子头上，不零星飘出去
   }
   if (uRain * sh > .01) {
     for (int i = 0; i < 3; i++) {
-      float s = i == 0 ? .13 : i == 1 ? .080 : .050;
+      float s = (i == 0 ? .13 : i == 1 ? .080 : .050) * (gy > 0. ? .6 : 1.); // 湖上的雨离得远，丝也细密些
       vec2 dir = normalize(vec2(uStr * (i == 0   ? 1.
                                         : i == 1 ? .62
                                                  : .36) +
@@ -706,6 +766,7 @@ void main() {
       vec2 q = vec2(dot(v, vec2(-dir.y, dir.x)), dot(v, dir));
       q.y -= uOy[i] * 9. + uOx[i] * .2;
       vec2 p = q / vec2(s * .17, s * 4.6);
+      if (gy > 0.) p.y += h1(int(floor(p.x)) * 7 + i); // 一列列错开，不齐刷刷地断
       ivec2 c = ivec2(floor(p));
       float r = h2(c + i * 719);
       if (r > uRain * sh * .56) continue;
@@ -721,6 +782,7 @@ void main() {
   a = clamp(a, 0., 1.);
   vec3 c = mix(col, cL, lit * .45);
   if (uSh.x > -8.) rn = rn * .72;
+  if (gy > 0.) rn *= smoothstep(gy - .004, gy + .03, v.y);
   rn = min(rn, 1.);
   float A = clamp(a + rn * .80, 0., 1.);
   if (A < .004 && uSh.x < -8.) discard;
@@ -728,6 +790,11 @@ void main() {
   o = vec4(mix(c, rc, rn / max(a + rn, 1e-3)) * A, A);
   if (uSh.x > -8.) {
     float dk = sh * smoothstep(uYh + .055, uA * .98, v.y + .020 * (sn(vec2(v.x * 1.9, .3)).r - .5) * 4.) * .60;
+    if (gy > 0.) { // 湖上那一片雨云离得远，看得见边：散的，白天淡些
+      float tp = smoothstep(uYh + .06, uA * .98, v.y),
+            nb = sn(vec2(v.x * .9, v.y * 2.4)).g * .62 + sn(vec2(v.x * 2.7 + .4, v.y * 5.2)).r * .38;
+      dk = sh * tp * smoothstep(.30, .66, nb + .24 * tp) * mix(.36, .60, uNight);
+    }
     o += vec4(mix(cT, K[13], .55) * dk, dk) * (1. - A);
   }
 }

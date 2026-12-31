@@ -1,5 +1,6 @@
 // 美国 · 加州微风号 · 丝网海报。平涂的色块一层压一层，太阳往外一圈圈晕开；夜里星星绕着北极星，拖出一圈圈的轨迹。
 import { PRINT, FS_BG, FS_SPR, FS_WX_, FS_XIA, FS_ROW, FS_POST, inks, LITTER, over, dip, swag } from './print.js';
+import { QUAY } from '../shaders.js';
 import map from './usa.map.js';
 const winter = {
   night: `T:0b1734 M:17345c H:3f6c90 P0:dfe2ea P1:8894b8 P2:384274 A0:c8432f A1:84283a A2:41183a B0:4f8584 B1:27566a B2:11304a D0:c9964c D1:8a5a48 D2:4a2c40 K0:0a1024 L:ffd27a O:f3e2b8 N0:46709a N1:274e78 X:f4e7c4 E0:8c5264 E1:553860 E2:27234a J0:9a5f6c J1:603c62 J2:28224a Q0:4a86a0 Q1:1c3c60 U0:c98a5a U1:84503f U2:0a1024 F:3f6890 Z0:b47c84 Z1:9fb4d0 Z2:cfd6e4 Z3:34588a`,
@@ -58,6 +59,20 @@ float bars(vec2 p, float sc, float seed, out float lo) {
   }
   return a;
 }
+// 雨云：也是几条横杠叠的一朵，只是发黑，压得低
+float heap(vec2 p, int seed, out float lo) {
+  float a = 0., hh = .0155;
+  lo = 0.;
+  for (int j = 0; j < 6; j++) {
+    float r = h1(j * 17 + seed), L = .155 * (1. - float(j) * .10) * (.80 + .40 * r);
+    vec2 q = vec2(p.x - (r - .5) * .10, p.y - float(j) * hh * 1.55);
+    q.x = max(abs(q.x) - L + hh * .8, 0.);
+    float m = smoothstep(uPix.x, -uPix.x, length(q) - hh * .8);
+    a = max(a, m);
+    if (j == 0) lo = m;
+  }
+  return a;
+}
 // 星轨：绕着北极星，一段一段的弧
 vec3 trails(vec3 c, vec2 p, float k) {
   vec2 o = vec2(uXR * .36, uYh + .33), d = p - o;
@@ -94,6 +109,12 @@ vec3 sky(vec2 p, float hid) {
   c = mix(c, mix(kN0, kN1, lo), a * .97);
   a = bars(vec2(p.x + uScr.z * 3.1 + 1.9, p.y - uYh - .245), .66, 19., lo);
   c = mix(c, mix(kN0, kN1, lo), a * .97 * (1. - nt));
+  if (uLq.x > .5 && uShY.x > 0.)
+    for (int i = 0; i < 4; i++) {
+      if (uSh[i] < -8.) break;
+      a = heap(vec2(p.x - uSh[i] + .22 * (uA - uYh - .04), p.y - uA + .088), i * 91 + 7, lo);
+      c = mix(c, mix(mix(mix(kT, kK0, .66), mix(kT, kK0, .40), lo), mix(kN1, kN0, .30 * lo), nt), a);
+    }
   return c;
 }
 `;
@@ -128,8 +149,10 @@ vec3 slope(vec3 c, vec4 s, vec2 p, float q, vec2 g) {
 const ground = `
 float bed(float X) { return 205. + 70. * (sn(vec2(X / 1300., .37)).r - .5) * 2. + 26. * (sn(vec2(X / 380., .71)).g - .5) * 2.; } // 河心离铁路多远
 vec3 ground(vec2 p) {
-  float d = max(uYh - p.y, 1e-4), Z = uHc * uF / d, X = uCam + (XC - p.x) * Z / uF, lZ = log(Z), px = fwidth(Z);
+  float d = max(uYh - p.y, 1e-4), Z = uHc * uF / d / uLq.w, X = uCam + (XC - p.x) * Z / uF, lZ = log(Z), px = fwidth(Z), ly = 0., lw = 1.;
   vec4 b = texture(uBio, vec2((X - uBx.x) * uBx.y, .5));
+  bool lk = uLq.x > .5;
+  if (lk) b = vec4(0.), ly = shoal(p.x, d), lw = max(fwidth(ly), 1e-4);
   if (uBay.y > 0.) b.r = max(b.r, .575 * smoothstep(uBay.y, uBay.y * .50, abs(p.x - uBay.x) + (sn(vec2(p.x * 1.7 + uBay.z, Z / 900.)).r - .5) * .20 * uBay.y));
   float sea = smoothstep(.10, .60, b.r), c0 = bed(X), w = 26. + 20. * sn(vec2(X / 700., .13)).g, z0 = mix(c0 - w, 47. + 26. * (sn(vec2(X / 210., .6)).g - .5) + 9. * (sn(vec2(X / 60., .3)).r - .5), sea), z1 = mix(c0 + w * 1.4, 4000., sea);
   // 红土地：几道大弧，一层压一层，像剪出来的
@@ -164,9 +187,10 @@ vec3 ground(vec2 p) {
   }
   c = mix(c, kZ2, uSn.x * smoothstep(.0, .02 + wf * .2, sn(vec2(X / 190., lZ * 1.15)).r * .74 + sn(vec2(X / 60., lZ * 2.6)).g * .26 + (f - .5) * .16 - .47)); // 雪压在背风处
   // 河：平平的一条，倒影是竖着的几块颜色
-  float inR = step(z0, Z) * step(Z, z1), bank = smoothstep(z0 - 9. - px, z0 - 9. + px, Z) * (1. - smoothstep(z1 + 14. - px, z1 + 14. + px, Z));
+  float inR = step(z0, Z) * step(Z, z1), bank = smoothstep(z0 - 9. - px, z0 - 9. + px, Z) * (1. - smoothstep(z1 + 14. - px, z1 + 14. + px, Z)), cane = smoothstep(z1 + 6. - px, z1 + 6. + px, Z) * (1. - smoothstep(z1 + 24. - px, z1 + 24. + px, Z)) * step(sea, .5);
+  if (lk) inR = step(0., ly), bank = smoothstep(-.045 - lw, -.045 + lw, ly), cane = smoothstep(-.105 - lw, -.105 + lw, ly) * (1. - bank) * step(d, .06);
   c = mix(c, mix(kZ2, kZ0, .5), bank * (1. - inR));
-  c = mix(c, mix(kB1, kB0, step(.5, fract(X / 9. + sn(vec2(X / 40., .2)).r * 3.))), smoothstep(z1 + 6. - px, z1 + 6. + px, Z) * (1. - smoothstep(z1 + 24. - px, z1 + 24. + px, Z)) * step(sea, .5));
+  c = mix(c, mix(kB1, kB0, step(.5, fract(X / 9. + sn(vec2(X / 40., .2)).r * 3.))), cane);
   if (inR > .5) {
     float row = floor(lZ * 44.), Zw = exp((row + .5) / 44.), sf = (h1(int(row) * 13 + 7) - .5) * .010 + .002 * sin(uT * .5 + row * 1.7);
     vec3 q = mix(back(vec2(p.x + sf, uYh + d * 1.0)), kQ1, .26);
@@ -174,8 +198,9 @@ vec3 ground(vec2 p) {
     q = mix(q, kQ1, step(.46, fr) * .92);
     q = mix(q, kQ0, step(fr, .46) * step(.56, m));
     float lx = uMo.w * uNight > uSu.w ? uMo.x : uSu.x, li = max(uMo.w * uNight, uSu.w), qx = abs(p.x - lx) / (.028 + .12 * d / uYh);
-    q = mix(q, cO, li * step(qx, .35 + .65 * h1(int(row) * 31)) * step(fr, .66));
+    q = mix(q, cO, li * (lk ? path(p.x, qx, int(row)) : step(qx, .35 + .65 * h1(int(row) * 31))) * step(fr, .66));
     c = drift(q, p, Z, .50);
+    if (lk) c = glint(c, p, d);
   }
   return c;
 }
@@ -183,6 +208,7 @@ vec3 ground(vec2 p) {
 // 站台：木板铺的，太阳把影子拉得很长；远处一道木栏。夜里灯下是一圈圈的光，和天上的一样
 const STA =
   PRINT +
+  QUAY +
   LITTER +
   `
 in vec2 v;
@@ -212,8 +238,8 @@ void main() {
     c = mix(c, kP0, sn);
     a = max(a, sn);
   } else {
-    float Z = uF * HF / dy, X = (XC - v.x) * Z / uF;
-    if (X < uSt.x || X > uSt.y) discard;
+    float Z = uF * HF / dy, X = (XC - v.x) * Z / uF, Xe = X * max(1., 8.62 / Z); // 台沿底下是立着的一面，尽头也得是直的
+    if (Xe < uSt.x || Xe > uSt.y) discard;
     float w = X - uSt.x, u = w / .46, j = floor(u), px = fwidth(u);
     c = mix(kU0, mix(kU0, kU1, .30), step(.5, h1(int(j) * 17 + int(floor((Z + h1(int(j)) * 6.) / 6.)) * 5)));
     c = mix(c, kU1, ed(abs(fract(u) - .5) * -1. + .5 - .035, px * .7) * smoothstep(.55, .15, px));
@@ -238,6 +264,7 @@ void main() {
     c = mix(c, kU2, step(Z, 8.62));
     float q = length(vec2((X - uSt.z) / 2.7, (Z - 11.2) / 2.5)), g = floor(q * 2.6);
     c = mix(c, mix(c, cL, .78 - .17 * g), step(g, 3.5) * uSt.w * uNight);
+    a = quay(dy, 8.62, Xe - uSt.x);
   }
   o = vec4(c * a, a);
 }
@@ -402,6 +429,21 @@ export default {
   meet: { z: 118, y: 0.6 },
   trees: ['jun1', 'jun2', 'jun3', 'cot1', 'cot2'],
   beak: [0.13, -0.14], // 名签挂在机肚子底下
+  lake: {
+    houses: ['ga', 'gb', 'gc'],
+    house: 1.35,
+    firs: ['jun1', 'jun2', 'jun3'],
+    woods: (S) => (S.winter ? ['cob1', 'cob2', 'jun2'] : ['cot1', 'cot2', 'cot3']),
+    trees: (S, r, q) => [S.winter ? 'cob' + (1 + Math.floor(q * 2)) : 'cot' + (1 + Math.floor(q * 3))],
+    rock: (S) => [
+      ['jun1', 1.9, -0.45],
+      [S.winter ? 'cob1' : 'cot1', 1.15, 0.05],
+      ['jun3', 1.7, 0.5],
+      ['jun2', 1.4, 0],
+    ],
+    sight: { n: 'torii', sc: 1.7, y: -0.8 },
+    sail: { n: 'sail', sc: 1.8 },
+  },
   // 国庆的烟花，比别处大
   bloom(S) {
     if (S.night < 0.35) return false;
@@ -434,7 +476,7 @@ export default {
     ),
     FS_STA: STA,
     FS_FX: FXU,
-    FS_WX: FS_WX_('kP0'),
+    FS_WX: FS_WX_('kP0', 0.8, undefined, true),
     FS_XIA,
     FS_ROW,
     FS_POST: FS_POST('', 'vec3(.40, .13, .20)'), // 太阳到了暗处，是暗红，不是灰

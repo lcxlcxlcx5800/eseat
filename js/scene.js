@@ -5,7 +5,7 @@ import * as GLSL from './shaders.js';
 const { VS_FULL, VS_SPR, VS_ROW } = GLSL;
 import { Glass, Drops } from './glass.js';
 import { Plates } from './plates.js';
-import NEAR from './near.js';
+import NEAR, { LAKE } from './near.js';
 import { Cloud } from './cloud.js';
 import { TYPE } from './type.js';
 import { Slips, CELL } from './slips.js';
@@ -14,7 +14,7 @@ import { Act } from './act.js';
 const P = 20480,
   F = 0.8,
   AH = 0.52,
-  HC = 7.6,
+  HC = 7.6, // 坐在车里，眼睛离地多高
   HF = 1.72,
   CH = 240,
   MAXI = 2800,
@@ -52,6 +52,12 @@ export function sunElevation(h, doy, lat = 35.2) {
     H = 15 * (h - 12) * r;
   return Math.asin(Math.sin(lat * r) * Math.sin(d) + Math.cos(lat * r) * Math.cos(d) * Math.cos(H)) / r;
 }
+const hoursOf = (d) => d.getHours() + d.getMinutes() / 60 + d.getSeconds() / 3600,
+  doyOf = (d) => Math.floor((d - new Date(d.getFullYear(), 0, 0)) / 864e5),
+  darkAt = (e) => ss(1, -7, e); // 太阳多高，天就多黑
+// d那一刻天有多黑：0是白天，1是夜里
+export const nightAt = (d) => darkAt(sunElevation(hoursOf(d), doyOf(d)));
+export const LIT = 0.35; // 天黑到几成，横卷上就点灯、放花火，不飞鹤了
 const SEASONS = ['spring', 'summer', 'autumn', 'winter'];
 export const seasonOf = (d) => {
   const m = d.getMonth();
@@ -66,7 +72,7 @@ const img = (u) =>
   });
 export const HORIZON = 0.405;
 // 素材比画面细几倍，合缩掉几级；差一点点就满一级的，也算一级
-const fine = (r) => Math.max(0, Math.min(3, Math.floor(Math.log2(Math.max(r, 1e-3)) + 0.1)));
+const fine = (r, k = 0.1) => Math.max(0, Math.min(3, Math.floor(Math.log2(Math.max(r, 1e-3)) + k)));
 let GRAIN = {}; // 眼下这条线的料子
 const HOUSE = ['ga', 'gb', 'gc', 'gd', 'ge', 'ma', 'mb'];
 // 编好的着色器和顶点，叫它笔。歇着的时候画都还掉，笔留在显卡里：没多大，重新编却要等
@@ -119,6 +125,8 @@ export class Scene {
     this.hz = o.horizon || this.view.hz || 0.372;
     this.vista = false; // 铺满整块屏幕
     this.brow = 0; // 立轴的画，上头让纸挤掉几成
+    this.hc = HC;
+    this.lake = null; // 走了好几轮的横卷：站高了看，地上是一片湖
     this.lx = o.lantern || 0.435; // 红灯笼的柱子停在画面横向的什么位置
     this.pt = [0.5, 0.4, 0.5];
     this.ptT = null;
@@ -132,6 +140,7 @@ export class Scene {
   }
   // ── 世界 ──
   world(seed, cam = 0) {
+    if (this.lake) this.rise();
     this.seed = seed;
     this.cam = cam;
     this.off = 0;
@@ -166,6 +175,30 @@ export class Scene {
     if (this.glass) this.glass.clear();
     this.xia?.wipe();
     if (this.drops) this.drops.resize(this.drops.w, this.drops.h);
+  }
+  // 站高一层看：眼睛抬到hc米，地平线跟着往上（hz），地上铺一片湖。不给就坐回车里。
+  // map是湖的样子，w格宽h格高，横是画面，竖是离地平线多远（取对数，从top起，一共管span）：水里大过.5，岸上小于.5
+  rise(o = null) {
+    const gl = this.gl;
+    if (this.tLk) gl.deleteTexture(this.tLk);
+    this.tLk = null;
+    this.hz0 ??= this.hz; // 坐着的时候地平线在哪儿
+    this.hz = o ? o.hz : this.hz0;
+    this.hc = o ? o.hc : HC;
+    this.lake = o;
+    this.yh = this._yh;
+    if (o) this.keen = true; // 横卷收起来才作罢，一卷一卷翻的时候就不用来回重印
+    if (!o) {
+      this.hz0 = undefined;
+      return void this._sky(); // 月亮回到它自己的高度
+    }
+    this.tLk = this._tx();
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.R16F, o.w, o.h, 0, gl.RED, gl.FLOAT, o.map);
+    o.map = null; // 进了显卡就不留着
+  }
+  // 地平线在画面多高
+  get _yh() {
+    return this.vista ? FAR.foot * this.A + FAR.drop : AH * this.hz;
   }
   n1(x, s) {
     const i = Math.floor(x),
@@ -317,7 +350,7 @@ export class Scene {
     return this.season === 'spring' ? (r < 0.86 ? 1 : 2) : this.season === 'autumn' ? (r < 0.72 ? 1 : 2) : 2;
   }
   _it(name, x, z, p = {}) {
-    const m = this.map[name];
+    const m = this._map[name]; // 多高多宽照这一季的原图：换季的时候，新的版还没印好
     if (!m) return null;
     const s = p.sc || 1;
     return {
@@ -341,6 +374,7 @@ export class Scene {
       nf: p.nf ?? (p.sea ? 0.62 : 0),
       born: p.born,
       sea: p.sea || 0,
+      dry: p.dry || 0,
       vx: p.vx || 0,
       st: p.st || 0,
       lb: p.lb,
@@ -511,7 +545,7 @@ export class Scene {
       this.cv.width = this.cv.height = 1; // 画布自己也占着两三张
       for (const t of [
         ...['far', 'hill', 'fuji', 'atlas'].map((k) => this.tex[k]),
-        ...['tN', 'tB', 'tMd', 'tO', 'tS', 'tSg', 'tSl', 'tD', 'tRf', 'tXi'].map((k) => this[k]),
+        ...['tN', 'tB', 'tMd', 'tO', 'tS', 'tSg', 'tSl', 'tD', 'tRf', 'tXi', 'tLk'].map((k) => this[k]),
       ])
         if (t) gl.deleteTexture(t);
       gl.deleteFramebuffer(this.fb);
@@ -543,7 +577,19 @@ export class Scene {
       d: Math.max(this.least, this.H ? this.H / this.A : 2400),
       high: this.high || 1,
       s: L ? (L.leaf ? L.leaf(this) : this.winter ? 1 : 0) : this.winter ? 'w' : 'g',
+      keen: !!this.keen,
     };
+  }
+  // 图集里的一样东西，照这副版的细法要缩几级。湖近岸的人家比车窗外头的大，keen：连它们也要看得清
+  _cut(n, { d, keen }) {
+    const id = this.line?.id || 'fuji',
+      k = fine(1e4 / (NEAR[id][n] || 6) / d),
+      m = keen && LAKE[id][n];
+    return m ? Math.min(k, fine(1e4 / m / d, 0.26)) : k;
+  }
+  // 湖近岸的那几样，a这副版比b粗吗
+  _rough(a, b) {
+    return Object.keys(LAKE[this.line?.id || 'fuji']).some((n) => this._cut(n, a) > this._cut(n, b));
   }
   // 素材读进来，照眼下的大小和季节制成版，原图就放掉
   async load() {
@@ -552,8 +598,9 @@ export class Scene {
       gl = this.gl,
       p = this.plate,
       keep = p && p.sd === w.d && p.sh === w.high, // 只换了季节，山不用重印
-      N = [...(keep ? [] : ['far', 'hill']), L ? 'atlas' : 'atlas_' + w.s, ...(L ? ['aux'] : [])],
-      I = await Promise.all(N.map((n) => img(this.base + n + '.webp'))),
+      N = [...(keep ? [] : ['far', 'hill']), L ? 'atlas' : 'atlas_' + w.s, ...(L ? ['aux'] : [])];
+    this.due = (this.due || 0) + 1; // 有几回正等着图
+    const I = await Promise.all(N.map((n) => img(this.base + n + '.webp'))).finally(() => this.due--),
       now = this._want;
     if (this.gone || gl.isContextLost()) return;
     if (now.s !== w.s) return this.loading; // 等图的时候又换了季节，那一回会接着印
@@ -562,8 +609,7 @@ export class Scene {
       this._strip('hill', I.shift(), 1, now);
       if (this.tex.fuji) this.peak(1);
     }
-    const near = NEAR[L?.id || 'fuji'],
-      a = this.plates.sheet(I[0], I[1], this._map, (n) => fine(1e4 / (near[n] || 6) / now.d), L ? w.s : 1);
+    const a = this.plates.sheet(I[0], I[1], this._map, (n) => this._cut(n, now), L ? w.s : 1);
     if (this.tex.atlas) gl.deleteTexture(this.tex.atlas);
     this.tex.atlas = a.t;
     // sd、sh：山那几张是照多细印的。等图的时候窗又换了大小，山就还是原来那副，得另外记着，好回头重印
@@ -571,6 +617,7 @@ export class Scene {
       ...now,
       sd: keep ? p.sd : now.d,
       sh: keep ? p.sh : now.high,
+      keen: this._rough({ d: now.d }, now), // 近岸的那几样有没有真多留
       map: a.map,
       W: a.W,
       H: a.H,
@@ -597,16 +644,18 @@ export class Scene {
       .catch((e) => console.warn(e))
       .finally(() => (this._pk = null)));
   }
-  // 画布换了大小：比版上的细，就重印一副；粗得不多，将就着用
-  _refit() {
+  // 画布换了大小：比版上的细，就重印一副；粗得不多，将就着用。now：湖近岸的人家要是不够细，这就印，有人等着看
+  _refit(now) {
     const p = this.plate,
       w = this._want,
       fits = (d, high) => w.d <= d * 1.02 && w.d > d * 0.55 && w.high === high;
-    if (!p || (fits(p.d, p.high) && fits(p.sd, p.sh))) return;
+    if (!p) return;
+    const soft = w.keen && this._rough(p, w);
+    if (fits(p.d, p.high) && fits(p.sd, p.sh) && !soft && (w.keen || !p.keen)) return; // 横卷收起来了，多留的也不留
     clearTimeout(this._rt);
-    this._rt = setTimeout(() => {
-      this.loading = this.load().catch((e) => console.warn(e));
-    }, 60);
+    const go = () => (this.loading = this.load().catch((e) => console.warn(e)));
+    if (!now || !soft) this._rt = setTimeout(go, 60);
+    else if (!this.due) go(); // 正等着图的那一回，图到了会照那时候的样子印
   }
   // cut：只要画面里的一块（立轴的画心是竖的），按整幅取景，画布只留那一块
   resize(w, h, dpr = 1, cut = null) {
@@ -632,7 +681,7 @@ export class Scene {
     this.A = far ? Math.max(clamp(FAR.a * (h / 956) ** 0.4, 0.6, 0.86), (0.62 * h) / w) : AH;
     this.high = far ? FAR.high : 1;
     this.XR = (W / H) * this.A;
-    this.yh = far ? FAR.foot * this.A + FAR.drop : AH * this.hz;
+    this.yh = this._yh;
     if (!this._sheet()) throw new Error('fbo');
     const dw = Math.min(660, Math.round(W * 0.62));
     this.drops.resize(dw, Math.round((dw * H) / W));
@@ -777,8 +826,8 @@ export class Scene {
 
   // ── 时辰、季节 ──
   setClock(d) {
-    this.hours = d.getHours() + d.getMinutes() / 60 + d.getSeconds() / 3600;
-    this.doy = Math.floor((d - new Date(d.getFullYear(), 0, 0)) / 864e5);
+    this.hours = hoursOf(d);
+    this.doy = doyOf(d);
     const s = this.line?.season ? this.line.season(seasonOf(d), d) : seasonOf(d),
       had = this.season;
     if (s !== this.season) {
@@ -804,7 +853,7 @@ export class Scene {
     const h = this.hours,
       e = (this.elev = sunElevation(h, this.doy));
     this.pal = (this.line?.palette || palette)(this.season, e);
-    this.night = ss(1, -7, e);
+    this.night = darkAt(e);
     this.gd = 1 - ss(-2.6, -0.6, e);
     this.lf = ss(-2.2, 2.4, e) * (1 - ss(8, 16, e));
     const day = clamp((e + 2) / 30);
@@ -818,6 +867,7 @@ export class Scene {
     this.mx = this._in(nh < 1 ? mix(0.17, 0.83, nh) : mix(0.83, 0.17, (h - 7.5) / 9));
     this.my = (0.165 + 0.085 * Math.sin(Math.PI * clamp(nh, 0.08, 0.92))) * (this.vista ? FAR.moon : 1);
     this.mw = mix(0.86, 1, this.night);
+    if (this.lake) this.my = Math.min(this.my, this.lake.moon); // 湖上湖里，两个月亮都要完整
   }
 
   // 只取一块画面时，日月也得落在那一块里
@@ -1008,7 +1058,7 @@ export class Scene {
   }
   _station(s) {
     const S = (n, px, z, p = {}) => {
-      const i = this._it(n, this.at(px, z, s), z, { y: HC - HF, st: 1, nf: 1, ...p });
+      const i = this._it(n, this.at(px, z, s), z, { y: this.hc - HF, st: 1, nf: 1, ...p });
       if (i) this.ev.push(i);
       return i;
     };
@@ -1018,13 +1068,13 @@ export class Scene {
     S('lamp', 0.055, 14.5, { ac: 4 });
     S('lamp', 1.62, 11.2, { ac: 4 });
     S('bench', 0.47, 16.5, { ac: 4 });
-    this.man = S(this.winter && this.map.personc ? 'personc' : 'person', 0.665, 12.6, { ac: 5 });
+    this.man = S(this.winter && this._map.personc ? 'personc' : 'person', 0.665, 12.6, { ac: 5 });
     this.man2 = this.winter && !this.line ? S('person', 0.665, 12.59, { a: 0, ac: 5 }) : null;
     this.signI = {
       name: '#sign',
       x: this.at(0.262, 9.4, s),
       z: 9.4,
-      y: HC - HF,
+      y: this.hc - HF,
       w: 2.95,
       h: 2.43,
       cx: 0,
@@ -1062,12 +1112,12 @@ export class Scene {
     this._clearStop();
     this.sta = { s, a: this.at(px + 0.125, z, s), b: this.at(-0.4, z, s), lamp: 0, end: 1 };
     const S = (n, q, zz, p = {}) => {
-      const i = this._it(n, this.at(q, zz, s), zz, { y: HC - HF, st: 1, nf: 1, ...p });
+      const i = this._it(n, this.at(q, zz, s), zz, { y: this.hc - HF, st: 1, nf: 1, ...p });
       if (i) this.ev.push(i);
       return i;
     };
     this.lampI = S('lamp', px + 0.04, 10.4, { ac: 4 });
-    this.man = S(this.winter && this.map.personc ? 'personc' : 'person', px - 0.026, 9.8, { ac: 5 });
+    this.man = S(this.winter && this._map.personc ? 'personc' : 'person', px - 0.026, 9.8, { ac: 5 });
     this.man2 = this.winter && !this.line ? S('person', px - 0.026, 9.79, { a: 0, ac: 5 }) : null;
     this.leave = 0;
     this.wait = 70;
@@ -1087,9 +1137,9 @@ export class Scene {
     this.goal = this.cam + d;
     this.dec = (v * v) / (2 * (d - 2));
     this.mode = 'brake';
-    this.sig = this._it('sig', this.at(this.lx, 10.5, this.goal), 10.5, { y: HC - 3.9, st: 1, nf: 1, ac: 4 });
+    this.sig = this._it('sig', this.at(this.lx, 10.5, this.goal), 10.5, { y: this.hc - 3.9, st: 1, nf: 1, ac: 4 });
     this.lan = this._it('lan', this.sig.x + 0.74, 10.49, {
-      y: HC - 3.9 + 3.54,
+      y: this.hc - 3.9 + 3.54,
       st: 1,
       nf: 1,
       ac: 5,
@@ -1255,7 +1305,7 @@ export class Scene {
     f('uXR', this.XR);
     f('uYh', this.yh);
     f('uF', F);
-    f('uHc', HC);
+    f('uHc', this.hc);
     f('uT', this.t % 3600);
     f('uNight', this.night);
     f('uGd', this.gd);
@@ -1278,6 +1328,11 @@ export class Scene {
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, this.tN);
     if (u.uN) gl.uniform1i(u.uN, 0);
+    if (u.uLq) {
+      const o = this.lake;
+      f('uLq', o ? 1 : 0, o ? o.top : 0, o ? 1 / o.span : 1, this.hc / HC);
+      this._b(p, 'uLk', this.tLk || this.tO, 6);
+    }
     return f;
   }
   _b(p, n, t, i, k) {
@@ -1341,10 +1396,11 @@ export class Scene {
       'uFu',
       this.fujiX * XR0,
       this.tex.fuji ? ss(0, 1, this.fujiA) * (1 - this.rain * 0.6) : 0,
-      (this.vista ? FAR.fuji : 1) / this.high,
+      ((this.vista ? FAR.fuji : 1) / this.high) * (this.lake ? (this.A - this.yh) / (this.A - AH * this.hz0) : 1), // 站高了天就矮一截，主峰跟着收一点，峰顶才不出画
       { winter: 0.1, spring: 0.34, summer: 0.86, autumn: 0.55 }[this.season],
     );
     f('uBay', this.bay ? this.bay.px * XR0 : 0, this.bay ? this.bay.w * XR0 : 0, this.seed % 7);
+    if (this.lake) this._glint(this.pBG.u);
     this._b(this.pBG, 'uBio', this.tB, 1);
     f('uSy', ...this.sy);
     this._b(this.pBG, 'uFarT', this.tex.far, 2, 1);
@@ -1380,6 +1436,7 @@ export class Scene {
       {
         const q = this.showers || [];
         f('uSh', ...[0, 1, 2, 3].map((i) => (q[i] === undefined ? -9 : q[i] * XR0)));
+        f('uShY', ...[0, 1, 2, 3].map((i) => this.lake?.rain?.[i] ?? -1)); // 雨只下到那处村子
         f('uRain', q.length ? 0.95 : this.rain);
       }
       f('uLm', lh[0], lh[1], on, 0);
@@ -1463,6 +1520,22 @@ export class Scene {
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     if (this.want) this._shrink();
     this._tidy();
+  }
+  // 花火映在湖里
+  _glint(u) {
+    const gl = this.gl,
+      a = new Float32Array(32),
+      c = new Float32Array(24);
+    this.lake.glow.slice(0, 8).forEach((f, i) => {
+      a.set([f.px * this.XR, f.y * 0.62, f.r * 1.25, f.al], i * 4);
+      c.set(f.c, i * 3);
+    });
+    if (u.uFw) gl.uniform4fv(u.uFw, a);
+    if (u.uFc) gl.uniform3fv(u.uFc, c);
+    // 雨云画在天上的线路要知道哪几处在下雨
+    const q = this.showers || [];
+    if (u.uSh) gl.uniform4f(u.uSh, ...[0, 1, 2, 3].map((i) => (q[i] === undefined ? -9 : q[i] * this.XR)));
+    if (u.uShY) gl.uniform4f(u.uShY, ...[0, 1, 2, 3].map((i) => this.lake.rain?.[i] ?? -1));
   }
   // 霞和云上的字：遮住电线和远山，近处的树、灯、雪都从它前面过
   _xia(front) {
@@ -1589,7 +1662,7 @@ export class Scene {
       const i = n++ * STRIDE,
         c = gd ? [1, 0.87, 0.58] : R;
       I.fill(0, i, i + STRIDE);
-      I.set([-(x - this.XR * 0.5) * q, z, HC + (y - this.yh - s / 2) * q, s * q, s * q], i);
+      I.set([-(x - this.XR * 0.5) * q, z, this.hc + (y - this.yh - s / 2) * q, s * q, s * q], i);
       I[i + 10] = 3;
       I.set([c[0], c[1], c[2], a, 1, 0, 0, gd ? 0.3 : 1], i + 12);
     };
@@ -1645,7 +1718,8 @@ export class Scene {
         const dx = o.x - x;
         if (dx < hw && dx > -hw) L.push(o);
       };
-    for (let l = 0; l < 7; l++) {
+    // 湖边长什么、立什么，全由这一趟说了算，沿途的不要
+    for (let l = this.lake ? 7 : 0; l < 7; l++) {
       const hw = this.hw(Z1[l]) + 26,
         a = Math.floor((x - hw) / CH),
         b = Math.floor((x + hw) / CH);
@@ -1669,8 +1743,16 @@ export class Scene {
       lamp = this.pal[20],
       M = this.map;
     let n = 0;
+    const send = () => {
+      this._quads(
+        n,
+        mix(1150, 330, N) * (1 - this.rain * 0.35) * (1 - this.snowing * 0.22),
+        0.3 + 0.3 * N + this.rain * 0.2,
+      );
+      n = 0;
+    };
     const put = (dx, z, y, w, h, m, fl, kind, sd, r, g, b, e, al, rot, ac, nf) => {
-      if (n >= MAXI) return;
+      if (n >= MAXI) send(); // 一趟装不下，先画掉这一批
       const i = n++ * STRIDE;
       I[i] = dx;
       I[i + 1] = z;
@@ -1709,7 +1791,9 @@ export class Scene {
       const dx = o.x - x;
       let al = o.a;
       if (this.plain && o.hs === 1) continue;
-      if (this.bay && !o.st) {
+      if (this.lake) {
+        // 摆的时候就看好了哪儿是水、哪儿是岸
+      } else if (this.bay && !o.st) {
         const e = this._shore(0.5 - (F * dx) / o.z / this.XR);
         if (o.sea ? o.z < e : o.z > e - 6) continue;
       } else if (!o.st) {
@@ -1768,7 +1852,50 @@ export class Scene {
           0,
           0,
         );
-      if (o.sea || (!o.st && o.z > 60 && o.z < 240)) {
+      if (this.lake && !o.st && N > 0.05 && li > 0.05 && (o.hs === 2 || o.name === 'car')) {
+        // 窗里的灯落在湖里，拉成一道；对岸的隔着水，亮成一小团
+        const [w, hh, y1] = o.hs ? [0.5, 1.9, 0] : [0.9, 2.6, 1];
+        put(
+          dx - cx,
+          o.z - 0.3,
+          -o.h * hh - y1,
+          o.w * w,
+          o.h * hh,
+          null,
+          0,
+          5,
+          0,
+          1,
+          0.72,
+          0.38,
+          0.95 * li * N,
+          al,
+          0,
+          0,
+          1,
+        );
+        if (o.z > 300)
+          put(
+            dx - cx,
+            o.z - 0.4,
+            o.y - 3,
+            o.w * 1.1,
+            o.h + 3,
+            null,
+            0,
+            3,
+            0,
+            1,
+            0.72,
+            0.4,
+            0.42 * li * N * al,
+            1,
+            0,
+            0,
+            0,
+          );
+      }
+      if (o.sea || (!o.st && o.z > 60 && (this.lake ? !o.dry : o.z < 240))) {
         const b = !o.sea && this.line?.shore && this.bio(o.x);
         put(
           dx - cx + ox,
@@ -1826,7 +1953,7 @@ export class Scene {
           Y0 = o.y + 0.96;
         put(X0, o.z - 0.02, Y0 - 0.62, 1.24, 1.24, null, 0, 3, 0, 1, 0.46, 0.18, 0.62 * g * q, 1, 0, 0, 0);
         put(X0, o.z - 0.03, Y0 - 1.9, 3.8, 3.8, null, 0, 3, 0, 1, 0.2, 0.1, 0.46 * g * q, 1, 0, 0, 0);
-        put(X0, o.z + 8, HC - 12.2, 24, 6, null, 0, 3, 0, 1, 0.22, 0.12, 0.22 * g * N, 1, 0, 0, 0);
+        put(X0, o.z + 8, this.hc - 12.2, 24, 6, null, 0, 3, 0, 1, 0.22, 0.12, 0.22 * g * N, 1, 0, 0, 0);
       }
       if (o.name === 'lamp' && N > 0.1) {
         const bx = dx + 0.62 * o.sc,
@@ -1873,11 +2000,11 @@ export class Scene {
         put(bx, o.z - 0.04, by - 0.24, 0.48, 0.48, null, 0, 3, 0, 1, 0.93, 0.78, 0.75 * q, 1, 0, 0, 0);
       }
       if (o.name === 'light') {
-        const s = Math.pow(Math.max(0, Math.cos(this.t * 0.7)), 24);
+        const s = this.lake ? 0.25 : Math.pow(Math.max(0, Math.cos(this.t * 0.7)), 24);
         put(
           dx - cx,
           o.z - 1,
-          o.y + o.h * 0.72,
+          this.lake ? o.y + o.h * 0.88 - 13 : o.y + o.h * 0.72,
           26,
           26,
           null,
@@ -1986,11 +2113,7 @@ export class Scene {
     if (far) {
       this._sky2(put);
     }
-    this._quads(
-      n,
-      mix(1150, 330, N) * (1 - this.rain * 0.35) * (1 - this.snowing * 0.22),
-      0.3 + 0.3 * N + this.rain * 0.2,
-    );
+    send();
   }
   _quads(n, haze, low, tex = this.tex.atlas) {
     if (!n) return;
@@ -2049,7 +2172,7 @@ export class Scene {
         put(
           -(x - 0.5) * this.XR * q,
           z,
-          HC + y * q,
+          this.hc + y * q,
           ((s.w + 4) / 620) * k,
           h * ((s.h + 2) / s.h),
           m,
@@ -2081,7 +2204,7 @@ export class Scene {
       hw = this.hw(z) + G,
       a = Math.floor((x - hw) / G),
       b = Math.ceil((x + hw) / G),
-      top = HC + 4.7,
+      top = this.hc + 4.7,
       M = this.map.pole;
     if (!M) return;
     const gl = this.gl,
@@ -2140,13 +2263,13 @@ export class Scene {
     if (!m) return;
     if (g > 0.05) {
       const X = -(px - 0.5) * this.XR * q,
-        Y = HC + py * q;
+        Y = this.hc + py * q;
       put(X + 0.25 * s, z + 0.1, Y - 1.9 * s, 3.8 * s, 3.8 * s, m, 0, 3, 0, 1, 0.56, 0.24, 0.5 * g * al, 1, 0, 0, 0);
     }
     put(
       -(px - 0.5) * this.XR * q - m[6] * s,
       z,
-      HC + py * q + m[7] * s,
+      this.hc + py * q + m[7] * s,
       m[4] * s,
       m[5] * s,
       m,
@@ -2189,7 +2312,7 @@ export class Scene {
   _sky2(put) {
     const z = 60,
       X = (px) => (-(px - 0.5) * this.XR * z) / F,
-      Y = (py) => HC + (py * z) / F,
+      Y = (py) => this.hc + (py * z) / F,
       t = this.t;
     for (const b of this.fly)
       if (!b.near && b.a > 0.01) this._crane(put, b.x, b.y, b.w, b.ph, b.a, 0, ss(0.05, 0.16, b.w));
@@ -2216,6 +2339,7 @@ export class Scene {
         // 横卷里定格的花火：一根根从心里放出去，梢头最亮，微微往下坠
         const R = rng(f.s),
           n = f.n || 26,
+          K = f.k || 9, // 一根上头几粒
           r0 = f.r || 0.078,
           g0 = 0.3 + 0.75 * this.night;
         put(X(f.px), z, Y(f.y) - 6, 12, 12, null, 0, 3, 0, f.c[0], f.c[1], f.c[2], 0.2 * g0, 1, 0, 0, 0);
@@ -2224,11 +2348,12 @@ export class Scene {
             const a = ((i + 0.35 * R()) / (q ? (n * 0.55) | 0 : n)) * 6.283,
               r = r0 * (q ? 0.56 : 1) * (0.9 + 0.16 * R()),
               tw = 0.82 + 0.18 * Math.sin(t * (1 + R() * 2) + i * 3);
-            for (let k = 0; k < 9; k++) {
-              const u = 0.22 + (0.78 * (k + 0.5)) / 9,
+            for (let k = 0; k < K; k++) {
+              const u = 0.22 + (0.78 * (k + 0.5)) / K,
+                tip = k === K - 1,
                 px = f.px + (Math.cos(a) * r * u) / this.XR,
                 py = f.y + Math.sin(a) * r * u * 0.98 - 0.016 * u * u * (r / 0.078),
-                w = k === 8 ? 0.5 : 0.15 + 0.15 * u;
+                w = tip ? 0.5 : 0.15 + 0.15 * u;
               put(
                 X(px),
                 z,
@@ -2239,10 +2364,10 @@ export class Scene {
                 0,
                 3,
                 0,
-                mix(f.c[0], 1, k === 8 ? 0.34 : 0.05),
-                mix(f.c[1], 1, k === 8 ? 0.34 : 0.05),
-                mix(f.c[2], 1, k === 8 ? 0.26 : 0.04),
-                (k === 8 ? 1.1 : 0.22 + 0.8 * u * u) * g0 * tw,
+                mix(f.c[0], 1, tip ? 0.34 : 0.05),
+                mix(f.c[1], 1, tip ? 0.34 : 0.05),
+                mix(f.c[2], 1, tip ? 0.26 : 0.04),
+                (tip ? 1.1 : 0.22 + 0.8 * u * u) * g0 * tw,
                 1,
                 0,
                 0,

@@ -109,8 +109,10 @@ vec3 water(vec2 p, float X, float Z) {
   return c;
 }
 vec3 ground(vec2 p) {
-  float d = max(uYh - p.y, 1e-4), Z = uHc * uF / d, X = uCam + (XC - p.x) * Z / uF, lZ = log(Z), n = gn(FC + vec2(11., 77.)), n2 = gn(FC + vec2(301., 19.));
+  float d = max(uYh - p.y, 1e-4), Z = uHc * uF / d / uLq.w, X = uCam + (XC - p.x) * Z / uF, lZ = log(Z), n = gn(FC + vec2(11., 77.)), n2 = gn(FC + vec2(301., 19.)); // 站得再高，砂目和花还是一样大
   vec4 b = texture(uBio, vec2((X - uBx.x) * uBx.y, .5));
+  bool lk = uLq.x > .5;
+  if (lk) b = vec4(0.);
   if (uBay.y > 0.) {
     float q = abs(p.x - uBay.x) + (sn(vec2(p.x * 1.7 + uBay.z, Z / 900.)).r - .5) * .20 * uBay.y;
     b.r = max(b.r, .575 * smoothstep(uBay.y, uBay.y * .50, q));
@@ -144,9 +146,12 @@ vec3 ground(vec2 p) {
   float riv = river(X, Z) * (1. - smoothstep(.05, .25, b.r)),
         shore = mix(5200., 58., smoothstep(.10, .60, b.r)) + 34. * (sn(vec2(X / 1500., .3)).r - .5) + 7. * (sn(vec2(X / 420., .6)).g - .5), sw = .6 + Z * Z * .0004,
         sea = smoothstep(-sw, sw, Z - shore) * step(.10, b.r), wa = max(step(.5, riv), sea);
+  float ly = 0., lw = 1.;
+  if (lk) ly = shoal(p.x, d), lw = max(fwidth(ly), 1e-4), wa = smoothstep(-lw, lw, ly), riv = 1.;
   if (wa > .004) {
-    c = mix(c, drift(water(p, X, Z), p, Z, .58), wa);
-    float e0 = (riv - .5) / max(fwidth(riv), 2e-3);
+    vec3 q = drift(water(p, X, Z), p, Z, .58);
+    c = mix(c, lk ? glint(q, p, d) : q, wa);
+    float e0 = lk ? ly / lw : (riv - .5) / max(fwidth(riv), 2e-3);
     c = mix(c, kE0, step(abs(e0 - 1.6), 1.3) * step(.02, riv) * (1. - sea));
     if (b.r > .10) {
       float zp = fwidth(Z) + .02;
@@ -289,6 +294,18 @@ export default {
   houses: ['ga', 'gb', 'gc', 'gd', 'ge'],
   trees: ['ced1', 'ced2', 'ced3', 'ced4', 'ced5'],
   beak: [0, -0.47], // 名签吊在篮子底下
+  // 走了好几轮的横卷，湖边有什么
+  lake: {
+    houses: ['ga', 'gb', 'gc', 'gd', 'ge'],
+    house: 1.2,
+    firs: ['ced1', 'ced2', 'ced3', 'ced4', 'ced5'],
+    knoll: 6, // 山包和脚下的草坡一个颜色，冬天才是雪
+    woods: ['grove1', 'grove2', 'grove3'],
+    trees: (S, r, q) => [(S.winter ? 'bare' : 'leaf') + (1 + Math.floor(q * 3))],
+    isle: [{ n: 'isle1', sc: 1.5 }],
+    sight: { n: 'torii', sc: 1.7, y: -1 },
+    sail: { n: 'sail', sc: 1.8 },
+  },
   shaders: {
     FS_BG: FS_BG({ sky, hill, ground, far: [0.27, 1.9], near: [0.112, 1.7], fuji: [0.4, 1.12] }),
     FS_SPR: FS_SPR(undefined, undefined, '', '', { sign: ['kU0', 'kA1', 'kD0', 'kB1', 'kP0'], dot: 0.34 }),

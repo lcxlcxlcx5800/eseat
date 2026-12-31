@@ -1,4 +1,5 @@
 // 油画：什么都是一笔一笔堆上去的。先找这一点落在哪一笔里，整笔只有一个颜色；再按颜料的厚薄打光。
+import { LAKE, QUAY } from '../shaders.js';
 import { PRINT, CAPS, DECODE } from './print.js';
 export const OIL =
   PRINT +
@@ -55,6 +56,7 @@ float ring(vec2 q, float R, float w, float n, float sp, out float id, out vec2 g
 `;
 export const FS_SPR = (wet = 'return 0.;', sign = ['kU0', 'kB1', 'kA1', 'kD0', 'kP0']) =>
   OIL +
+  LAKE +
   `
 in vec2 t, uv0, P0;
 in float wy;
@@ -98,6 +100,14 @@ void main() {
     float a = smoothstep(w * 1.4, w * .2, abs(y)) * vK.y * (.55 + .45 * vn(uv0.x * 60., .3));
     if (a < .004) discard;
     o = vec4(kK0 * a, a);
+    return;
+  }
+  if (k > 4.5 && k < 5.5 && vK.w > .5) { // 岸上的灯落在河里：一短横一短横往下摞
+    vec2 fp = gl_FragCoord.xy / uRz;
+    float d = max(uYh - fp.y * uA, 1e-4), L = pow(d, .58) * 74., r = h1(int(floor(L)) * 31 + int(vZ.x)), y = 1. - uv0.y, w = (.34 + .60 * r) * (1. - .45 * y);
+    float h = stroke(vec2(((uv0.x - .5) * 2. - (fract(r * 13.) - .5) * .5) / w, (fract(L) - .5) * 2.3), r, 1.), a = step(0., h) * step(y, .45 + .55 * fract(r * 17.)) * step(0., lake(fp.x * uXR, d)) * vC.a * vK.y;
+    if (a < .004) discard;
+    o = vec4(mix(kO, vC.rgb, .25 + .5 * fract(r * 7.)) * (.78 + .5 * h), 1.) * min(a, 1.);
     return;
   }
   if (k > 4.5 && k < 5.5) {
@@ -156,7 +166,7 @@ void main() {
   float a = vK.y;
   if (k > 5.5) {
     vec2 fp = gl_FragCoord.xy / uRz;
-    float d = max(uYh - fp.y * uA, 1e-4), Zg = uHc * uF / d, w = vK.z > 8.5 ? 1. : wet(uCam + (.5 - fp.x) * uXR * Zg / uF, Zg);
+    float d = max(uYh - fp.y * uA, 1e-4), Zg = uHc * uF / d, w = uLq.x > .5 ? smoothstep(-.004, .008, lake(fp.x * uXR, d)) : vK.z > 8.5 ? 1. : wet(uCam + (.5 - fp.x) * uXR * Zg / uF, Zg);
     a *= w * .6 * smoothstep(.95, .15, uv0.y) * step(.3, fract(fp.y * 80. + .5 * sin(fp.x * 60.)));
     if (a < .004) discard;
     c = mix(c, kZ1, .35);
@@ -167,6 +177,7 @@ void main() {
 // 站台：石板地一笔笔横着铺，远处一道矮石墙，墙头开满薰衣草
 export const FS_STA =
   OIL +
+  QUAY +
   `
 in vec2 v;
 out vec4 o;
@@ -226,8 +237,8 @@ void main() {
   } else {
     float dy = uYh - v.y, rw = pow(dy, .7) * 74., Zf = uF * HF / dy;
     int r0 = int(floor(rw));
-    float Zb = Zf, Xb = (XC - v.x) * Zf / uF;
-    if (Xb < uSt.x || Xb > uSt.y) discard;
+    float Zb = Zf, Xb = (XC - v.x) * Zf / uF, Xe = Xb * max(1., 8.15 / Zf); // 台沿底下是立着的一面，尽头也得是直的
+    if (Xe < uSt.x || Xe > uSt.y) discard;
     for (int j = -1; j <= 1; j++) {
       int rr = r0 + j;
       if (rr < 1) continue;
@@ -263,6 +274,7 @@ void main() {
     float q = length(vec2((Xb - uSt.z) / 2.8, (Zb - 11.2) / 2.8));
     c = mix(c, mix(cL, kZ0, r * .6), clamp(1.15 - q - (r - .5) * .5, 0., .85) * uSt.w * uNight);
     if (b.on > 0.) g = slope_(b, v);
+    a = quay(dy, 8.15, Xe - uSt.x);
   }
   o = vec4(varnish(c, g, v, 1.5) * a, a);
 }

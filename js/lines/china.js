@@ -1,6 +1,7 @@
 // 中国 · 合福高铁，合肥到福州 · 新安画派的山水。车过徽州、黄山、武夷山，这一带的画家画自己家门口的山：
 // 几笔干墨勾出来，天和水都空着，云从山腰里穿过去。石青石绿只在山头点一点，全画最暖的颜色是夜里的鱼灯
 import { PRINT, CAPS, KEYS, FS_BG, FS_SPR, FS_WX_, FS_ROW_, FS_POST, inks, grain, LITTER, dip } from './print.js';
+import { QUAY } from '../shaders.js';
 import map from './china.map.js';
 // T天顶 M天 H天边 F云气 N0题字的云 N1天上那层淡墨；Z0山石的底 K0墨 A1赭 B1石绿 E1石青 D1朱砂 Z3灯里透出来的朱砂
 // Q0水 Q1近处的水；J0地 J1田 J2草；U青石板，U2也是云上的字；Z1叶子 Z2没点亮的灯纸；O日月 L灯火 X金屑
@@ -168,34 +169,38 @@ vec3 slope(vec3 c, vec4 s, vec2 p, float q, vec2 g) {
 `;
 // 夏天的荷：叶子是一笔横扫，墨色里带绿，边上淡、心里深；花苞从叶子中间挑出来
 const ground = `
-vec3 lotus(vec3 c, vec2 p, float X, float Z, float l, float n) {
-  float bed = smoothstep(.50, .62, sn(vec2(X / 300. + .2, l * .55)).r * .7 + sn(vec2(X / 90., l * 1.6)).g * .3) * smoothstep(-.02, -.08, n);
-  if (bed < .02) return c;
+vec3 lotus(vec3 c, vec2 p, float l, float n) {
+  float d = uYh - p.y, near = smoothstep(-.02, -.06, n);
+  if (near < .02) return c;
   for (int k = 1; k >= -2; k--) { // 远的先画，近的压在前面；花茎高，近两行的都要看
-    float R = 11., jr = floor(l * R) + float(k), Zj = exp((jr + .5) / R), s = Zj * .052, Xj = uCam + (XC - p.x) * Zj / uF, q = Xj / s + h1(int(jr) * 31) * 7., y = (uYh - p.y - uHc * uF / Zj) / (uHc * uF / Zj);
+    float R = 11., jr = floor(l * R) + float(k), lj = (jr + .5) / R, Zj = exp(lj), dj = uHc * uF / uLq.w / Zj, y = d / dj - 1.;
+    if (y < -.172 || y > .078) continue;
+    float s = Zj * .052, x0 = h1(int(jr) * 31) * 7., q = (uCam + (XC - p.x) * Zj / uF) / s + x0;
     ivec2 i = ivec2(int(floor(q)), int(jr));
-    float r = h2(i);
-    if (r > bed * .92) continue;
+    float r = h2(i), Xc = (floor(q) + .5 - x0) * s; // 这儿长不长，问的是这一棵的正中，一片叶子才不会给切掉一截
+    if (r > .92 * smoothstep(.50, .62, sn(vec2(Xc / 300. + .2, lj * .55)).r * .7 + sn(vec2(Xc / 90., lj * 1.6)).g * .3)) continue;
     vec2 e = vec2(fract(q) - .5 - (h2(i + 7) - .5) * .20, y * 6.8 + (h2(i + 3) - .5) * .28);
-    float rx = .25 + .14 * fract(r * 31.), ry = rx * mix(.62, .95, fract(r * 17.)), a = atan(e.y / ry, e.x / rx), d = length(e / vec2(rx, ry)) + .05 * sin(a * 5. + r * 40.), wq = uPix.x / uF * 19.2, w = wq / rx * 1.2;
-    float on = smoothstep(1. + w, 1. - w, d), v = smoothstep(.16, .02, abs(sin(a * 4.5 + r * 9.))) * smoothstep(.15, .4, d);
-    vec3 g = mix(kS2, kS0, smoothstep(.0, 1.05, d) * .75 + .22 * sn(vec2(q * .3, jr * .7)).r);
+    float rx = .25 + .14 * fract(r * 31.), ry = rx * mix(.62, .95, fract(r * 17.)), a = atan(e.y / ry, e.x / rx), t = length(e / vec2(rx, ry)) + .05 * sin(a * 5. + r * 40.), wq = uPix.x / uF * 19.2, w = wq / rx * 1.2;
+    float on = smoothstep(1. + w, 1. - w, t), v = smoothstep(.16, .02, abs(sin(a * 4.5 + r * 9.))) * smoothstep(.15, .4, t);
+    vec3 g = mix(kS2, kS0, smoothstep(.0, 1.05, t) * .75 + .22 * sn(vec2(q * .3, jr * .7)).r);
     g = mix(g, kK0, v * .20);
-    c = mix(c, g, on * (.70 + .25 * fract(r * 77.)));
+    c = mix(c, g, on * near * (.70 + .25 * fract(r * 77.)));
     if (fract(r * 211.) < .34) { // 花
       vec2 f = (e - vec2((fract(r * 91.) - .5) * .3, -.62)) / vec2(.115, .21);
-      float t = length(f * vec2(1., 1. + .30 * f.y)), k2 = wq / .115;
-      c = mix(c, kK0, smoothstep(.014 + k2 * .05, .0, abs(e.x - (fract(r * 91.) - .5) * .3)) * step(-.52, e.y) * step(e.y, -.05) * .55);
-      c = mix(c, mix(kR0, kR1, smoothstep(.35, -.9, f.y) + .35 * step(.6, abs(f.x))), smoothstep(1. + k2, 1. - k2, t) * .95);
+      float u = length(f * vec2(1., 1. + .30 * max(f.y, -1.4))), k2 = wq / .115;
+      c = mix(c, kK0, smoothstep(.014 + k2 * .05, .0, abs(e.x - (fract(r * 91.) - .5) * .3)) * step(-.52, e.y) * step(e.y, -.05) * .55 * near);
+      c = mix(c, mix(kR0, kR1, smoothstep(.35, -.9, f.y) + .35 * step(.6, abs(f.x))), smoothstep(1. + k2, 1. - k2, u) * .95 * near);
     }
   }
   return c;
 }
 vec3 ground(vec2 p) {
-  float d = max(uYh - p.y, 1e-4), Z = uHc * uF / d, X = uCam + (XC - p.x) * Z / uF, l = log(Z);
+  float d = max(uYh - p.y, 1e-4), Z = uHc * uF / d / uLq.w, X = uCam + (XC - p.x) * Z / uF, l = log(Z);
   vec4 b = texture(uBio, vec2((X - uBx.x) * uBx.y, .5));
   if (uBay.y > 0.) b.r = max(b.r, .8 * smoothstep(uBay.y, uBay.y * .5, abs(p.x - uBay.x)));
-  float n = land(X, Z, b.g, b.b, b.r), w = max(fwidth(n), 1e-4), in_ = smoothstep(-w * .7, w * .7, n);
+  float n = land(X, Z, b.g, b.b, b.r);
+  if (uLq.x > .5) n = -shoal(p.x, d);
+  float w = max(fwidth(n), 1e-4), in_ = smoothstep(-w * .7, w * .7, n);
   float far = smoothstep(.052, .004, d);
   // 水：空着。山和天淡淡地映进去，被风揉开；几笔水纹
   vec3 c = mix(kQ0, kQ1, smoothstep(.0, .30, d) * .55 + .30 * smoothstep(.42, .75, fog(vec2(X / 1280. + .2, l * .31))));
@@ -210,8 +215,9 @@ vec3 ground(vec2 p) {
     float lx = yue ? uMo.x : uSu.x, li = max(uMo.w * uNight, uSu.w * .9);
     c = mix(c, mix(yue ? vec3(.965, .937, .850) : kO, cF, .25), li * smoothstep(.016 + .16 * d, .004, abs(p.x - lx + rp * 2.)) * step(.34, abs(y)) * (.75 - d));
     c = mix(c, kQ2, smoothstep(-.050, .0, n) * .34);
-    if (uSn.w >= 1. && uSn.w < 2. && Z < 150.) c = lotus(c, p, X, Z, l, n);
+    if (uSn.w >= 1. && uSn.w < 2. && Z < 150.) c = lotus(c, p, l, n);
     c = drift(c, p, Z, .24);
+    if (uLq.x > .5) c = glint(c, p, d);
   }
   if (in_ > .01) {
     // 地也多半空着：岸边勾一笔，坡脚染一层淡赭淡绿，田埂隔很远才有一道
@@ -228,7 +234,7 @@ vec3 ground(vec2 p) {
   if (d < .29) { // 草：一丛一丛立着，几笔就够
     float g = 0.;
     for (int k = 0; k < 3; k++) {
-      float R = 15., jr = floor(l * R) - float(k), Zj = exp((jr + .5) / R), dj = uHc * uF / Zj, hp = (dj - d) * Zj / uF;
+      float R = 15., jr = floor(l * R) - float(k), Zj = exp((jr + .5) / R), dj = uHc * uF / uLq.w / Zj, hp = (dj - d) * Zj / uF;
       if (hp < 0.) continue;
       float s = Zj * .019, Xj = uCam + (XC - p.x) * Zj / uF, q = Xj / s + h1(int(jr) * 31) * 7., fx = fract(q) - .5;
       ivec2 ij = ivec2(int(floor(q)), int(jr));
@@ -267,6 +273,7 @@ const LOOK = `
 // 站台：青石板铺地，外沿一排美人靠
 const STA =
   PRINT +
+  QUAY +
   LITTER +
   `
 ${SILK}
@@ -300,8 +307,8 @@ void main() {
     float sn_ = uDong * max(ed(abs(h - 1.155 - .012 * sin(w * 2.1)) - .042, px), ed(length(vec2(abs(fract(at) - .5) * 2.4, h - 1.33)) - .060, px)); // 栏杆上一道雪
     c = mix(c, kP0, sn_), a = max(a, sn_);
   } else {
-    float Z = uF * HF / dy, X = (XC - v.x) * Z / uF;
-    if (X < uSt.x || X > uSt.y) discard;
+    float Z = uF * HF / dy, X = (XC - v.x) * Z / uF, Xe = X * max(1., 8.18 / Z); // 台沿底下是立着的一面，尽头也得是直的
+    if (Xe < uSt.x || Xe > uSt.y) discard;
     float w = X - uSt.x, row = (Z - 8.6) / 1.45, j = floor(row), q = w / 3.1 + h1(int(j) * 5 + 2), i = floor(q);
     float fz = fwidth(row), fx = fwidth(q), tn = h2(ivec2(int(i), int(j)) + 7), m = sn(vec2(w / 80., Z / 40.)).r, k = smoothstep(.55, .12, fz);
     c = mix(kU0, kU1, clamp(.06 + .34 * (tn - .5) * k + .50 * smoothstep(.40, .72, m) + .26 * smoothstep(13., 8.4, Z), 0., 1.));
@@ -321,6 +328,7 @@ void main() {
     vec2 l = vec2((X - uSt.z) / 2.6, (Z - 11.2) / 2.8);
     float L = exp(-dot(l, l) * .8) * uSt.w * uNight;
     c = mix(c, scr(c, cL * .50), L * .85);
+    a = quay(dy, 8.18, Xe - uSt.x);
   }
   o = vec4(c * a, a);
 }
@@ -549,21 +557,22 @@ function school(put, f, q, X, Y, S) {
     ss = (a, b, x) => ((x = Math.min(1, Math.max(0, (x - a) / (b - a)))), x * x * (3 - 2 * x)),
     N = S.night,
     L = S.pal[20],
-    K = 0.36 / (f.hold ? S.XR : 1),
-    at = (u) => [f.px + K * Math.sin(u * 2.5 - 0.25) * (1 - 0.35 * u), -0.05 + 0.44 * u ** 1.25];
+    g = f.g || 1, // 湖上那张画里，远处的一群小些，从b这么高游起
+    K = (0.36 / (f.hold ? S.XR : 1)) * g,
+    at = (u) => [f.px + K * Math.sin(u * 2.5 - 0.25) * (1 - 0.35 * u), (f.b ?? -0.05) + 0.44 * g * u ** 1.25];
   for (let i = 0; i < 30; i++) {
     const u = (q - 0.13 * i * (0.8 + 0.4 * h(i))) / 6.2;
     if (u < 0 || u > 1.05) continue;
     const [x0, y0] = at(u),
       [x1, y1] = at(u + 0.01),
       k = Math.sin(Math.min(1, i / 15) * 1.57) * (i < 22 ? 1 : (30 - i) / 8),
-      r = (h(i + 50) - 0.5) * 0.11 * k,
+      r = (h(i + 50) - 0.5) * 0.11 * k * g,
       dx = (x1 - x0) * S.XR,
       dy = y1 - y0,
       l = Math.hypot(dx, dy) || 1,
       px = x0 - ((dy / l) * r) / S.XR + 0.004 * Math.sin(q * 2.2 + i),
       py = y0 + (dx / l) * r * 0.8 + 0.003 * Math.sin(q * 3 + i * 2),
-      w = (2.5 + 1.5 * h(i + 9)) * (1 - 0.42 * u),
+      w = (2.5 + 1.5 * h(i + 9)) * (1 - 0.42 * u) * g ** 0.6,
       m = S.map['yu' + (1 + (i % 5))],
       a = ss(0, 0.07, u) * ss(1.05, 0.9, u),
       left = dx < 0,
@@ -592,6 +601,22 @@ function school(put, f, q, X, Y, S) {
     );
   }
 }
+// 灯、鱼灯落在湖里：一笔淡淡的暖色往下拖，给水纹揉开
+const WAKE = `
+      vec2 q = vec2(fp.x * uXR, log(d));
+      x = (uv0.x - .5) * 2. + (texture(uN, vec2(q.x * 7., q.y * 6. - uT * .010)).r - .5) * .7;
+      float a = exp(-x * x * 5.) * smoothstep(1., .1, y) * (.30 + .70 * smoothstep(.40, .62, texture(uN, vec2(q.x * 2.3, q.y * 17. + uT * .012)).g)) * .9;`,
+  GLINT = `
+vec3 glint(vec3 c, vec2 p, float d) {
+  float l = log(d), w = (sn(vec2(p.x * 3.1, l * 6. - uT * .010)).r - .5) * 1.1, k = .22 + .60 * smoothstep(.42, .62, sn(vec2(p.x * 1.9, l * 17. + uT * .012)).g);
+  for (int i = 0; i < 8 && uFw[i].z > 0.; i++) {
+    vec2 e = vec2(p.x - uFw[i].x, d - uFw[i].y) / uFw[i].z;
+    e.x += w;
+    c = mix(c, uFc[i], uNight * exp(-e.x * e.x * 2.2 - e.y * e.y * .45) * k * uFw[i].w);
+  }
+  return c;
+}
+`;
 export default {
   id: 'china',
   name: '中国',
@@ -620,6 +645,29 @@ export default {
   houses: ['wu1', 'wu2', 'wu3'],
   trees: ['shu1', 'shu2', 'shu3', 'song1'],
   beak: [-0.462, 0.012], // 鱼嘴
+  lake: {
+    houses: ['wu1', 'wu2', 'wu3'],
+    house: 1.45,
+    firs: ['shu1', 'shu3', 'song1'],
+    woods: ['shu1', 'shu2', 'shu3', 'song1', 'song2', 'zhu1'],
+    trees: (S, r, q) => [['song1', 'song2', 'zhang', 'liu'][Math.floor(q * 4)]],
+    rock: [
+      ['ting', 1.6, -0.5],
+      ['song2', 1.5, 0.12],
+      ['song1', 1.2, 0.56],
+      ['song1', 1.1, 0],
+    ],
+    sight: { n: 'torii', sc: 1.15, y: -0.5 },
+    sail: { n: 'sail', sc: 1.8 },
+    whole: true,
+    verse: true, // 横卷右上角题着两行诗
+    room: 0.17, // 一群鱼灯占多宽，这是一半
+    hold: (f) => ({ t0: 0, px: f.px - 0.075 * f.g, s: f.s % 1000, hold: 4.7, fn: school, g: f.g, b: f.b }),
+    glow: (f) => [
+      { px: f.px, y: f.b + 0.1 * f.g, r: 0.05 * f.g, al: 0.9, c: [1, 0.56, 0.22] },
+      { px: f.px + 0.055 * f.g, y: f.b + 0.22 * f.g, r: 0.055 * f.g, al: 0.7, c: [1, 0.56, 0.22] },
+    ],
+  },
   // 夜里自己会亮的：灯在哪儿（离当中、离地几米）、多大一团、多亮；水里那一道是倒影
   glows: {
     dui1: [
@@ -651,6 +699,7 @@ export default {
       hill,
       ground,
       veil: 1,
+      glint: GLINT,
       far: [0.262, 1.886],
       near: [0.123, 1.886],
       fuji: [0.3906, 0.84],
@@ -660,6 +709,7 @@ export default {
       dot: 0,
       grit: 0,
       cap: 1,
+      wake: WAKE,
     }),
     FS_STA: STA,
     FS_FX: FXC,

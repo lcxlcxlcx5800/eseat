@@ -380,3 +380,59 @@ export default {
     flk4: 1.54,
   },
 };
+// 走了好几轮的横卷是站高了看一片湖，近岸的这几样比上面记的还大
+export const LAKE = {
+  fuji: {
+    ga: 3.91,
+    gb: 3.94,
+    gc: 3.93,
+    gd: 3.92,
+    ge: 3.95,
+    grove1: 3.48,
+    grove3: 3.88,
+    grove2: 3.71,
+    car: 1.32,
+  },
+  china: {
+    zhang: 2.14,
+    wu3: 5.62,
+    wu1: 5.69,
+    wu2: 5.55,
+    car: 1.36,
+  },
+  swiss: {
+    gc: 4.79,
+    ga: 4.71,
+    gb: 4.83,
+    grove3: 3.88,
+    grove2: 3.71,
+    grove1: 3.48,
+    ge: 4.8,
+    gd: 4.74,
+    isle1: 2.69,
+  },
+  norway: {
+    light: 1.67,
+    gc: 5.12,
+    gd: 5.13,
+  },
+  france: {
+    pin1: 2.26,
+    gc: 5.61,
+    isle1: 2.51,
+    ga: 5.59,
+    gb: 5.64,
+    car: 1.4,
+  },
+  portugal: {
+    ga: 4.65,
+    gc: 4.55,
+    isle1: 2.44,
+    gb: 4.7,
+  },
+  usa: {
+    ga: 4.95,
+    gb: 4.92,
+    gc: 4.86,
+  },
+};

@@ -1,6 +1,6 @@
 // 印出来的画：瑞士的石版、挪威的木刻、美国的丝网共用这一套。一幅画拆成几块印版，一块版一种油墨；
 // 换个时辰，就是换一套油墨再印一遍。素材里只有版，颜色都在配色里，砂目和木纹是料子自己的。
-import { HEAD } from '../shaders.js';
+import { HEAD, LAKE, QUAY } from '../shaders.js';
 // 头二十四种和日本那条线同名同位，场景里有几处要按位置取；后面是各种料子的亮、半、暗
 const BASE = 'T M H C G fS fL hS hL gS gL W V iS iL aS aL ld ll F L O R S'.split(' '),
   MORE =
@@ -163,8 +163,8 @@ export const fl = (x) => (Number.isInteger(+x) ? x + '.' : String(x));
 // ── 景物 ── wet：这一点（世界里的横、纵）是不是水面，倒影只落在水上
 // 当季的花和叶另有一套颜色，连影子一起换（乙的那几样，带着7、8的记号）
 const LOOK = `
-  bool hR = vK.z > 6.5 && vK.z < 7.5, hS = vK.z > 7.5 && vK.z < 8.5;
-  vec3 P = m3(kP0, kP1, kP2, m.g, n, n2), Aa = m3(kA0, kA1, kA2, m.g, n, n2), H = hR ? m3(kR0, kR1, kR2, m.g, n, n2) : m3(kS0, kS1, kS2, m.g, n, n2);
+  bool hE = vK.z > 5.5 && vK.z < 6.5, hR = vK.z > 6.5 && vK.z < 7.5, hS = vK.z > 7.5 && vK.z < 8.5; // 6：跟着脚下的地变颜色
+  vec3 P = hE ? m3(kE0, kE1, kE2, m.g, n, n2) : m3(kP0, kP1, kP2, m.g, n, n2), Aa = m3(kA0, kA1, kA2, m.g, n, n2), H = hR ? m3(kR0, kR1, kR2, m.g, n, n2) : m3(kS0, kS1, kS2, m.g, n, n2);
   vec3 D = hR || hS ? H : m3(kD0, kD1, kD2, m.g, n, n2), Bb = hR || hS ? H : m3(kB0, kB1, kB2, m.g, n, n2);
   vec3 c = mix(mix(P, Aa, z3.r), mix(Bb, D, z3.r), z3.g);
   c = mix(c, mix(kK0, hR ? kR3 : hS ? kS3 : kK0, z3.g), m.r);
@@ -206,14 +206,19 @@ export const DECODE = ([base, two, red, gold, five]) => `
     c = mix(c, ${red}, min(m.r, m.b) * (1. - g2));
     c = mix(c, ${five}, min(g2, m.b) * (1. - m.r));
     c = mix(c, kU2, m.r * (1. - m.b));`;
+// 岸上的灯落在湖里怎么印：一行行平平的短条，越往下越疏。x离灯多远，y往下走了几成，d离地平线多远
+const WAKE = `
+      float L = log(d) * 38., r = h1(int(floor(L)) * 31 + int(vZ.x));
+      float a = step(x, (.16 + .74 * r) * (1. - .55 * y)) * step(abs(fract(L) - .5), .28) * step(y, .30 + .70 * fract(r * 17.));`;
 export const FS_SPR = (
   wet = 'return 0.;',
   look = LOOK,
   coat = '',
   pre = '',
-  { sign = ['kU0', 'kB1', 'kA1', 'kD0', 'kP0'], dot = 0.62, grit = 0.5, sprout = 0, cap = 0 } = {},
+  { sign = ['kU0', 'kB1', 'kA1', 'kD0', 'kP0'], dot = 0.62, grit = 0.5, sprout = 0, cap = 0, wake = WAKE } = {},
 ) =>
   PRINT +
+  LAKE +
   `
 ${pre}
 float wet(float X, float Z, float q) { ${wet} }
@@ -264,6 +269,14 @@ void main() {
   }
   if (k > 4.5 && k < 5.5) {
     float y = uv0.y, x = abs(uv0.x - .5) * 2., hw = mix(1., .16, y);
+    if (vK.w > .5) { // 岸上的灯落在湖里
+      vec2 fp = gl_FragCoord.xy / uRz;
+      float d = max(uYh - fp.y * uA, 1e-4);
+      y = 1. - y;
+      ${wake}
+      o = vec4(mix(cL, vC.rgb, .5), 1.) * a * smoothstep(-.002, .010, lake(fp.x * uXR, d)) * vC.a * vK.y;
+      return;
+    }
     float a = smoothstep(hw, hw * .10, x) * pow(y, 1.3) * smoothstep(0., .10, y) * vC.a * 2.2;
     a = ${dot < 0.1 ? 'clamp(a, 0., 1.) * .30' : 'ink(clamp(a, 0., 1.), n3) * .55'};
     o = vec4(cL * a, a * .8);
@@ -320,7 +333,7 @@ void main() {
   if (k > 5.5) {
     vec2 fp = gl_FragCoord.xy / uRz;
     float d = max(uYh - fp.y * uA, 1e-4), Zg = uHc * uF / d;
-    float w = vK.z > 8.5 ? 1. : wet(uCam + (.5 - fp.x) * uXR * Zg / uF, Zg, vK.z);
+    float w = uLq.x > .5 ? smoothstep(-.004, .008, lake(fp.x * uXR, d)) : vK.z > 8.5 ? 1. : wet(uCam + (.5 - fp.x) * uXR * Zg / uF, Zg, vK.z);
     float ro = step(.34, fract(fp.y * 74. + .35 * sin(fp.x * 90.))); // 倒影被水纹切成一条条
     a *= w * .62 * smoothstep(.95, .15, uv0.y) * ro;
     if (a < .004) discard;
@@ -331,10 +344,44 @@ void main() {
 `;
 // 里程走满一圈，画也得正好转过整数圈，不然接头的地方会跳一下
 const turns = (d, [, w]) => Math.max(1, Math.round(d / w));
+// 花火映在湖里怎么印：和水纹一样，一行行平平的短条，疏疏落落。d离地平线多远
+const GLINT = `
+vec3 glint(vec3 c, vec2 p, float d) {
+  float L = log(d) * 44., f = abs(fract(L) - .5);
+  int row = int(floor(L));
+  for (int i = 0; i < 8 && uFw[i].z > 0.; i++) {
+    vec2 e = vec2(p.x - uFw[i].x, d - uFw[i].y) / uFw[i].z;
+    float x = e.x * 3.4 + h1(row * 31 + i) * 9., g = exp(-e.x * e.x * 1.5 - e.y * e.y * .40), r = h2(ivec2(int(floor(x)), row * 8 + i));
+    c = mix(c, uFc[i], uNight * step(.28 + 1.05 * r, g) * step(f, .24) * step(abs(fract(x) - .5), .16 + .5 * g) * (.35 + .45 * g) * uFw[i].w);
+  }
+  return c;
+}
+`;
+// 日月在水面上铺的一条路，第row行这一点有没有。q是离正中多远（1是这一行最宽的地方）。湖大，路也长，就收窄一点，断断续续的
+const PATH = `
+float path(float x, float q, int row) {
+  float r = h1(row * 31);
+  if (uLq.x < .5) return step(q, .3 + .7 * r);
+  float u = x * 21. + h1(row * 7) * 9.;
+  return step(q * 1.3, .3 + .7 * r) * step(.10 + .42 * q, h2(ivec2(int(floor(u)), row)));
+}
+`;
+// 湖上那张画，雨有自己的云：这一点在不在那片雨云底下。有的线路照自己的画法把云画在天上，就用它问
+export const PALL = `
+uniform vec4 uSh, uShY;
+float pall(vec2 p) {
+  if (uLq.x < .5 || uShY.x < 0.) return 0.;
+  vec4 q = (vec4(p.x + (p.y - uYh) * .22) - uSh) / .115;
+  return clamp(dot(exp(-q * q), vec4(1.)), 0., 1.) * smoothstep(uYh + .10, uA - .04, p.y);
+}
+`;
 // ── 天、山、地、水 ── o：sky ground 两段各线自己写；far hill fuji是三层山各占多高、多宽
-export const FS_BG = ({ sun = 1, far, near, fuji, veil = 0, ...o }) =>
+export const FS_BG = ({ sun = 1, far, near, fuji, veil = 0, glint = GLINT, ...o }) =>
   PRINT +
+  LAKE +
   `
+uniform vec4 uFw[8]; // 湖里映着的花火：xy在哪儿 z多大 w多亮
+uniform vec3 uFc[8];
 in vec2 v;
 out vec4 o;
 uniform float uCam, uCl, uStar, uWet, uEl, uLf, uMt;
@@ -385,6 +432,8 @@ float stars(vec2 p, float dens) {
   return a;
 }
 #define FC gl_FragCoord.xy
+${PALL}
+${PATH}
 float hu; // 山坡自己的横坐标，转一整圈是1：钉在山上的花样用它（取整数倍才接得上头）
 ${o.sky}
 ${o.hill}
@@ -428,6 +477,7 @@ vec3 drift(vec3 c, vec2 p, float Z, float k0) {
   }
   return c;
 }
+${glint}
 ${o.ground}
 void main() {
   PX = dFdx(v);
@@ -457,6 +507,7 @@ vec3 litter(vec3 c, float X, float Z) { // 一行行地撒，一行里横向的�
 export const FS_STA =
   PRINT +
   LITTER +
+  QUAY +
   `
 in vec2 v;
 out vec4 o;
@@ -480,8 +531,8 @@ void main() {
     a = max(l, min(sn, 1.));
     if (a < .01) discard;
   } else {
-    float Z = uF * HF / dy, X = (XC - v.x) * Z / uF;
-    if (X < uSt.x || X > uSt.y) discard;
+    float Z = uF * HF / dy, X = (XC - v.x) * Z / uF, Xe = X * max(1., 8.15 / Z); // 台沿底下是立着的一面，尽头也得是直的
+    if (Xe < uSt.x || Xe > uSt.y) discard;
     float w = X - uSt.x, wob = (sn(vec2(w * .05, Z * .09)).r - .5) * 1.6;
     // 台面：远处亮，近处一道边，边底下是暗的
     float t = smoothstep(15.5, 8.6, Z + wob) * .52;
@@ -508,6 +559,7 @@ void main() {
     vec2 q = vec2((X - uSt.z) / 2.6, (Z - 11.2) / 2.8);
     float L = exp(-dot(q, q) * .8) * uSt.w * uNight;
     c = mix(c, mix(c, cL, .75), ink(L * .9, n2));
+    a = quay(dy, 8.15, Xe - uSt.x);
   }
   o = vec4(c * a, a);
 }
@@ -623,17 +675,18 @@ void main() {
 `;
 export const FS_ROW = FS_ROW_();
 // ── 雪、雨、花瓣 ── 平涂的圆点、斜线
-// cloud：横卷上那一阵雨头顶的云，D是该有多浓；默认是一粒粒的墨点
+// cloud：横卷上那一阵雨头顶的云，D是该有多浓；默认是一粒粒的墨点。own：湖上那张画，云已经画在天上了，这里不用再盖
 export const FS_WX_ = (
   rain = 'mix(kP1, kP2, .25)',
   heavy = 0.8,
   cloud = ['ink(D * .75, gn(gl_FragCoord.xy + 81.)) * .7', 'kK0'],
+  own = false,
 ) =>
   PRINT +
   `
 in vec2 v;
 out vec4 o;
-uniform vec4 uOx, uOy, uLm, uSh;
+uniform vec4 uOx, uOy, uLm, uSh, uShY; // uShY：雨脚落到多高，没给就是负的，一直落到底
 uniform float uSnowing, uRain, uStr, uPetal;
 uniform vec3 uPc;
 void main() {
@@ -657,29 +710,35 @@ void main() {
       float w = uPix.x / s;
       a = max(a, smoothstep(R + w, R - w, length(f)) * (i > 2 ? .85 : 1.));
     }
-  float rn = 0., sh = 1.;
+  float rn = 0., sh = 1., gy = -1.;
   if (uSh.x > -8.) {
-    vec4 q = (vec4(v.x + (v.y - uYh) * .22) - uSh) / .085;
-    sh = clamp(dot(exp(-q * q), vec4(1.)), 0., 1.);
+    vec4 q = (vec4(v.x + (v.y - uYh) * .22) - uSh) / .085, h = exp(-q * q);
+    sh = clamp(dot(h, vec4(1.)), 0., 1.);
+    if (uShY.x > 0.) gy = dot(h, uShY) / max(dot(h, vec4(1.)), 1e-3), sh = smoothstep(.14, .86, sh); // 湖上的一阵雨只在那处村子头上，不零星飘出去
   }
   if (uRain * sh > .01)
     for (int i = 0; i < 3; i++) {
-      float s = i == 0 ? .13 : i == 1 ? .080 : .050;
+      float s = (i == 0 ? .13 : i == 1 ? .080 : .050) * (gy > 0. ? .6 : 1.); // 湖上的雨离得远，丝也细密些
       vec2 dir = normalize(vec2(uStr * (i == 0 ? 1. : i == 1 ? .62 : .36) + .012, -.075)), q = vec2(dot(v, vec2(-dir.y, dir.x)), dot(v, dir));
       q.y -= uOy[i] * 9. + uOx[i] * .2;
       vec2 p = q / vec2(s * .17, s * 3.6);
+      if (gy > 0.) p.y += h1(int(floor(p.x)) * 7 + i); // 一列列错开，不齐刷刷地断
       ivec2 c = ivec2(floor(p));
       float r = h2(c + i * 719);
       if (r > uRain * sh * .42) continue;
       vec2 f = fract(p) - vec2(.2 + .6 * fract(r * 91.), .5);
       rn = max(rn, step(abs(f.x), max(fwidth(p.x) * .8, .035)) * step(abs(f.y), .16 + .2 * fract(r * 37.)));
     }
+  if (gy > 0.) rn *= step(gy + .035 * sn(vec2(v.x * 2.3, .3)).g, v.y);
   vec3 col = uPetal > .01 ? uPc : cS;
   float A = max(a, rn * ${fl(heavy)});
   if (A < .004 && uSh.x < -8.) discard;
   o = vec4(mix(${rain}, col, step(rn, a)) * A, A);
   if (uSh.x > -8.) {
-    float D = sh * smoothstep(uYh + .055, uA * .98, v.y), dk = ${cloud[0]};
+    float D = sh * smoothstep(uYh + .055, uA * .98, v.y);
+    if (gy > 0.) // 湖上那一片雨云离得远，看得见边
+      D *= ${own ? '0.; // ' : ''}smoothstep(.30, .62, sn(vec2(v.x * .9, v.y * 2.4)).g * .62 + sn(vec2(v.x * 2.7 + .4, v.y * 5.2)).r * .38 + .22 * D) * mix(.7, 1., uNight);
+    float dk = ${cloud[0]};
     o += vec4(${cloud[1]} * dk, dk) * (1. - A);
   }
 }

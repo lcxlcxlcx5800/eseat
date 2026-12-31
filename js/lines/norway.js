@@ -110,19 +110,23 @@ vec3 water(vec2 p, float X, float Z) {
   c = mix(c, kQ1, step(f, .5 + .5 * smoothstep(.42, .30, m)) * step(.62, 1. - m) * .8);
   c = mix(c, kQ0, smoothstep(t + .12, t - .12, f + .15) * smoothstep(1.1, .4, w) * .9);
   float lx = uMo.w * uNight > uSu.w ? uMo.x : uSu.x, li = max(uMo.w * uNight, uSu.w), sp = .02 + .16 * d / uYh, q = abs(p.x - lx) / sp;
-  c = mix(c, cO, li * step(q, .4 + .6 * h1(int(row) * 31)) * step(f, .62 * (1. - .4 * q)) * step(.001, d));
+  c = mix(c, cO, li * (uLq.x > .5 ? path(p.x, q, int(row)) : step(q, .4 + .6 * h1(int(row) * 31))) * step(f, .62 * (1. - .4 * q)) * step(.001, d));
   return c;
 }
 vec3 ground(vec2 p) {
-  float d = max(uYh - p.y, 1e-4), Z = uHc * uF / d, X = uCam + (XC - p.x) * Z / uF, lZ = log(Z);
+  float d = max(uYh - p.y, 1e-4), Z = uHc * uF / d / uLq.w, X = uCam + (XC - p.x) * Z / uF, lZ = log(Z);
   vec4 b = texture(uBio, vec2((X - uBx.x) * uBx.y, .5));
+  bool lk = uLq.x > .5;
+  if (lk) b = vec4(0.);
   if (uBay.y > 0.) b.r = max(b.r, .575 * smoothstep(uBay.y, uBay.y * .50, abs(p.x - uBay.x) + (sn(vec2(p.x * 1.7 + uBay.z, Z / 900.)).r - .5) * .20 * uBay.y));
   // 岸：平时在一两百米外，弯进来又弯出去；开到海边就退到眼前
   float bend = sn(vec2(X / 760., .23)).r, shore = mix(mix(190., 62., smoothstep(.34, .64, bend)), 44., smoothstep(.10, .60, b.r)) + 16. * (sn(vec2(X / 300., .6)).g - .5);
-  float sea = step(shore, Z + (sn(vec2(X / 26., .1)).g - .5) * Z * .05);
+  float sea = step(shore, Z + (sn(vec2(X / 26., .1)).g - .5) * Z * .05), ly = 0., lw = 1.;
+  if (lk) ly = shoal(p.x, d), lw = max(fwidth(ly), 1e-4), sea = step(0., ly);
   if (sea > .5) {
     vec3 w = drift(water(p, X, Z), p, Z, .58);
-    float e = (Z - shore) / (fwidth(Z) + .02);
+    if (lk) w = glint(w, p, d);
+    float e = lk ? ly / lw : (Z - shore) / (fwidth(Z) + .02);
     return mix(w, kE0, step(e, 2.2) * .9);
   }
   float H = lZ * 1.9 + sn(vec2(X / 880., lZ * .040)).r * 2.3 + sn(vec2(X / 280., lZ * .09 + .4)).g * .7, f = fract(H), w = fwidth(H);
@@ -141,7 +145,7 @@ vec3 ground(vec2 p) {
     float k = sn(vec2(X / 170., lZ * 1.1 + .6)).r * .7 + sn(vec2(X / 38., lZ * 2.6)).g * .3;
     c = mix(c, m3(kR0, kR1, kR2, clamp(t * .96, 0., 1.), gn(q), gn(q + vec2(97., 211.))), step(gn(q * vec2(.8, 1.) + 31.), smoothstep(.55, .66, k)));
   }
-  float ed = (shore - Z) / (Z * .05 + 1.);
+  float ed = lk ? -ly / .05 : (shore - Z) / (Z * .05 + 1.);
   c = mix(c, kE2, step(ed, 1.) * step(gn(q * vec2(1.3, 1.)), .55 * (1. - ed)));
   return c;
 }
@@ -335,6 +339,21 @@ export default {
     return true;
   },
   hold: () => [], // 横卷上的提交就是极光，不再另放花火
+  lake: {
+    houses: ['gc', 'gd', 'ga', 'gb', 'ge'],
+    piles: ['ga', 'gb', 'ge'], // 临水的，立在桩上
+    house: 1.4,
+    firs: ['ced1', 'ced2', 'ced3'],
+    woods: ['ced1', 'ced2', 'ced3', 'bir1', 'bir3'],
+    trees: (S, r, q) => ['bir' + (1 + Math.floor(q * 3))],
+    isle: [
+      { n: 'light', sc: 1.4 },
+      { n: 'isle2', sc: 1 },
+    ],
+    sight: { n: 'torii', sc: 1.9, y: -0.6 },
+    sail: { n: 'sail', sc: 1.9 },
+    glow: () => [],
+  },
   uniforms: (f, S) =>
     f(
       'uAu',
