@@ -46,6 +46,10 @@ curl -fsSL https://raw.githubusercontent.com/lcxlcxlcx5800/eseat/main/install.sh
 
 <img src="readme/scroll.webp" width="100%" alt="日本，一幅磁青横卷，右边题名“重构登录页”，中间是雪夜的富士、村子、海湾和撑红伞的人，左边是金字题跋">
 
+来回走了好几轮的，画不会变长，是你站得更高：走过的路摊成一片湖，刚做完的村子在眼前，先前的在对岸亮着灯。
+
+<img src="readme/scroll-lake.webp" width="100%" alt="日本，走了九轮的横卷，右边题名“重做结账页”：雪夜里的一片湖，近岸三户亮着灯的人家，对岸一排灯火映在水里，天上半个月亮、三束花火，左边码头上站着撑红伞的人">
+
 有几处不写字，看惯了就懂：
 
 - **月亮是上下文。** 越细剩得越少，压缩完又圆了。

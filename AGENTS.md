@@ -98,7 +98,8 @@ curl -fsSL https://raw.githubusercontent.com/lcxlcxlcx5800/eseat/main/install.sh
 | `js/lookout.js` | 放哨：显卡断过一回，平铺的画布会全空，它看见了就叫各处重画 |
 | `js/conductor.js` | 列车长：会话里发生什么，窗外就发生什么 |
 | `js/slips.js`、`js/tags.js` | 名签：纸、红绳、竖写的名字、朱印，和挂在屏幕顶上的那一排 |
-| `js/hang.js`、`js/prose.js`、`js/scroll.js`、`js/poem.js` | 点开签的立轴，往下拉开的全文，一趟一幅的横卷，停下来题在天上的诗 |
+| `js/hang.js`、`js/prose.js`、`js/poem.js` | 点开签的立轴，往下拉开的全文，停下来题在天上的诗 |
+| `js/scroll.js`、`js/lake.js` | 一趟一幅的横卷；走了好几轮的，站高了看的那一片湖 |
 | `js/ticket.js`、`js/tickets/`、`js/card.js` | 车票：一条线一种，正反两面怎么画；拿在手里怎么翻、怎么迎光、怎么剪 |
 | `js/till.js`、`js/book.js`、`js/darkroom.js` | 票房：到站开票，存在哪儿，从前的怎么补；票夹那扇窗；没留影的，照当时的样子现冲一张，在`mac/set/dark.html`那扇看不见的窗里冲 |
 | `js/ask.js`、`js/pick.js` | 它问、你答：挂在Claude Code上的那段钩子，纸上的选项和“准”“不准” |
@@ -120,6 +121,7 @@ curl -fsSL https://raw.githubusercontent.com/lcxlcxlcx5800/eseat/main/install.sh
 - 每条线六样东西：`js/lines/<线>.js`是画法（着色器、配色、沿途怎么摆），`js/kits/<线>.js`是行头（名签、立轴、帘子、坠子、印章、说的话），`js/acts/<线>.js`是站台上等着的那个人怎么演，`js/tickets/<线>.js`是车票的正反两面，`js/cars.js`里有它坐的什么车、钢轨多长，`art/<线>/`是素材，由`brush/lines/`画出来。日本那条是底子，写在`js/scene.js`、`js/shaders.js`里。再加一条线，照着写这六样，配上屏风里的那幅`art/cards/<线>.webp`、设置里的四幅小画`mac/set/<线>/`，和车票上备用的三张画`art/tickets/<线>-{night,gold,day}.webp`，在`js/lines/index.js`（`paper`是它的票用什么颜色的纸）和`js/lines/screen.js`里登记；`npm test`会把它从头走一遍。
 - 等着的人是另一套：身子、头、胳膊、腿各画一片，绕着关节转，像纸偶。`js/act.js`是台子（转头、够东西、走路、藏进车里），`js/acts/<线>.js`是一出戏，`brush/acts/<线>.py`画那几片，`python3 brush/acts/pack.py <线>`拼成`art/<线>/act.webp`和`js/acts/<线>.map.js`。单位都是米，从两脚中间量起。一出戏写这几样：`near`离窗多近（照这个定留多细），`wide`半边身子多宽，`long`最多演几秒，`after`车开了还跟着演几秒，`walk(g, c)`动身`g`秒走出去几米，`pose(c)`照着`c.k`（看着你几成）和`c.g`（动身几秒，还没动身是-1）一片片往上放。`scene.near`是你凑近了没有；回了话先叫`scene.board()`，他上了车，车才开。`scene.plain`、`scene.flat`是横卷和小组件，那里还用图集里原来站着的那一张，所以两张要画得一样。画只在停站时取来，车开远了就还；改完跑`node test/act.mjs`。
 - 素材不直接进显卡：`js/plates.js`照画布的大小和这一季要什么，印成一副紧凑的版。留多细看`js/near.js`，所以加了东西、挪了远近，要跑一遍`node brush/near.mjs`重量，不然近处会糊。着色器里凡是拿图集坐标当尺子的，要换算成米或者像素，因为版的大小会变。
+- 走了好几轮的横卷：只走一轮的，照旧由`js/scroll.js`的`paint()`摆；两轮起交给`js/lake.js`，轮数越多，`scene.rise()`把眼睛抬得越高。湖岸是一张小图（`uLk`，存的是离岸多远），人家、林子、船、码头都照着它放，着色器里也照它分水和岸；`uLq.x`是零，就和没有湖一样，窗外和一轮的横卷一个点都不能变。每条线湖边有什么、站台换成什么码头，写在`js/lines/<线>.js`的`lake`里。近岸的人家比在窗外近得多，另有一张表`LAKE`（在`js/near.js`里，也是`node brush/near.mjs`量的），只在展开的时候多留细一点。卷起来，眼睛、月亮、多留的都要还回去。改完跑`node test/lake.mjs`，后头写一条线的名字就只跑那一条。
 - 没人看的时候，`park()`把画全还给显卡，只留着编好的着色器，醒来的那扇接过去用。所以在`Scene`里新开了贴图、帧缓冲，`quit()`里也要还掉，`test/rest.mjs`会数。不在屏幕上的网页，没有人等它，系统会让它干到一半睡过去：要它做事，就像`Press.swift`那样等它回话。
 - 显卡会断：睡醒、显卡重启、系统把WebKit的GPU进程收走，都会。一断，三样东西一起没：窗外那幅的WebGL上下文，这一页里所有平铺画布上的画，正在读回来的像素。窗外由`js/app.js`的`redo()`重起，没成就隔久一点再试，连着两回不成，就请本机把那个坏掉的进程收掉（`Page.revive()`），系统会另起一个；断了又不报信的，`js/scene.js`的`stuck()`看得出来。平铺的画布空了没人通知，`js/lookout.js`隔两秒看一眼：**新加一块长期摆着的画布，要在那儿登记怎么重画**。断着的时候`photo()`、`shoot()`给的是空，别当画存下来。试车里“画画的进程没了”就是真的把它杀掉。GitHub的Mac是虚拟机，显卡时不时自己挂，画面空了先看系统日志里有没有`GPU hang`
 - 车票：账是`js/sessions.js`里一程一程记的（`fare()`），`js/till.js`到站时开票、存盘、补从前的，`js/ticket.js`管排字和材质，拿在手里的那张是`js/card.js`，票夹是`js/book.js`，应用里外都用它。留影走`scene.shoot([x, y, w, h], n)`：另开一块帧缓冲按票上要的大小重画那一方，不从屏幕上裁，所以车窗多小，画都是清楚的。票上备用的三张画，是没有WebGL、或者还没轮到暗房（`js/darkroom.js`）时顶着用的。用完的画布一律当场`width = 0`，别等回收。改完跑`npm test`。
